@@ -92,13 +92,15 @@ html, body {
   margin-bottom: 20px;
 }
 
-.faction-preview {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 16px;
-  margin-bottom: 24px;
+.faction-grid-4 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-bottom: 22px;
 }
+
+.faction-pill.elves { border-color: rgba(16, 185, 129, 0.5); }
+.faction-pill.dwarves { border-color: rgba(56, 189, 248, 0.5); }
 
 .faction-pill {
   flex: 1;
@@ -329,6 +331,10 @@ html, body {
 .monster-card.humans:hover { border-color: #fde047; box-shadow: 0 0 24px rgba(234, 179, 8, 0.25); }
 .monster-card.tieflings { border-color: rgba(239, 68, 68, 0.5); }
 .monster-card.tieflings:hover { border-color: #fca5a5; box-shadow: 0 0 24px rgba(239, 68, 68, 0.25); }
+.monster-card.elves { border-color: rgba(16, 185, 129, 0.5); }
+.monster-card.elves:hover { border-color: #6ee7b7; box-shadow: 0 0 24px rgba(16, 185, 129, 0.25); }
+.monster-card.dwarves { border-color: rgba(56, 189, 248, 0.5); }
+.monster-card.dwarves:hover { border-color: #7dd3fc; box-shadow: 0 0 24px rgba(56, 189, 248, 0.25); }
 
 .monster-art {
   flex: 1;
@@ -345,6 +351,12 @@ html, body {
 }
 .monster-card.tieflings .monster-art {
   background: radial-gradient(circle at center, rgba(239, 68, 68, 0.24) 0%, rgba(17, 22, 34, 0.9) 75%);
+}
+.monster-card.elves .monster-art {
+  background: radial-gradient(circle at center, rgba(16, 185, 129, 0.24) 0%, rgba(17, 22, 34, 0.9) 75%);
+}
+.monster-card.dwarves .monster-art {
+  background: radial-gradient(circle at center, rgba(56, 189, 248, 0.24) 0%, rgba(17, 22, 34, 0.9) 75%);
 }
 
 .monster-big-icon {
@@ -433,6 +445,16 @@ html, body {
   background: rgba(239, 68, 68, 0.14);
   color: #fca5a5;
   border-color: rgba(239, 68, 68, 0.35);
+}
+.monster-card.elves .monster-pick-cta {
+  background: rgba(16, 185, 129, 0.14);
+  color: #6ee7b7;
+  border-color: rgba(16, 185, 129, 0.35);
+}
+.monster-card.dwarves .monster-pick-cta {
+  background: rgba(56, 189, 248, 0.14);
+  color: #7dd3fc;
+  border-color: rgba(56, 189, 248, 0.35);
 }
 
 .draft-picked-strip {
@@ -599,6 +621,26 @@ html, body {
   touch-action: none;
 }
 
+.tactics-banner {
+  position: absolute;
+  top: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: rgba(21, 25, 36, 0.95);
+  border: 1.5px solid var(--gold);
+  padding: 7px 14px;
+  border-radius: 999px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #fef08a;
+  z-index: 6;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.6);
+  white-space: nowrap;
+}
+
 .spell-banner {
   position: absolute;
   top: 8px;
@@ -707,6 +749,8 @@ html, body {
 }
 .u-badge.humans { border-color: rgba(234, 179, 8, 0.65); color: #fef08a; }
 .u-badge.tieflings { border-color: rgba(239, 68, 68, 0.65); color: #fecaca; }
+.u-badge.elves { border-color: rgba(16, 185, 129, 0.65); color: #a7f3d0; }
+.u-badge.dwarves { border-color: rgba(56, 189, 248, 0.65); color: #bae6fd; }
 .hist-dmg { font-weight: 900; color: #f87171; }
 .hist-crit { font-weight: 800; color: #fde047; }
 

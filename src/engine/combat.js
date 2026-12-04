@@ -17,6 +17,8 @@ window.CombatEngine = (function () {
   function factionEmoji(faction) {
     if (faction === 'humans') return '☀️';
     if (faction === 'tieflings') return '🔥';
+    if (faction === 'elves') return '🌿';
+    if (faction === 'dwarves') return '⛏️';
     return '🗿';
   }
 
@@ -65,6 +67,15 @@ window.CombatEngine = (function () {
     if (heroDef.id === 'zarok') stats.attack += 2;
     if (heroDef.id === 'vira') stats.luck += 15;
     if (heroDef.id === 'draken') stats.speedBonus += 1;
+    // Elves & Dwarves hero passives
+    if (heroDef.id === 'eldrin') stats.rangedDmgPct += 20;
+    if (heroDef.id === 'celesta') stats.speedBonus += 1;
+    if (heroDef.id === 'talorin') stats.luck += 15;
+    if (heroDef.id === 'virian') stats.meleeDmgPct += 10;
+    if (heroDef.id === 'brinn') stats.defense += 2;
+    if (heroDef.id === 'flori') stats.magicResist += 15;
+    if (heroDef.id === 'krag') stats.meleeDmgPct += 12;
+    if (heroDef.id === 'zinda') stats.dmgTakenPct -= 10;
 
     talents.forEach(t => {
       if (t.bonus.meleeDmgPct) stats.meleeDmgPct += t.bonus.meleeDmgPct;
@@ -145,6 +156,8 @@ window.CombatEngine = (function () {
     const state = {
       data,
       mode,
+      phase: 'tactics',   // 'tactics' (pre-battle positioning) -> 'battle'
+      tacticsSide: 0,     // 0 = P1 places in cols 0..1; in hotseat then 1 = P2 places in cols 9..10
       round: 1,
       heroes,
       stacks,
@@ -166,11 +179,54 @@ window.CombatEngine = (function () {
     pushHistory(state, {
       type: 'system',
       side: -1,
-      text: '⚔️ Бій розпочато! Раунд 1.'
+      text: '🧭 Фаза тактики: розстав свої війська перед боєм!'
     });
 
-    startNewRound(state, true);
     return state;
+  }
+
+  function isValidTacticsHex(state, side, col, row) {
+    if (!Hex.inBounds(col, row)) return false;
+    if (state.obstacles.has(Hex.key(col, row))) return false;
+    return side === 0 ? (col === 0 || col === 1) : (col === Hex.COLS - 2 || col === Hex.COLS - 1);
+  }
+
+  function placeOrSwapTactics(state, stackId, col, row) {
+    if (state.phase !== 'tactics') return false;
+    const stack = getStackById(state, stackId);
+    if (!stack || stack.side !== state.tacticsSide) return false;
+    if (!isValidTacticsHex(state, state.tacticsSide, col, row)) return false;
+
+    const existing = getStackAt(state, col, row);
+    if (existing && existing.id !== stack.id) {
+      if (existing.side !== stack.side) return false;
+      const oldCol = stack.col;
+      const oldRow = stack.row;
+      stack.col = col;
+      stack.row = row;
+      existing.col = oldCol;
+      existing.row = oldRow;
+      return true;
+    }
+
+    stack.col = col;
+    stack.row = row;
+    return true;
+  }
+
+  function finishTactics(state) {
+    if (state.phase !== 'tactics') return;
+    if (state.mode === 'hotseat' && state.tacticsSide === 0) {
+      state.tacticsSide = 1;
+      return;
+    }
+    state.phase = 'battle';
+    pushHistory(state, {
+      type: 'system',
+      side: -1,
+      text: '⚔️ Бій розпочато! Раунд 1.'
+    });
+    startNewRound(state, true);
   }
 
   function getAliveStacks(state, side) {
@@ -503,6 +559,7 @@ window.CombatEngine = (function () {
     let lucky = false;
     let luckChance = atkHero.stats.luck;
     if (attacker.def.id === 'bone_devil') luckChance += 10;
+    if (attacker.def.id === 'faerie_dragon') luckChance += 15;
     if (!isRetaliation && luckChance > 0 && Math.random() * 100 < luckChance) {
       mod *= 1.75;
       lucky = true;
@@ -759,9 +816,9 @@ window.CombatEngine = (function () {
     const sp = hero.stats.spellPower;
     let schoolBonus = 1 + (hero.stats.spellDmgPct / 100);
     if (hero.def.id === 'lyra' && spell.school === 'air') schoolBonus += 0.2;
-    if (hero.def.id === 'asmodeus' && spell.school === 'fire') schoolBonus += 0.2;
+    if ((hero.def.id === 'asmodeus' || hero.def.id === 'durgan') && spell.school === 'fire') schoolBonus += 0.2;
     if (hero.def.id === 'lilith' && spell.school === 'water') schoolBonus += 0.2;
-    if (hero.def.id === 'celine' && (spell.type === 'heal' || spell.type === 'resurrect')) schoolBonus += 0.25;
+    if ((hero.def.id === 'celine' || hero.def.id === 'liriel') && (spell.type === 'heal' || spell.type === 'resurrect')) schoolBonus += 0.25;
 
     let targetStack = getStackAt(state, targetCol, targetRow);
 
@@ -1008,6 +1065,9 @@ window.CombatEngine = (function () {
     FULL_RANGED_DIST,
     MAX_RANGED_DIST,
     createBattle,
+    isValidTacticsHex,
+    placeOrSwapTactics,
+    finishTactics,
     getActiveStack,
     getAliveStacks,
     getStackAt,

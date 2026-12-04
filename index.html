@@ -11,25 +11,26 @@
     <!-- START SCREEN -->
     <section id="screen-start" class="screen active">
       <div class="start-card">
-        <div class="badge">MVP PROTOTYPE • LUCK TEST DRAFT</div>
+        <div class="badge">v0.2 • 4 ФРАКЦІЇ • ФАЗА ТАКТИКИ</div>
         <h1 class="game-title">SHADOW LABYRINTH</h1>
-        <p class="subtitle">Пікай армію з Tier 1 до Tier 7, збирай магію та артефакти — і в бій на гекси 11×9!</p>
+        <p class="subtitle">Пікай 1 з 2 рандомних монстрів (4 фракції, T1–T7), розставляй військо у фазі тактики — і в бій 11×9!</p>
 
-        <div class="faction-preview">
+        <div class="faction-grid-4">
           <div class="faction-pill humans">
             <span>☀️</span>
-            <div>
-              <strong>Люди</strong>
-              <small>Імперія Залізного Сонця</small>
-            </div>
+            <div><strong>Люди</strong><small>Залізне Сонце</small></div>
           </div>
-          <div class="vs-dot">VS</div>
           <div class="faction-pill tieflings">
             <span>🔥</span>
-            <div>
-              <strong>Тіфлінги</strong>
-              <small>Пекельний Розкол</small>
-            </div>
+            <div><strong>Тіфлінги</strong><small>Пекельний Розкол</small></div>
+          </div>
+          <div class="faction-pill elves">
+            <span>🌿</span>
+            <div><strong>Ельфи</strong><small>Вічний Місяць</small></div>
+          </div>
+          <div class="faction-pill dwarves">
+            <span>⛏️</span>
+            <div><strong>Гноми</strong><small>Залізні Гори</small></div>
           </div>
         </div>
 
@@ -121,6 +122,10 @@
       <!-- HEX ARENA CANVAS + OVERLAY HISTORY -->
       <div class="arena-wrap">
         <canvas id="hex-canvas"></canvas>
+        <div id="tactics-banner" class="tactics-banner hidden">
+          <span id="tactics-banner-text">🧭 Фаза тактики: перестав свої війська</span>
+          <button id="btn-finish-tactics" class="btn btn-sm btn-primary">⚔️ Почати бій!</button>
+        </div>
         <div id="spell-banner" class="spell-banner hidden">
           <span id="spell-banner-text">Оберіть ціль закляття</span>
           <button id="btn-cancel-spell" class="btn btn-sm btn-ghost">Скасувати</button>

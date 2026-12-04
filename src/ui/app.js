@@ -40,6 +40,26 @@
   let speedIdx = 1;
   window.ANIM_PAUSE = SPEED_MODES[speedIdx].pause;
 
+  const FACTION_META = {
+    humans: { emoji: '☀️', name: 'Люди', cls: 'humans' },
+    tieflings: { emoji: '🔥', name: 'Тіфлінги', cls: 'tieflings' },
+    elves: { emoji: '🌿', name: 'Ельфи', cls: 'elves' },
+    dwarves: { emoji: '⛏️', name: 'Гноми', cls: 'dwarves' }
+  };
+
+  function factionLabel(fId) {
+    const m = FACTION_META[fId];
+    return m ? `${m.emoji} ${m.name}` : '🗿 Нейтрал';
+  }
+
+  function factionClassByEmoji(em) {
+    if (em === '☀️') return 'humans';
+    if (em === '🔥') return 'tieflings';
+    if (em === '🌿') return 'elves';
+    if (em === '⛏️') return 'dwarves';
+    return 'humans';
+  }
+
   const BUFF_META = {
     haste: { icon: '💨', name: 'Прискорення (+2 SPD)' },
     slow: { icon: '🐌', name: 'Сповільнення (-2 SPD)' },
@@ -107,7 +127,7 @@
           <span class="icon">${h.icon}</span>
           <div>
             <h3>${h.name}</h3>
-            <div class="sub">${h.title} • ${h.faction === 'humans' ? '☀️ Люди' : '🔥 Тіфлінги'}</div>
+            <div class="sub">${h.title} • ${factionLabel(h.faction)}</div>
           </div>
         </div>
         <div class="stat-row">
@@ -189,7 +209,7 @@
 
       tierObj.options.forEach(opt => {
         const u = opt.unit;
-        const fLabel = u.faction === 'humans' ? '☀️ Люди' : '🔥 Тіфлінги';
+        const fLabel = factionLabel(u.faction);
         const card = document.createElement('button');
         card.className = `monster-card ${u.faction}`;
         card.innerHTML = `
@@ -346,14 +366,13 @@
     if (aiTimer) clearTimeout(aiTimer);
     autoBattleP1 = false;
     updateAutoBtn();
-    battleUI = { hoverHex: null, pendingSpell: null };
+    battleUI = { hoverHex: null, hoverPx: null, pendingSpell: null, tacticsSelectedId: null };
     battleState = Combat.createBattle(DATA, buildP1, buildP2, gameMode);
     document.getElementById('modal-victory').classList.add('hidden');
     document.getElementById('modal-spells').classList.add('hidden');
     document.getElementById('modal-unit').classList.add('hidden');
     showScreen('battle');
     refreshBattleUI();
-    scheduleAIIfNeeded();
   }
 
   function updateAutoBtn() {
@@ -394,7 +413,7 @@
     const atk = Combat.getEffectiveAttack(battleState, stack, true);
     const def = Combat.getEffectiveDefense(battleState, stack);
     const sideLabel = stack.side === 0 ? '☀️ Гравець 1' : (battleState.mode === 'ai' ? '🔥 ШІ' : '🔥 Гравець 2');
-    const factionName = stack.def.faction === 'humans' ? 'Люди' : stack.def.faction === 'tieflings' ? 'Тіфлінги' : 'Нейтрал';
+    const factionName = (FACTION_META[stack.def.faction] || { name: 'Нейтрал' }).name;
 
     const passives = [];
     if (stack.def.isFlying) passives.push('🪽 Політ');
@@ -453,8 +472,8 @@
   function formatHistoryRowHTML(entry) {
     if (entry.type === 'melee' || entry.type === 'ranged' || entry.type === 'retaliate') {
       const actIcon = entry.type === 'ranged' ? '🏹' : entry.type === 'retaliate' ? '↩️' : '⚔️';
-      const fClassA = entry.attackerFaction === '☀️' ? 'humans' : 'tieflings';
-      const fClassT = entry.targetFaction === '☀️' ? 'humans' : 'tieflings';
+      const fClassA = factionClassByEmoji(entry.attackerFaction);
+      const fClassT = factionClassByEmoji(entry.targetFaction);
       return `
         <span>${actIcon}</span>
         <span class="u-badge ${fClassA}">${entry.attackerFaction}T${entry.attackerTier}</span>
@@ -466,7 +485,7 @@
       `;
     }
     if (entry.type === 'spell') {
-      const fClassT = entry.targetFaction === '☀️' ? 'humans' : 'tieflings';
+      const fClassT = factionClassByEmoji(entry.targetFaction);
       return `
         <span>${entry.spellIcon}</span>
         <strong>${entry.spellName}</strong>
@@ -477,7 +496,7 @@
       `;
     }
     if (entry.type === 'move') {
-      const fClassA = entry.attackerFaction === '☀️' ? 'humans' : 'tieflings';
+      const fClassA = factionClassByEmoji(entry.attackerFaction);
       return `
         <span>👣</span>
         <span class="u-badge ${fClassA}">${entry.attackerFaction}T${entry.attackerTier}</span>
@@ -552,9 +571,12 @@
       </div>
     `;
 
-    document.getElementById('battle-round').textContent = `Раунд ${battleState.round}`;
+    const isTactics = battleState.phase === 'tactics';
+    document.getElementById('battle-round').textContent = isTactics ? 'Фаза тактики' : `Раунд ${battleState.round}`;
     const turnOwner = document.getElementById('battle-turn-owner');
-    if (battleState.winner !== null) {
+    if (isTactics) {
+      turnOwner.textContent = battleState.tacticsSide === 0 ? '🧭 Розстановка Г1' : '🧭 Розстановка Г2';
+    } else if (battleState.winner !== null) {
       turnOwner.textContent = 'Бій завершено';
     } else if (active) {
       turnOwner.textContent = active.side === 0
@@ -562,10 +584,23 @@
         : (battleState.mode === 'ai' ? '🔴 Хід ШІ...' : '🔴 Хід Гравця 2');
     }
 
+    // Tactics banner visibility
+    const tBanner = document.getElementById('tactics-banner');
+    if (isTactics) {
+      tBanner.classList.remove('hidden');
+      const pLabel = battleState.tacticsSide === 0 ? 'Гравець 1' : 'Гравець 2';
+      document.getElementById('tactics-banner-text').textContent =
+        `🧭 ${pLabel}: клікни стек і перестав у підсвічені колонки`;
+      document.getElementById('btn-finish-tactics').textContent =
+        (battleState.mode === 'hotseat' && battleState.tacticsSide === 0) ? '✅ Готово → Гравець 2' : '⚔️ Почати бій!';
+    } else {
+      tBanner.classList.add('hidden');
+    }
+
     renderBattleHistory();
     updateUnitInfoBar();
 
-    const isHumanTurn = active && !isAIControlledTurn(active) && battleState.winner === null;
+    const isHumanTurn = !isTactics && active && !isAIControlledTurn(active) && battleState.winner === null;
     const hero = active ? battleState.heroes[active.side] : null;
     document.getElementById('btn-spellbook').disabled = !isHumanTurn || (hero && hero.castThisRound);
     document.getElementById('btn-wait').disabled = !isHumanTurn || (active && active.waited);
@@ -720,11 +755,43 @@
 
   canvas.addEventListener('click', evt => {
     if (!battleState || battleState.winner !== null || Renderer.isAnimating()) return;
-    const active = Combat.getActiveStack(battleState);
-    if (!active || isAIControlledTurn(active)) return;
 
     const hex = getHexFromEvent(evt);
     if (!hex) return;
+
+    // 0. Pre-battle TACTICS PHASE (select own stack -> click any hex in tactics zone to move or swap!)
+    if (battleState.phase === 'tactics') {
+      const clickedStack = Combat.getStackAt(battleState, hex.col, hex.row);
+      if (battleUI.tacticsSelectedId === null) {
+        if (clickedStack && clickedStack.side === battleState.tacticsSide) {
+          battleUI.tacticsSelectedId = clickedStack.id;
+          if (SFX) SFX.playMove();
+          refreshBattleUI();
+        } else if (clickedStack) {
+          openUnitInspector(clickedStack);
+        }
+      } else {
+        if (clickedStack && clickedStack.id === battleUI.tacticsSelectedId) {
+          battleUI.tacticsSelectedId = null;
+          refreshBattleUI();
+        } else if (Combat.isValidTacticsHex(battleState, battleState.tacticsSide, hex.col, hex.row)) {
+          Combat.placeOrSwapTactics(battleState, battleUI.tacticsSelectedId, hex.col, hex.row);
+          battleUI.tacticsSelectedId = null;
+          if (SFX) SFX.playMove();
+          refreshBattleUI();
+        } else if (clickedStack && clickedStack.side === battleState.tacticsSide) {
+          battleUI.tacticsSelectedId = clickedStack.id;
+          refreshBattleUI();
+        } else {
+          battleUI.tacticsSelectedId = null;
+          refreshBattleUI();
+        }
+      }
+      return;
+    }
+
+    const active = Combat.getActiveStack(battleState);
+    if (!active || isAIControlledTurn(active)) return;
 
     // 1. Pending spell cast (П3: reset pendingSpell on error + show brief message in status bar)
     if (battleUI.pendingSpell) {
@@ -825,6 +892,17 @@
     }
   };
   document.getElementById('btn-pass-ready').onclick = () => startHeroPick(1);
+
+  document.getElementById('btn-finish-tactics').onclick = () => {
+    if (!battleState || battleState.phase !== 'tactics') return;
+    battleUI.tacticsSelectedId = null;
+    Combat.finishTactics(battleState);
+    if (SFX) SFX.playLuckOrMorale();
+    refreshBattleUI();
+    if (battleState.phase === 'battle') {
+      scheduleAIIfNeeded();
+    }
+  };
 
   document.getElementById('btn-inspect-active').onclick = () => {
     const active = Combat.getActiveStack(battleState);

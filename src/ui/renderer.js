@@ -343,9 +343,10 @@ window.ArenaRenderer = (function () {
     ctx.clearRect(0, 0, rect.width, rect.height);
 
     const { size, originX, originY } = layout;
-    const active = Combat.getActiveStack(state);
+    const isTactics = state.phase === 'tactics';
+    const active = isTactics ? null : Combat.getActiveStack(state);
     const animPlaying = isAnimating();
-    const reachable = (uiState.pendingSpell || animPlaying) ? new Map() : Combat.getReachableForActive(state);
+    const reachable = (isTactics || uiState.pendingSpell || animPlaying) ? new Map() : Combat.getReachableForActive(state);
 
     const attackableMap = new Map();
     if (active && !uiState.pendingSpell && !animPlaying) {
@@ -379,6 +380,7 @@ window.ArenaRenderer = (function () {
         const k = Hex.key(c, r);
         const { x, y } = Hex.hexToPixel(c, r, size, originX, originY);
         const isObstacle = state.obstacles.has(k);
+        const isTacticsZone = isTactics && Combat.isValidTacticsHex(state, state.tacticsSide, c, r);
         const isReach = reachable.has(k);
         const isHover = uiState.hoverHex && uiState.hoverHex.col === c && uiState.hoverHex.row === r;
         const isAoe = aoeSet.has(k);
@@ -387,6 +389,8 @@ window.ArenaRenderer = (function () {
 
         if (isObstacle) {
           ctx.fillStyle = '#252a38';
+        } else if (isTacticsZone) {
+          ctx.fillStyle = isHover ? 'rgba(234, 179, 8, 0.36)' : 'rgba(20, 184, 166, 0.22)';
         } else if (isAoe) {
           ctx.fillStyle = 'rgba(249, 115, 22, 0.38)';
         } else if (isReach) {
@@ -396,12 +400,14 @@ window.ArenaRenderer = (function () {
         }
         ctx.fill();
 
-        ctx.lineWidth = isHover ? 2.2 : isReach ? 1.4 : 1;
-        ctx.strokeStyle = isAoe
-          ? '#fb923c'
-          : isReach
-            ? (isHover ? '#5eead4' : 'rgba(45, 212, 191, 0.65)')
-            : 'rgba(148, 163, 184, 0.16)';
+        ctx.lineWidth = isHover ? 2.2 : (isReach || isTacticsZone) ? 1.5 : 1;
+        ctx.strokeStyle = isTacticsZone
+          ? (isHover ? '#fde047' : 'rgba(45, 212, 191, 0.7)')
+          : isAoe
+            ? '#fb923c'
+            : isReach
+              ? (isHover ? '#5eead4' : 'rgba(45, 212, 191, 0.65)')
+              : 'rgba(148, 163, 184, 0.16)';
         ctx.stroke();
 
         if (isObstacle) {
@@ -501,7 +507,8 @@ window.ArenaRenderer = (function () {
         }
       }
 
-      const isActive = active && active.id === stack.id && !animPlaying;
+      const isTacticsSelected = isTactics && uiState.tacticsSelectedId === stack.id;
+      const isActive = (active && active.id === stack.id && !animPlaying) || isTacticsSelected;
       const attackMode = attackableMap.get(stack.id);
       const isHovered = uiState.hoverHex && uiState.hoverHex.col === stack.col && uiState.hoverHex.row === stack.row;
 
@@ -594,9 +601,10 @@ window.ArenaRenderer = (function () {
         ctx.font = `900 ${Math.max(10, Math.round(size * 0.34))}px sans-serif`;
         ctx.strokeStyle = '#000';
         ctx.lineWidth = 3;
-        ctx.strokeText('▼ ХІД', x, my);
+        const markerTxt = isTactics ? '▼ ОБРАНО' : '▼ ХІД';
+        ctx.strokeText(markerTxt, x, my);
         ctx.fillStyle = '#fef08a';
-        ctx.fillText('▼ ХІД', x, my);
+        ctx.fillText(markerTxt, x, my);
       }
 
       if (attackMode && isHovered) {
