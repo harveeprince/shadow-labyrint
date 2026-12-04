@@ -388,7 +388,8 @@
     const btn = document.getElementById('btn-autobattle');
     if (!btn) return;
     btn.classList.toggle('btn-auto-on', autoBattleP1);
-    btn.innerHTML = autoBattleP1 ? '🤖 <span class="util-lbl">Авто: ON</span>' : '🤖 <span class="util-lbl">Авто</span>';
+    btn.textContent = '🤖';
+    btn.title = autoBattleP1 ? 'Авто-бій: УВІМКНЕНО' : 'Авто-бій: ВИМКНЕНО';
   }
 
   function isAIControlledTurn(active) {
@@ -932,15 +933,17 @@
     speedIdx = (speedIdx + 1) % SPEED_MODES.length;
     const m = SPEED_MODES[speedIdx];
     window.ANIM_PAUSE = m.pause;
-    document.getElementById('btn-speed').innerHTML = `${m.icon} <span class="util-lbl">${m.text}</span>`;
+    const btn = document.getElementById('btn-speed');
+    btn.textContent = m.icon;
+    btn.title = `Швидкість: ${m.text} (${m.pause}ms)`;
   };
 
   // D2: Sound toggle
   document.getElementById('btn-sound').onclick = () => {
     const on = SFX ? SFX.toggle() : false;
-    document.getElementById('btn-sound').innerHTML = on
-      ? '🔊 <span class="util-lbl">Звук</span>'
-      : '🔇 <span class="util-lbl">Тихо</span>';
+    const btn = document.getElementById('btn-sound');
+    btn.textContent = on ? '🔊' : '🔇';
+    btn.title = on ? 'Звук увімкнено' : 'Звук вимкнено';
   };
 
   // D4: Fullscreen toggle
