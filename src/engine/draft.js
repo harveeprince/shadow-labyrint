@@ -34,15 +34,20 @@ window.DraftEngine = (function () {
       armyTiers.push({ tier, options });
     }
 
-    // 3. Spell draft grouped by power tier (Lvl 1-2 Basic, Lvl 3 Mid, Lvl 4-5 Ultimate — pick 1 of 2 in each!)
-    const basicSpells = data.spells.filter(s => s.level <= 2);
-    const midSpells = data.spells.filter(s => s.level === 3);
-    const ultSpells = data.spells.filter(s => s.level >= 4);
-    const spellTiers = [
-      { id: 'basic', label: 'Рівень 1–2 (Базові)', options: pickRandom(basicSpells, 2) },
-      { id: 'mid', label: 'Рівень 3 (Середні)', options: pickRandom(midSpells, 2) },
-      { id: 'ult', label: 'Рівень 4–5 (Ультимативні)', options: pickRandom(ultSpells, 2) }
+    // 3. Spell draft: 5-level Mage Guild (Lvl 1..5, pick 1 of 3 per level -> 5 chosen + signature = 6 spells!)
+    const levelNames = [
+      'Рівень 1 — Базові',
+      'Рівень 2 — Тактичні',
+      'Рівень 3 — Бойові',
+      'Рівень 4 — Майстерні',
+      'Рівень 5 — Ультимативні'
     ];
+    const spellTiers = [1, 2, 3, 4, 5].map((lvl, idx) => ({
+      id: 'lvl_' + lvl,
+      level: lvl,
+      label: levelNames[idx],
+      options: pickRandom(data.spells.filter(s => s.level === lvl), 3)
+    }));
     const spellOptions = spellTiers.flatMap(t => t.options);
 
     // 4. Artifact sets: 3 random sets of 3 items, player picks 1 set

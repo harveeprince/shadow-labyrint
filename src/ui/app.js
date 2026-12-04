@@ -177,7 +177,7 @@
       offer,
       heroId: selectedHeroId,
       army: [], // filled T1..T7
-      spellTierPicks: [null, null, null], // 1 pick per spell power tier (Basic / Mid / Ult)
+      spellTierPicks: [null, null, null, null, null], // 1 pick per Mage Guild level 1..5
       artifactSetId: null
     };
     showScreen('draft');
@@ -266,23 +266,23 @@
       return;
     }
 
-    // STEP 7: TIERED SPELL PICK (1 Basic, 1 Mid, 1 Ultimate)
+    // STEP 7: 5-LEVEL MAGE GUILD SPELL PICK (1 of 3 per level 1..5 -> 5 spells + signature!)
     if (step === 7) {
       footer.classList.remove('hidden');
-      title.textContent = 'Книга Магії — Обери по 1 закляттю кожного рівня сили';
+      title.textContent = 'Гільдія Магів (1–5 рівні) — Обери по 1 закляттю на рівень';
       const sig = DATA.spells.find(s => s.id === heroDef.signatureSpell);
       const pickedCount = spellTierPicks.filter(Boolean).length;
       document.getElementById('draft-hint').textContent =
-        `Обрано ${pickedCount}/3 (+ фірмове: ${sig ? sig.icon + ' ' + sig.name : '—'})`;
+        `Обрано ${pickedCount}/5 (+ фірмове: ${sig ? sig.icon + ' ' + sig.name : '—'})`;
 
       const nextBtn = document.getElementById('btn-draft-next');
       nextBtn.textContent = 'Далі: Артефакти →';
-      nextBtn.disabled = pickedCount < 3;
+      nextBtn.disabled = pickedCount < 5;
 
       offer.spellTiers.forEach((tierObj, tIdx) => {
         const group = document.createElement('div');
         group.className = 'spell-tier-group';
-        group.innerHTML = `<div class="spell-tier-head">${tierObj.label} — обери 1 з 2</div>`;
+        group.innerHTML = `<div class="spell-tier-head">${tierObj.label} — обери 1 з ${tierObj.options.length}</div>`;
         const pair = document.createElement('div');
         pair.className = 'spell-tier-pair';
 
@@ -627,8 +627,10 @@
 
     const isHumanTurn = !isTactics && active && !isAIControlledTurn(active) && battleState.winner === null;
     const hero = active ? battleState.heroes[active.side] : null;
-    const canCastAny = hero && !hero.castThisRound && hero.spells.some(s => s.mana <= hero.mana);
-    document.getElementById('btn-spellbook').disabled = !isHumanTurn || !canCastAny;
+    const canCastAny = isHumanTurn && hero && !hero.castThisRound && hero.spells.some(s => s.mana <= hero.mana);
+    const spellBtn = document.getElementById('btn-spellbook');
+    spellBtn.disabled = !canCastAny;
+    spellBtn.classList.toggle('is-used', !canCastAny);
     document.getElementById('btn-wait').disabled = !isHumanTurn || (active && active.waited);
     document.getElementById('btn-defend').disabled = !isHumanTurn;
     const isLogOpen = document.getElementById('combat-log').classList.contains('open');
