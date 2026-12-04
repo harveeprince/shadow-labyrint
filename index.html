@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=3.0, user-scalable=yes" />
+  <title>Shadow Labyrinth — Luck Test Arena</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div id="app">
+    <!-- START SCREEN -->
+    <section id="screen-start" class="screen active">
+      <div class="start-card">
+        <div class="badge">MVP PROTOTYPE • LUCK TEST DRAFT</div>
+        <h1 class="game-title">SHADOW LABYRINTH</h1>
+        <p class="subtitle">Пікай армію з Tier 1 до Tier 7, збирай магію та артефакти — і в бій на гекси 11×9!</p>
+
+        <div class="faction-preview">
+          <div class="faction-pill humans">
+            <span>☀️</span>
+            <div>
+              <strong>Люди</strong>
+              <small>Імперія Залізного Сонця</small>
+            </div>
+          </div>
+          <div class="vs-dot">VS</div>
+          <div class="faction-pill tieflings">
+            <span>🔥</span>
+            <div>
+              <strong>Тіфлінги</strong>
+              <small>Пекельний Розкол</small>
+            </div>
+          </div>
+        </div>
+
+        <div class="mode-buttons">
+          <button id="btn-mode-ai" class="btn btn-primary btn-lg">
+            ⚔️ Пік Армії T1–T7 (проти ШІ)
+          </button>
+          <button id="btn-mode-hotseat" class="btn btn-crimson btn-lg">
+            👥 1 на 1 з кентом (Hot-Seat)
+          </button>
+          <button id="btn-quick-ai" class="btn btn-ghost">
+            🎲 Швидкий бій (Повний рандом → одразу на арену)
+          </button>
+        </div>
+
+        <div class="start-notes">
+          <span>Пік 1 із 2 на кожен Tier</span> • <span>3 закляття + фірмове</span> • <span>Сет із 3 артефактів</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- HERO PICK SCREEN -->
+    <section id="screen-heropick" class="screen">
+      <div class="heropick-wrap">
+        <header class="draft-header">
+          <div>
+            <span id="hp-player-badge" class="player-tag p1">Гравець 1</span>
+            <h2>Крок 1: Обери Героя</h2>
+          </div>
+          <button id="btn-hp-home" class="btn btn-sm btn-ghost">✕</button>
+        </header>
+        <div id="hp-cards" class="card-grid"></div>
+        <footer class="draft-footer">
+          <button id="btn-hp-reroll" class="btn btn-ghost">🎲 Переролити (1)</button>
+          <div class="draft-hint">Клікни по герою — і переходимо до піку T1–T7!</div>
+          <button id="btn-hp-go" class="btn btn-primary">⚔️ Пік Армії →</button>
+        </footer>
+      </div>
+    </section>
+
+    <!-- SPLIT-SCREEN DRAFT SCREEN (T1..T7 -> SPELLS -> ARTIFACTS) -->
+    <section id="screen-draft" class="screen">
+      <header class="draft-header">
+        <div>
+          <span id="draft-player-badge" class="player-tag p1">Гравець 1</span>
+          <h2 id="draft-title">Пік Tier 1</h2>
+        </div>
+        <div class="draft-header-actions">
+          <button id="btn-draft-auto" class="btn btn-sm btn-ghost">🎲 Авто-пік</button>
+          <button id="btn-draft-home" class="btn btn-sm btn-ghost">✕</button>
+        </div>
+      </header>
+
+      <div id="draft-progress" class="draft-progress-bar"></div>
+      <div id="draft-body" class="draft-stage"></div>
+      <div id="draft-picked-strip" class="draft-picked-strip"></div>
+
+      <footer id="draft-footer" class="draft-footer hidden">
+        <div id="draft-hint" class="draft-hint">Оберіть варіант</div>
+        <button id="btn-draft-next" class="btn btn-primary">Далі →</button>
+      </footer>
+    </section>
+
+    <!-- PASS DEVICE SCREEN (HOT-SEAT) -->
+    <section id="screen-pass" class="screen">
+      <div class="start-card">
+        <div class="badge">HOT-SEAT 1v1</div>
+        <h2>Передай пристрій Гравцю 2</h2>
+        <p class="subtitle">Гравець 1 зібрав армію, магію та артефакти! Тепер черга Гравця 2.</p>
+        <button id="btn-pass-ready" class="btn btn-crimson btn-lg">🔥 Обрати героя Гравця 2</button>
+      </div>
+    </section>
+
+    <!-- BATTLE SCREEN -->
+    <section id="screen-battle" class="screen">
+      <!-- TOP HEROES BAR -->
+      <header class="battle-hud">
+        <div id="hud-p1" class="hero-hud p1"></div>
+        <div class="round-center">
+          <div id="battle-round" class="round-badge">Раунд 1</div>
+          <div id="battle-turn-owner" class="turn-owner">Хід Гравця 1</div>
+        </div>
+        <div id="hud-p2" class="hero-hud p2"></div>
+      </header>
+
+      <!-- ACTIVE UNIT BANNER (replaces Turn Queue, centered below round) -->
+      <div id="active-unit-info" class="active-unit-banner"></div>
+
+      <!-- HEX ARENA CANVAS + OVERLAY HISTORY -->
+      <div class="arena-wrap">
+        <canvas id="hex-canvas"></canvas>
+        <div id="spell-banner" class="spell-banner hidden">
+          <span id="spell-banner-text">Оберіть ціль закляття</span>
+          <button id="btn-cancel-spell" class="btn btn-sm btn-ghost">Скасувати</button>
+        </div>
+        <!-- OVERLAY HISTORY DRAWER (slides up over arena, never covers action buttons!) -->
+        <div id="combat-log" class="combat-log"></div>
+      </div>
+
+      <!-- 2-ZONE BOTTOM BAR: LEFT = BIG ACTIONS, RIGHT = SETTINGS + HISTORY -->
+      <div class="battle-controls">
+        <div class="controls-left">
+          <button id="btn-spellbook" class="btn btn-action btn-magic">🔮 <span class="act-lbl">Магія</span></button>
+          <button id="btn-wait" class="btn btn-action btn-ghost">⏳ <span class="act-lbl">Чекати</span></button>
+          <button id="btn-defend" class="btn btn-action btn-ghost">🛡️ <span class="act-lbl">Захист</span></button>
+          <button id="btn-inspect-active" class="btn btn-action btn-ghost">ℹ️ <span class="act-lbl">Інфо</span></button>
+        </div>
+        <div class="controls-right">
+          <button id="btn-log-toggle" class="btn btn-util btn-ghost">📜 <span class="util-lbl">Історія</span></button>
+          <button id="btn-speed" class="btn btn-util btn-ghost">⏱️ <span class="util-lbl">Норма</span></button>
+          <button id="btn-sound" class="btn btn-util btn-ghost">🔊 <span class="util-lbl">Звук</span></button>
+          <button id="btn-autobattle" class="btn btn-util btn-ghost">🤖 <span class="util-lbl">Авто</span></button>
+          <button id="btn-fullscreen" class="btn btn-util btn-ghost">⛶ <span class="util-lbl">Екран</span></button>
+          <button id="btn-surrender" class="btn btn-util btn-ghost">🏳️ <span class="util-lbl">Здатися</span></button>
+        </div>
+      </div>
+    </section>
+
+    <!-- UNIT INSPECTOR MODAL -->
+    <div id="modal-unit" class="modal hidden">
+      <div class="modal-card unit-modal-card">
+        <div class="modal-head">
+          <h3 id="unit-modal-title">Юніт</h3>
+          <button id="btn-close-unit" class="btn btn-sm btn-ghost">✕</button>
+        </div>
+        <div id="unit-modal-body" class="unit-modal-body"></div>
+      </div>
+    </div>
+
+    <!-- SPELLBOOK MODAL -->
+    <div id="modal-spells" class="modal hidden">
+      <div class="modal-card">
+        <div class="modal-head">
+          <h3>🔮 Книга Заклять</h3>
+          <span id="modal-mana" class="mana-pill">Мана: 0/0</span>
+          <button id="btn-close-spells" class="btn btn-sm btn-ghost">✕</button>
+        </div>
+        <div id="spell-list" class="spell-list"></div>
+      </div>
+    </div>
+
+    <!-- VICTORY MODAL -->
+    <div id="modal-victory" class="modal hidden">
+      <div class="modal-card victory-card">
+        <div class="victory-icon">🏆</div>
+        <h2 id="victory-title">Перемога!</h2>
+        <p id="victory-sub" class="subtitle"></p>
+        <div id="victory-stats" class="victory-stats"></div>
+        <div class="mode-buttons">
+          <button id="btn-rematch" class="btn btn-primary btn-lg">⚔️ Новий Пік</button>
+          <button id="btn-back-menu" class="btn btn-ghost">Головне меню</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="src/data.js"></script>
+  <script src="src/engine/hex.js"></script>
+  <script src="src/engine/draft.js"></script>
+  <script src="src/engine/combat.js"></script>
+  <script src="src/engine/ai.js"></script>
+  <script src="src/ui/audio.js"></script>
+  <script src="src/ui/renderer.js"></script>
+  <script src="src/ui/app.js"></script>
+</body>
+</html>

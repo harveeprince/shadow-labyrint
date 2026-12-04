@@ -1,0 +1,317 @@
+================================================================================
+SHADOW LABYRINTH - ПОВНИЙ ДИЗАЙН ГРИ
+Мобільна арена-гра у стилі Lucktest / LEGIONS ARENA (HoTA Heroes 3)
+на базі D&D 5e SRD + оригінального лору
+================================================================================
+
+Дата створення: Грудень 2026
+Платформа: Unity (Mac → iOS / Android)
+Жанр: Turn-based Arena Draft (PvP / PvE)
+Стиль: 2D Hex-grid, короткий матч 5-15 хвилин
+
+================================================================================
+1. ЛОР СВІТУ
+================================================================================
+
+Назва світу: Тіньовий Лабіринт (Shadow Labyrinth)
+
+Це восьмишаровий підземно-надземний лабіринт між світами, де раси-вигнанці
+б'ються на аренах за свободу, ресурси та право не бути поглинутими Лабіринтом.
+
+Шари Лабіринту:
+1. Пагорби Удачі          — Хафлінги + феї
+2. Залізні Гори           — Гноми + титани + големи
+3. Ліс Вічного Місяця     — Ельфи + фей-дракони
+4. Імперія Залізного Сонця — Люди + големи + небесні духи
+5. Кров Хаосу             — Полусущества (Half-Elf / Half-Orc)
+6. Пекельний Розкол       — Тіфлінги
+7. Тіньовий Портал        — Темні ельфи (drow-стиль)
+8. Арена Долі             — Центральна арена (фінальні бої)
+
+Головна ідея: Вигнанці різних рас набирають рандомну армію монстрів,
+магію та артефакти, щоб битися на аренах. Переможець отримує свободу
+і можливість піднятися вище по шарах Лабіринту.
+
+================================================================================
+2. РАСИ ТА ГЕРОЇ (по 5 героїв на расу)
+================================================================================
+
+--- ЛЮДИ (Human) ---
+Лор: Імперія Залізного Сонця — спадкоємці древніх титанів.
+Affinity: переважно Земля / Повітря
+
+1. Ксавіан Залізокороль (Paladin) — Affinity: Земля
+   Навик: Титанічний Указ → Earthquake (lvl 3)
+2. Ліра Небесна (Sorcerer) — Affinity: Повітря
+   Навик: Гром Небес → Chain Lightning (lvl 3)
+3. Торґар Руноносець (Artificer) — Affinity: Земля
+   Навик: Залізний Страж → Summon Earth Elemental (lvl 5)
+4. Селін Духоводій (Cleric) — Affinity: Вода
+   Навик: Сонячний Вибух → Mass Cure / radiant
+5. Рагнар Падший (Warlock) — Affinity: Вогонь
+   Навик: Небесний Меч → Smite + radiant
+
+--- ЕЛЬФИ (Elf) ---
+Лор: Ліс Вічного Місяця — хранителі фей-драконів і часу.
+Affinity: Повітря / Вода
+
+1. Елдрін Місяцелез (Ranger) — Affinity: Повітря
+   Навик: Тіньовий Дракон → Summon Air Elemental / Faerie Dragon
+2. Селеста Часова (Wizard) — Affinity: Вода
+   Навик: Часовий Скіп → Mass Slow
+3. Талорін Сновидець (Bard) — Affinity: Повітря
+   Навик: Мрійний Лабіринт → Charm + Teleport
+4. Ліріель Фейклинок (Druid) — Affinity: Вода
+   Навик: Фейський Оазис → Heal + Teleport
+5. Віріан Тіньолень (Rogue) — Affinity: Повітря
+   Навик: Пси-Клинок → Psychic damage + ignore cover
+
+--- ГНОМИ (Dwarf / Gnome) ---
+Лор: Ковалі душ і руйнівники гір. Титаноманти.
+Affinity: Земля / Вогонь
+
+1. Брінн Стоунфордж (Artificer) — Affinity: Земля
+   Навик: Сталевий Захисник → Summon Earth Elemental
+2. Дурган Рунсміс (Wizard) — Affinity: Вогонь
+   Навик: Руно-Шторм → Meteor Shower
+3. Флорі Гемфайр (Cleric) — Affinity: Вогонь
+   Навик: Вогонь Ковальні → Fire resist + damage
+4. Краг Тітанбрейкер (Barbarian) — Affinity: Земля
+   Навик: Гірський Удар → Earthquake
+5. Зінда Глибокоголоса (Bard) — Affinity: Земля
+   Навик: Анімація Каменю → Animate Objects
+
+--- ХАФЛІНГИ (Halfling) ---
+Лор: Пов'язані з феями. Хранителі удачі та третів.
+Affinity: Повітря / Вода
+
+1. Тік Тіклфут (Rogue) — Affinity: Повітря
+   Навик: Фейський Трюк → Dimension Door + Invis
+2. Мірра Лакіхенд (Bard) — Affinity: Вода
+   Навик: Дух Удачі → Reroll будь-який d20
+3. Грімбл Піксісоул (Druid) — Affinity: Вода
+   Навик: Виклик Трета → Summon Treant Sapling
+4. Флінт Фейблес (Warlock) — Affinity: Повітря
+   Навик: Піксі-Рій → Summon Pixies
+5. Роуз Ріверфут (Ranger) — Affinity: Повітря
+   Навик: Рій Бджіл Долі → Extra damage + disadvantage
+
+--- ПОЛУСУЩЕСТВА (Half-Elf / Half-Orc) ---
+Лор: Кров Хаосу — носії подвійної долі.
+Affinity: Вогонь / Хаос (всі школи)
+
+1. Ксарра Дводушна (Barbarian) — Affinity: Вогонь
+   Навик: Дух Предків → Summon Spectral Warrior
+2. Талґор Хаосмаг (Sorcerer) — Affinity: Всі
+   Навик: Хаос-Вибух → Random school spell
+3. Ліра Кровотінь (Rogue) — Affinity: Вогонь
+   Навик: Дуель Хаосу → Bonus damage per enemy nearby
+4. Ґрок Дводухий (Fighter) — Affinity: Земля
+   Навик: Ехо Крові → Summon Echo
+5. Селін Дуалблейд (Ranger) — Affinity: Повітря
+   Навик: Портал Крові → Teleport + bonus attack
+
+--- ТІФЛІНГИ (Tiefling) ---
+Лор: Пекельний Розкол — носії 9 пекельних сфер.
+Affinity: Вогонь / Вода (крижане пекло)
+
+1. Асмодей Пекельний (Warlock) — Affinity: Вогонь
+   Навик: Пекельний Договір → +Fire damage army
+2. Ліліт Крижана (Sorcerer) — Affinity: Вода
+   Навик: Крижане Пекло → Absolute Zero / Cone of Cold
+3. Зарок Рогатий (Paladin) — Affinity: Вогонь
+   Навик: Aura of Hate → +CHA damage
+4. Віра Тіньдиявол (Rogue) — Affinity: Вогонь
+   Навик: Привид Пекла → Spectral attack + fear
+5. Дракен Вогнетитан (Barbarian) — Affinity: Вогонь
+   Навик: Пекельний Гнів → Extra radiant/fire + no death at 0
+
+================================================================================
+3. МОБИ / ІСТОТИ (по 7 на расу, T1-T7)
+================================================================================
+
+Кожен моб має: HP, Damage, Speed, Attack/Defense, Magic Resist, Affinity.
+
+--- Люди ---
+T1 Human Militia          HP 11   Dmg 1d8+2     Speed 6   Resist 20%  Aff: Earth
+T2 Rune Guard             HP 27   Dmg 2d6+3     Speed 5   Resist 25%  Aff: Earth
+T3 Storm Archer           HP 44   Dmg 2d8+4     Speed 7   Resist 30%  Aff: Air
+T4 Iron Sentinel          HP 85   Dmg 3d10+6    Speed 5   Resist 40%  Aff: Earth
+T5 Fire Elemental         HP 102  Dmg 2d6+5+fire Speed 9  Resist 45%  Aff: Fire
+T6 Celestial Lion         HP 95   Dmg 3d8+7     Speed 10  Resist 50%  Aff: Air
+T7 Titan Remnant          HP 310  Dmg 5d12+12   Speed 8   Resist 60%  Aff: Earth
+
+--- Ельфи ---
+T1 Moon Elf Archer        HP 16   Dmg 1d8+3     Speed 8   Resist 25%  Aff: Air
+T2 Fey Stag               HP 22   Dmg 2d6+3     Speed 10  Resist 30%  Aff: Air
+T3 Drow Shadowblade       HP 45   Dmg 2d8+4     Speed 8   Resist 35%  Aff: Water
+T4 Faerie Dragon          HP 35   Dmg 2d6+5     Speed 9   Resist 40%  Aff: Air
+T5 Unicorn                HP 67   Dmg 2d8+5     Speed 10  Resist 45%  Aff: Water
+T6 Time Elemental         HP 115  Dmg 3d10+7    Speed 10  Resist 50%  Aff: Air
+T7 Ancient Fey Drake      HP 225  Dmg 4d12+10   Speed 12  Resist 55%  Aff: Air
+
+--- Гноми ---
+T1 Deep Gnome Miner       HP 16   Dmg 1d6+2     Speed 5   Resist 30%  Aff: Earth
+T2 Rock Gnome Tinker      HP 13   Dmg 1d8+3     Speed 5   Resist 30%  Aff: Fire
+T3 Stone Defender         HP 52   Dmg 2d8+4     Speed 5   Resist 40%  Aff: Earth
+T4 Duergar Stone Guard    HP 60   Dmg 2d6+5     Speed 6   Resist 45%  Aff: Earth
+T5 Earth Elemental        HP 126  Dmg 2d8+7     Speed 6   Resist 50%  Aff: Earth
+T6 Stone Giant            HP 126  Dmg 3d10+7    Speed 7   Resist 55%  Aff: Earth
+T7 Mountain Titan         HP 250  Dmg 4d12+10   Speed 8   Resist 65%  Aff: Earth
+
+--- Хафлінги ---
+T1 Halfling Slinger       HP 8    Dmg 1d4+2     Speed 7   Resist 15%  Aff: Air
+T2 Pixie Scout            HP 1    Dmg 1d4+4     Speed 8   Resist 20%  Aff: Air
+T3 Halfling Luckpriest    HP 18   Dmg 2d6+3     Speed 7   Resist 25%  Aff: Water
+T4 Quickling              HP 22   Dmg 3d6+4     Speed 12  Resist 30%  Aff: Air
+T5 Treant Sapling         HP 50   Dmg 2d8+5     Speed 5   Resist 40%  Aff: Earth
+T6 Satyr Reveler          HP 31   Dmg 2d6+3     Speed 8   Resist 35%  Aff: Water
+T7 Feytouched Champion    HP 75   Dmg 3d8+6     Speed 9   Resist 45%  Aff: Air
+
+--- Полусущества ---
+T1 Half-Orc Grunt         HP 15   Dmg 1d12+3    Speed 6   Resist 20%  Aff: Fire
+T2 Half-Elf Seer          HP 18   Dmg 2d6+3     Speed 7   Resist 25%  Aff: Air
+T3 Orc Berserker          HP 45   Dmg 2d8+5     Speed 7   Resist 30%  Aff: Fire
+T4 Chaos Wolf             HP 37   Dmg 2d6+4     Speed 9   Resist 35%  Aff: Fire
+T5 Dual-Soul Golem        HP 133  Dmg 3d10+7    Speed 6   Resist 50%  Aff: Earth
+T6 Chaos Drake            HP 178  Dmg 2d10+7    Speed 9   Resist 55%  Aff: Fire
+T7 Blood Titan            HP 350  Dmg 5d12+12   Speed 8   Resist 60%  Aff: Fire
+
+--- Тіфлінги ---
+T1 Imp Scout              HP 10   Dmg 1d4+3     Speed 7   Resist 30%  Aff: Fire
+T2 Hell Hound             HP 45   Dmg 2d8+4+fire Speed 8  Resist 40%  Aff: Fire
+T3 Bearded Devil          HP 52   Dmg 2d6+4     Speed 7   Resist 45%  Aff: Fire
+T4 Bone Devil             HP 142  Dmg 3d8+6     Speed 8   Resist 50%  Aff: Fire
+T5 Erinyes                HP 153  Dmg 4d8+7     Speed 9   Resist 55%  Aff: Fire
+T6 Ice Devil              HP 189  Dmg 3d8+8+cold Speed 8  Resist 60%  Aff: Water
+T7 Pit Fiend              HP 300  Dmg 5d10+10   Speed 10  Resist 70%  Aff: Fire
+
+================================================================================
+4. ТАЛАНТИ (20 пасивних, 3 рівні: Basic / Advanced / Expert)
+================================================================================
+
+Primary Stats героя (впливають на армію):
+- Attack   → +damage всієї армії
+- Defense  → -damage taken армією
+- Spell Power → +dmg / duration / heal спеллів
+- Knowledge → +10 mana за кожен пункт
+
+--- Сила (Combat) ---
+1. Offense          +5% / +10% / +15% melee damage
+2. Armorer          -3% / -6% / -10% damage taken
+3. Leadership       +1 / +2 / Immunity to fear
+4. Tactics          +1 / +2 initiative / +20% speed
+5. Archery          +10% / +20% / +30% ranged damage
+6. Artillery        +20% / +40% / +60% war machines
+7. Resistance       +20% / +40% / +60% spell resist
+
+--- Ловкість ---
+8. Logistics        +20% / +30% / +50% movement
+9. Pathfinding      Ignore 20% / 40% / 70% terrain
+10. Scouting        +1 / +2 / +3 visibility
+11. Luck            +10% / +20% / +30% double damage chance
+12. First Aid       +10% / +20% / +30% heal
+13. Counterstrike   +10% / +20% / +30% retaliation
+14. Estates         +250 / +500 / +1000 gold/day
+
+--- Магія ---
+15. Wisdom          Unlock lvl 3 / 4 / All spells
+16. Intelligence    Mana pool x1.5 / x2 / x2.5
+17. Mysticism       +2 / +5 / +8 mana regen
+18. Water Magic     +10% / +20% / +30% Water spells + unlock
+19. Fire Magic      +10% / +20% / +30% Fire spells + unlock
+20. Air Magic       +10% / +20% / +30% Air spells + unlock
+21. Earth Magic     +10% / +20% / +30% Earth spells + unlock
+
+(Примітка: можна об'єднати шкільні таланти в 4 окремі)
+
+================================================================================
+5. АРТЕФАКТИ
+================================================================================
+
+Слоти: Голова, Шия, Рукавиці, Штани/Пояс, Броня, Ноги, Кільце×2, Амулет, Плащ + Backpack (5 слотлес)
+
+Кожен слот має 5 артефактів (Common → Relic).
+Артефакти бустять Attack / Defense / Spell Power / Knowledge.
+
+Приклади ключових:
+- Титанів Шолом          +3 Attack
+- Плащ Королів           +3 all resists
+- Кільце Магів           +3 Spell Power
+- Броня Титана           +6 AC, immune poison
+- Ботинки Телепорту      Teleport 5 cells
+- Амулет Богів           +4 all stats
+- Баг Холдинг (backpack) Infinite storage
+
+================================================================================
+6. МАГІЯ (4 школи × 25 заклинань)
+================================================================================
+
+Мана: 50 + 10 × Knowledge
+Каст: 1 спелл за хід героя
+Spell Power впливає на damage / duration / heal
+
+--- ВОДА (Water) ---
+Lvl1: Ice Bolt, Cure, Protection from Water, Frost Ring, Weakness
+Lvl2: Dispel, Summon Boat, Water Walk, Ice Shield, Scuttle Boat
+Lvl3: Prayer, Frostbite, Mirth, Teleport, Clone
+Lvl4: Mass Cure, Mass Weakness, Iceberg, Sacrifice, Tsunami
+Lvl5: Resurrection, Dimension Door, Summon Water Elemental, Flood, Absolute Zero
+
+--- ВОГОНЬ (Fire) ---
+Lvl1: Fire Bolt, Bloodlust, Protection from Fire, Fire Wall, Curse
+Lvl2: Blind, Fireball, Misfortune, Immolation, Haste
+Lvl3: Inferno, Slayer, Frenzy, Sacrifice, Armageddon
+Lvl4: Mass Haste, Mass Curse, Fire Shield, Dragon Strength, Meteor Shower
+Lvl5: Summon Fire Elemental, Implosion, Hellfire, Berserk, Apocalypse
+
+--- ПОВІТРЯ (Air) ---
+Lvl1: Lightning Bolt, Haste, Protection from Air, View Air, Slow
+Lvl2: Fortune, Precision, Chain Lightning, Counterstrike, Disrupting Ray
+Lvl3: Mass Haste, Mass Slow, Fly, Dimension Door, Storm
+Lvl4: Air Shield, Mass Fortune, Lightning Storm, Hypnotize, Tornado
+Lvl5: Summon Air Elemental, Chain Storm, Thunderclap, Mass Fly, Eye of the Storm
+
+--- ЗЕМЛЯ (Earth) ---
+Lvl1: Magic Arrow, Stone Skin, Protection from Earth, Quicksand, Shield
+Lvl2: View Earth, Death Ripple, Animate Dead, Sorrow, Earthquake
+Lvl3: Mass Stone Skin, Mass Shield, Implosion, Town Portal, Meteor Shower
+Lvl4: Resurrection, Mass Sorrow, Earth Wall, Anti-Magic, Land Mine
+Lvl5: Summon Earth Elemental, Mass Resurrection, Absolute Quake, Force Field, Armageddon’s Blade
+
+================================================================================
+7. ГЕЙМПЛЕЙ ОДНОГО МАТЧУ (Lucktest-стиль)
+================================================================================
+
+1. Вибір режиму (PvP 1v1 / vs AI / Daily / Co-op)
+2. Драфт героя (3 випадкових → обираєш 1)
+3. Драфт армії (7 рівнів × 7 варіантів → обираєш 1 на рівень)
+4. Драфт магії (5 випадкових спеллів → обираєш 3-4)
+5. Драфт артефактів (3 сети по 3 → обираєш 1 сет)
+6. Прокачка талантів (~34k EXP)
+7. Бій на hex-ґріді 11×9 (turn-based)
+8. Нагороди (EXP, gold, артефакти, spell shards)
+
+================================================================================
+8. МІНІМАЛЬНИЙ ПЛАН ДЛЯ UNITY (iOS)
+================================================================================
+
+1. Підготовка: Unity 6 LTS + iOS Build Support + Xcode
+2. Сцени: Bootstrap → DraftScene → BattleScene
+3. Основні скрипти:
+   - GameManager
+   - DraftManager
+   - HexGrid + HexTile
+   - Unit
+   - TurnManager
+   - SpellManager
+   - BattleUIManager
+4. Порядок: Hex Grid → Unit + рух → Атака → Простий спелл → Драфт → UI
+5. Build Settings → iOS → Switch Platform → Build → Xcode → Signing → Run
+
+================================================================================
+КІНЕЦЬ ДОКУМЕНТА
+================================================================================
+
+Цей файл містить фінальну версію всього, що ми придумали.
+Можна використовувати як Game Design Document (GDD) для розробки.
