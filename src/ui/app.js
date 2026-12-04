@@ -12,7 +12,7 @@
 
   // Render crisp SVG faction crests on Start screen
   if (Art) {
-    document.querySelectorAll('#start-factions .faction-pill').forEach(el => {
+    document.querySelectorAll('#start-factions [data-faction]').forEach(el => {
       const fId = el.getAttribute('data-faction');
       const slot = el.querySelector('.crest-slot');
       if (fId && slot) slot.innerHTML = Art.getFactionCrestSVG(fId);

@@ -3,51 +3,61 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=3.0, user-scalable=yes" />
-  <title>Shadow Labyrinth — Luck Test Arena</title>
+  <title>FATEHEX — Тактична Арена Долі</title>
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
   <div id="app">
     <!-- START SCREEN -->
     <section id="screen-start" class="screen active">
+      <div class="start-hero-bg"></div>
       <div class="start-card">
-        <div class="badge">v0.4 • 4 ФРАКЦІЇ • 32 ЗАКЛЯТТЯ • FULL ART</div>
-        <h1 class="game-title">SHADOW LABYRINTH</h1>
-        <p class="subtitle">Пікай 1 з 2 рандомних монстрів (4 фракції, T1–T7), розставляй військо у фазі тактики — і в бій 11×9!</p>
+        <div class="start-showcase">
+          <img src="assets/units/titan_remnant.png" alt="Titan" class="showcase-unit s-humans" />
+          <img src="assets/units/ancient_fey_drake.png" alt="Fey Drake" class="showcase-unit s-elves" />
+          <img src="assets/units/pit_fiend.png" alt="Pit Fiend" class="showcase-unit s-tieflings" />
+          <img src="assets/units/mountain_titan.png" alt="Mountain Titan" class="showcase-unit s-dwarves" />
+        </div>
 
-        <div id="start-factions" class="faction-grid-4">
-          <div class="faction-pill humans" data-faction="humans">
+        <div class="badge">ТАКТИЧНА АРЕНА ДОЛІ • v0.5</div>
+        <h1 class="game-title">FATEHEX</h1>
+        <p class="subtitle">Тасуй рандом. Збирай легіон T1–T7. Вирішуй бій на гексах за 3 хвилини.</p>
+
+        <div id="start-factions" class="faction-row-4">
+          <div class="faction-badge-mini humans" data-faction="humans">
             <span class="crest-slot">☀️</span>
-            <div><strong>Люди</strong><small>Залізне Сонце</small></div>
+            <strong>Люди</strong>
           </div>
-          <div class="faction-pill tieflings" data-faction="tieflings">
+          <div class="faction-badge-mini tieflings" data-faction="tieflings">
             <span class="crest-slot">🔥</span>
-            <div><strong>Тіфлінги</strong><small>Пекельний Розкол</small></div>
+            <strong>Тіфлінги</strong>
           </div>
-          <div class="faction-pill elves" data-faction="elves">
+          <div class="faction-badge-mini elves" data-faction="elves">
             <span class="crest-slot">🌿</span>
-            <div><strong>Ельфи</strong><small>Вічний Місяць</small></div>
+            <strong>Ельфи</strong>
           </div>
-          <div class="faction-pill dwarves" data-faction="dwarves">
+          <div class="faction-badge-mini dwarves" data-faction="dwarves">
             <span class="crest-slot">⛏️</span>
-            <div><strong>Гноми</strong><small>Залізні Гори</small></div>
+            <strong>Гноми</strong>
           </div>
         </div>
 
         <div class="mode-buttons">
-          <button id="btn-mode-ai" class="btn btn-primary btn-lg">
-            ⚔️ Пік Армії T1–T7 (проти ШІ)
+          <button id="btn-mode-ai" class="btn btn-primary btn-lg btn-epic">
+            <span>⚔️ Дуель проти ШІ</span>
+            <small>Пік T1–T7 • 5 рівнів магії • Фаза тактики</small>
           </button>
-          <button id="btn-mode-hotseat" class="btn btn-crimson btn-lg">
-            👥 1 на 1 з кентом (Hot-Seat)
+          <button id="btn-mode-hotseat" class="btn btn-crimson btn-lg btn-epic">
+            <span>👥 1 на 1 з кентом (Hot-Seat)</span>
+            <small>Збирайте армії по черзі на одному пристрої</small>
           </button>
           <button id="btn-quick-ai" class="btn btn-ghost">
-            🎲 Швидкий бій (Повний рандом → одразу на арену)
+            🎲 Швидкий заміс (Повний рандом → одразу на арену)
           </button>
         </div>
 
         <div class="start-notes">
-          <span>Пік 1 із 2 на кожен Tier</span> • <span>3 закляття + фірмове</span> • <span>Сет із 3 артефактів</span>
+          <span>4 Фракції</span> • <span>28 Воїнів</span> • <span>20 Героїв</span> • <span>32 Закляття</span>
         </div>
       </div>
     </section>
