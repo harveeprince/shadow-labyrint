@@ -11,25 +11,25 @@
     <!-- START SCREEN -->
     <section id="screen-start" class="screen active">
       <div class="start-card">
-        <div class="badge">v0.2 • 4 ФРАКЦІЇ • ФАЗА ТАКТИКИ</div>
+        <div class="badge">v0.4 • 4 ФРАКЦІЇ • 32 ЗАКЛЯТТЯ • FULL ART</div>
         <h1 class="game-title">SHADOW LABYRINTH</h1>
         <p class="subtitle">Пікай 1 з 2 рандомних монстрів (4 фракції, T1–T7), розставляй військо у фазі тактики — і в бій 11×9!</p>
 
-        <div class="faction-grid-4">
-          <div class="faction-pill humans">
-            <span>☀️</span>
+        <div id="start-factions" class="faction-grid-4">
+          <div class="faction-pill humans" data-faction="humans">
+            <span class="crest-slot">☀️</span>
             <div><strong>Люди</strong><small>Залізне Сонце</small></div>
           </div>
-          <div class="faction-pill tieflings">
-            <span>🔥</span>
+          <div class="faction-pill tieflings" data-faction="tieflings">
+            <span class="crest-slot">🔥</span>
             <div><strong>Тіфлінги</strong><small>Пекельний Розкол</small></div>
           </div>
-          <div class="faction-pill elves">
-            <span>🌿</span>
+          <div class="faction-pill elves" data-faction="elves">
+            <span class="crest-slot">🌿</span>
             <div><strong>Ельфи</strong><small>Вічний Місяць</small></div>
           </div>
-          <div class="faction-pill dwarves">
-            <span>⛏️</span>
+          <div class="faction-pill dwarves" data-faction="dwarves">
+            <span class="crest-slot">⛏️</span>
             <div><strong>Гноми</strong><small>Залізні Гори</small></div>
           </div>
         </div>
@@ -196,6 +196,7 @@
   <script src="src/engine/combat.js"></script>
   <script src="src/engine/ai.js"></script>
   <script src="src/ui/audio.js"></script>
+  <script src="src/ui/art.js"></script>
   <script src="src/ui/renderer.js"></script>
   <script src="src/ui/app.js"></script>
 </body>

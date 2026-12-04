@@ -8,6 +8,16 @@
   const AI = window.AIEngine;
   const Renderer = window.ArenaRenderer;
   const SFX = window.SoundFX;
+  const Art = window.GameArt;
+
+  // Render crisp SVG faction crests on Start screen
+  if (Art) {
+    document.querySelectorAll('#start-factions .faction-pill').forEach(el => {
+      const fId = el.getAttribute('data-faction');
+      const slot = el.querySelector('.crest-slot');
+      if (fId && slot) slot.innerHTML = Art.getFactionCrestSVG(fId);
+    });
+  }
 
   const screens = {
     start: document.getElementById('screen-start'),
@@ -70,7 +80,11 @@
     curse: { icon: '☠️', name: 'Прокляття (мін. урон)' },
     prayer: { icon: '🙏', name: 'Молитва (+3 ATK/DEF, +2 SPD)' },
     fortune: { icon: '🍀', name: 'Вдалий Удар (+35% Удачі)' },
-    fire_shield: { icon: '🔥', name: 'Вогняний Щит (25% відбиття)' }
+    fire_shield: { icon: '🔥', name: 'Вогняний Щит (25% відбиття)' },
+    weakness: { icon: '💧', name: 'Слабкість (-5 ATK)' },
+    slayer: { icon: '🗡️', name: 'Вбивця Велетнів (+6 ATK)' },
+    precision: { icon: '🎯', name: 'Влучність (+30% стрільба, +3 ATK)' },
+    shield: { icon: '🛡️', name: 'Кам\'яний Щит (-25% урону)' }
   };
 
   function showScreen(name) {
@@ -127,7 +141,7 @@
       card.className = 'pick-card' + (selectedHeroId === h.id ? ' selected' : '');
       card.innerHTML = `
         <div class="card-top">
-          <span class="icon">${h.icon}</span>
+          ${Art ? Art.getHeroPortraitHTML(h, 'hero-portrait-img') : `<span class="icon">${h.icon}</span>`}
           <div>
             <h3>${h.name}</h3>
             <div class="sub">${h.title} • ${factionLabel(h.faction)}</div>
@@ -278,7 +292,7 @@
           card.className = 'pick-card' + (isSel ? ' selected' : '');
           card.innerHTML = `
             <div class="card-top">
-              <span class="icon">${sp.icon}</span>
+              ${Art ? `<span class="spell-svg-icon">${Art.getSpellIconSVG(sp)}</span>` : `<span class="icon">${sp.icon}</span>`}
               <div>
                 <h3>${sp.name}</h3>
                 <div class="sub">Рівень ${sp.level} • 💧 ${sp.mana} мани</div>
@@ -566,7 +580,7 @@
 
     // A5: Cast indicator (✅ / ❌) in HUD!
     hud1.innerHTML = `
-      <span class="h-icon">${h1.def.icon}</span>
+      ${Art ? Art.getHeroPortraitHTML(h1.def, 'hud-hero-img') : `<span class="h-icon">${h1.def.icon}</span>`}
       <div>
         <div class="h-name">${h1.def.name}</div>
         <div class="h-stats">⚔️${h1.stats.attack} 🛡️${h1.stats.defense} 🔮${h1.stats.spellPower}</div>
@@ -574,7 +588,7 @@
       </div>
     `;
     hud2.innerHTML = `
-      <span class="h-icon">${h2.def.icon}</span>
+      ${Art ? Art.getHeroPortraitHTML(h2.def, 'hud-hero-img') : `<span class="h-icon">${h2.def.icon}</span>`}
       <div>
         <div class="h-name">${h2.def.name}</div>
         <div class="h-stats">⚔️${h2.stats.attack} 🛡️${h2.stats.defense} 🔮${h2.stats.spellPower}</div>
@@ -1007,7 +1021,7 @@
       item.className = 'spell-item' + (canAfford ? '' : ' disabled');
       item.disabled = !canAfford;
       item.innerHTML = `
-        <span class="s-icon">${sp.icon}</span>
+        ${Art ? `<span class="spell-svg-icon">${Art.getSpellIconSVG(sp)}</span>` : `<span class="s-icon">${sp.icon}</span>`}
         <div class="s-info">
           <div class="s-name">${sp.name}</div>
           <div class="s-desc">${sp.desc}</div>

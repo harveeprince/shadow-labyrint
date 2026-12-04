@@ -262,6 +262,9 @@ window.CombatEngine = (function () {
     let atk = stack.def.attack + hero.stats.attack;
     if (isMelee && stack.buffs.bloodlust > 0) atk += 5;
     if (stack.buffs.prayer > 0) atk += 3;
+    if (stack.buffs.slayer > 0) atk += 6;
+    if (stack.buffs.precision > 0) atk += 3;
+    if (stack.buffs.weakness > 0) atk = Math.max(1, atk - 5);
     return atk;
   }
 
@@ -482,6 +485,7 @@ window.CombatEngine = (function () {
       if (attacker.def.id === 'pit_fiend') mod *= 1.15;
     } else {
       mod *= 1 + (atkHero.stats.rangedDmgPct / 100);
+      if (attacker.buffs.precision > 0) mod *= 1.3;
       // Long-range penalty (6..8 hexes -> 50% dmg, HoMM3 broken arrow)
       const dist = Hex.distance(attacker.col, attacker.row, defender.col, defender.row);
       if (dist > FULL_RANGED_DIST) {
@@ -494,6 +498,7 @@ window.CombatEngine = (function () {
     }
 
     mod *= 1 + (defHero.stats.dmgTakenPct / 100);
+    if (defender.buffs.shield > 0) mod *= 0.75;
 
     if (defender.def.id === 'human_militia' && !defender.shieldUsedThisRound) {
       mod *= 0.85;
@@ -882,11 +887,13 @@ window.CombatEngine = (function () {
         dmg,
         killed: res.killed
       });
-    } else if (spell.type === 'aoe_damage' || spell.type === 'global_damage') {
+    } else if (spell.type === 'aoe_damage' || spell.type === 'global_damage' || spell.type === 'enemy_global_damage') {
       // Simultaneous AoE explosion: single animQueue event hitting all targets at once!
       const affectedStacks = [];
       if (spell.type === 'global_damage') {
         getAliveStacks(state).forEach(s => affectedStacks.push(s));
+      } else if (spell.type === 'enemy_global_damage') {
+        getAliveStacks(state, 1 - hero.side).forEach(s => affectedStacks.push(s));
       } else {
         const hexes = Hex.getHexesInRadius(targetCol, targetRow, spell.radius || 1);
         hexes.forEach(h => {
@@ -929,7 +936,7 @@ window.CombatEngine = (function () {
         icon: spell.icon,
         school: spell.school,
         center: { col: targetCol, row: targetRow },
-        isGlobal: spell.type === 'global_damage',
+        isGlobal: spell.type === 'global_damage' || spell.type === 'enemy_global_damage',
         hits
       });
     } else if (spell.type === 'chain_damage') {
