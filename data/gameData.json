@@ -75,7 +75,7 @@
       "isRanged": false,
       "isFlying": false,
       "ammo": 0,
-      "ability": "Рунна броня: підвищений опір магії (20%)"
+      "ability": "Опір магії 20%"
     },
     {
       "id": "storm_archer",
@@ -202,7 +202,7 @@
       "isRanged": false,
       "isFlying": true,
       "ammo": 0,
-      "ability": "Політ, швидкий перехоплювач стрільців"
+      "ability": "Політ"
     },
     {
       "id": "hell_hound",
@@ -245,7 +245,7 @@
       "isRanged": false,
       "isFlying": false,
       "ammo": 0,
-      "ability": "Глефа: високий стабільний урон у ближньому бою"
+      "ability": "Опір магії 25%"
     },
     {
       "id": "bone_devil",
@@ -372,7 +372,7 @@
       "isRanged": false,
       "isFlying": false,
       "ammo": 0,
-      "ability": "Швидкий лісовий скакун, висока ініціатива"
+      "ability": "Опір магії 25%"
     },
     {
       "id": "drow_shadowblade",
@@ -436,7 +436,7 @@
       "isRanged": false,
       "isFlying": false,
       "ammo": 0,
-      "ability": "Аура світла: 40% опір магії та високий стабільний урон"
+      "ability": "Опір магії 40%"
     },
     {
       "id": "time_elemental",
@@ -479,7 +479,7 @@
       "isRanged": false,
       "isFlying": true,
       "ammo": 0,
-      "ability": "Найшвидший Т7, політ, 50% опір магії"
+      "ability": "Політ, опір магії 50%"
     },
     {
       "id": "deep_gnome_miner",
@@ -500,7 +500,7 @@
       "isRanged": false,
       "isFlying": false,
       "ammo": 0,
-      "ability": "Кам'яна витримка: високий захист та 25% опір магії"
+      "ability": "Опір магії 25%"
     },
     {
       "id": "rock_gnome_tinker",
@@ -542,7 +542,7 @@
       "isRanged": false,
       "isFlying": false,
       "ammo": 0,
-      "ability": "Стіна щитів: потужний танк із 35% опором магії"
+      "ability": "Опір магії 35%"
     },
     {
       "id": "duergar_guard",
@@ -563,7 +563,7 @@
       "isRanged": false,
       "isFlying": false,
       "ammo": 0,
-      "ability": "Підземна сталь: 40% опір магії та сильний удар сокирою"
+      "ability": "Опір магії 40%"
     },
     {
       "id": "dwarf_earth_elem",
@@ -584,7 +584,7 @@
       "isRanged": false,
       "isFlying": false,
       "ammo": 0,
-      "ability": "Голем: 45% опір магії, надвисока броня"
+      "ability": "Голем: 45% опір магії, імунітет до моралі"
     },
     {
       "id": "stone_giant",
@@ -605,7 +605,7 @@
       "isRanged": false,
       "isFlying": false,
       "ammo": 0,
-      "ability": "Нищівний валун: колосальне HP та захист"
+      "ability": "Опір магії 45%"
     },
     {
       "id": "mountain_titan",
@@ -626,7 +626,7 @@
       "isRanged": false,
       "isFlying": false,
       "ammo": 0,
-      "ability": "Незламний колос: 55% опір магії та найвища броня в грі"
+      "ability": "Опір магії 55%"
     }
   ],
   "heroes": [
@@ -1061,6 +1061,125 @@
       "spMult": 0.6,
       "icon": "🗿",
       "desc": "Прикликає стек Елементалів Землі на вільний гекс."
+    },
+    {
+      "id": "frost_ring",
+      "name": "Морозне Кільце",
+      "school": "water",
+      "level": 2,
+      "mana": 14,
+      "target": "hex_aoe",
+      "radius": 1,
+      "type": "aoe_damage",
+      "basePower": 32,
+      "spMult": 14,
+      "icon": "💠",
+      "desc": "Крижана хвиля по гексу та сусідах (радіус 1), б'є всіх одразу."
+    },
+    {
+      "id": "prayer",
+      "name": "Молитва",
+      "school": "water",
+      "level": 3,
+      "mana": 16,
+      "target": "ally",
+      "type": "buff",
+      "effect": "prayer",
+      "duration": 3,
+      "icon": "🙏",
+      "desc": "+3 ATK, +3 DEF та +2 SPD союзному стеку на 3 раунди."
+    },
+    {
+      "id": "mass_slow",
+      "name": "Масове Сповільнення",
+      "school": "water",
+      "level": 4,
+      "mana": 22,
+      "target": "all_enemies",
+      "type": "debuff",
+      "effect": "slow",
+      "duration": 3,
+      "icon": "🧊",
+      "desc": "-2 до Швидкості ВСІХ ворожих стеків на 3 раунди."
+    },
+    {
+      "id": "fire_shield",
+      "name": "Вогняний Щит",
+      "school": "fire",
+      "level": 2,
+      "mana": 12,
+      "target": "ally",
+      "type": "buff",
+      "effect": "fire_shield",
+      "duration": 3,
+      "icon": "🔥",
+      "desc": "Повертає 25% отриманого в ближньому бою урону на 3 раунди."
+    },
+    {
+      "id": "meteor_shower",
+      "name": "Метеоритний Дощ",
+      "school": "earth",
+      "level": 4,
+      "mana": 24,
+      "target": "hex_aoe",
+      "radius": 1,
+      "type": "aoe_damage",
+      "basePower": 58,
+      "spMult": 24,
+      "icon": "🌠",
+      "desc": "Потужний метеоритний удар по радіусу 1 — б'є всіх одразу."
+    },
+    {
+      "id": "armageddon",
+      "name": "Армагеддон",
+      "school": "fire",
+      "level": 5,
+      "mana": 32,
+      "target": "all_units",
+      "type": "global_damage",
+      "basePower": 52,
+      "spMult": 22,
+      "icon": "🌋",
+      "desc": "Вогняний катаклізм: б'є ВСІ стеки на полі (і ворогів, і своїх)!"
+    },
+    {
+      "id": "fortune",
+      "name": "Вдалий Удар",
+      "school": "air",
+      "level": 2,
+      "mana": 10,
+      "target": "ally",
+      "type": "buff",
+      "effect": "fortune",
+      "duration": 3,
+      "icon": "🍀",
+      "desc": "+35% шанс Удачі (подвійний урон) обраному союзнику на 3 раунди."
+    },
+    {
+      "id": "mass_haste",
+      "name": "Масове Прискорення",
+      "school": "air",
+      "level": 3,
+      "mana": 18,
+      "target": "all_allies",
+      "type": "buff",
+      "effect": "haste",
+      "duration": 3,
+      "icon": "⚡",
+      "desc": "+2 до Швидкості ВСІХ союзних стеків на 3 раунди."
+    },
+    {
+      "id": "implosion",
+      "name": "Імплозія",
+      "school": "earth",
+      "level": 5,
+      "mana": 30,
+      "target": "enemy",
+      "type": "damage",
+      "basePower": 110,
+      "spMult": 42,
+      "icon": "🕳️",
+      "desc": "Нищівний одиночний удар земної гравітації по одній цілі."
     }
   ],
   "artifactSets": [

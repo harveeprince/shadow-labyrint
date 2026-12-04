@@ -172,6 +172,12 @@ html, body {
   background: linear-gradient(135deg, #6d28d9, #8b5cf6);
   border-color: #c4b5fd;
 }
+.btn-magic:disabled {
+  background: #1f2433;
+  border-color: #334155;
+  color: #64748b;
+  opacity: 0.75;
+}
 .btn-ghost { background: rgba(255, 255, 255, 0.05); }
 .btn:hover:not(:disabled) { filter: brightness(1.1); }
 
@@ -364,6 +370,40 @@ html, body {
   line-height: 1;
   filter: drop-shadow(0 8px 18px rgba(0, 0, 0, 0.6));
 }
+.monster-sprite-img {
+  width: 148px;
+  height: 148px;
+  object-fit: cover;
+  border-radius: 50%;
+  border: 3px solid rgba(255, 255, 255, 0.22);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.65);
+}
+.unit-inspector-sprite {
+  width: 68px;
+  height: 68px;
+  object-fit: cover;
+  border-radius: 50%;
+  border: 2px solid var(--gold);
+  flex-shrink: 0;
+}
+.spell-tier-group {
+  background: var(--bg-panel);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 10px 12px;
+  margin-bottom: 10px;
+}
+.spell-tier-head {
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--gold);
+  margin-bottom: 8px;
+}
+.spell-tier-pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
 
 .monster-tier-tag {
   position: absolute;
@@ -539,43 +579,54 @@ html, body {
 .round-badge { font-size: 12px; font-weight: 800; color: var(--gold); }
 .turn-owner { font-size: 11px; font-weight: 700; color: #e2e8f0; }
 
-/* ACTIVE UNIT BANNER (centered below round) */
+/* ACTIVE UNIT BANNER (centered below round, fixed height so arena never jumps!) */
 .active-unit-banner {
   background: linear-gradient(90deg, rgba(21, 25, 36, 0.92), rgba(30, 37, 56, 0.96), rgba(21, 25, 36, 0.92));
   border: 1px solid rgba(234, 179, 8, 0.38);
   border-radius: 12px;
-  padding: 7px 14px;
+  padding: 6px 14px;
   text-align: center;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 3px;
-  min-height: 46px;
+  gap: 2px;
+  height: 56px;
+  min-height: 56px;
+  max-height: 56px;
+  overflow: hidden;
+  flex-shrink: 0;
 }
 .active-unit-banner .au-main {
   font-size: 14px;
   font-weight: 800;
   color: var(--text);
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
   justify-content: center;
-  gap: 10px;
+  gap: 8px;
+  white-space: nowrap;
+  overflow: hidden;
+  max-width: 100%;
 }
 .active-unit-banner .au-title {
   color: #fef08a;
-  font-size: 15px;
+  font-size: 14px;
 }
 .active-unit-banner .au-stat {
   background: rgba(0, 0, 0, 0.38);
-  padding: 2px 8px;
+  padding: 2px 7px;
   border-radius: 7px;
-  font-size: 13px;
+  font-size: 12px;
 }
 .active-unit-banner .au-sub {
-  font-size: 12px;
+  font-size: 11px;
   color: #cbd5e1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
 }
 
 .btn-auto-on {

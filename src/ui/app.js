@@ -67,7 +67,10 @@
     blind: { icon: '🙈', name: 'Осліплення (пропуск ходу)' },
     stone_skin: { icon: '🪨', name: 'Кам\'яна Шкіра (+5 DEF)' },
     bloodlust: { icon: '🩸', name: 'Жага Крові (+5 ATK)' },
-    curse: { icon: '☠️', name: 'Прокляття (мін. урон)' }
+    curse: { icon: '☠️', name: 'Прокляття (мін. урон)' },
+    prayer: { icon: '🙏', name: 'Молитва (+3 ATK/DEF, +2 SPD)' },
+    fortune: { icon: '🍀', name: 'Вдалий Удар (+35% Удачі)' },
+    fire_shield: { icon: '🔥', name: 'Вогняний Щит (25% відбиття)' }
   };
 
   function showScreen(name) {
@@ -160,7 +163,7 @@
       offer,
       heroId: selectedHeroId,
       army: [], // filled T1..T7
-      extraSpellIds: [],
+      spellTierPicks: [null, null, null], // 1 pick per spell power tier (Basic / Mid / Ult)
       artifactSetId: null
     };
     showScreen('draft');
@@ -168,7 +171,7 @@
   }
 
   function renderSplitDraft() {
-    const { step, offer, army, extraSpellIds, artifactSetId } = draftState;
+    const { step, offer, army, spellTierPicks, artifactSetId } = draftState;
     const badge = document.getElementById('draft-player-badge');
     badge.textContent = currentPlayerIdx === 0 ? 'Гравець 1' : 'Гравець 2';
     badge.className = 'player-tag ' + (currentPlayerIdx === 0 ? 'p1' : 'p2');
@@ -216,7 +219,8 @@
           <div class="monster-art">
             <span class="monster-tier-tag">TIER ${u.tier} • ${fLabel}</span>
             <span class="monster-count-badge">×${opt.count}</span>
-            <div class="monster-big-icon">${u.icon}</div>
+            <img class="monster-sprite-img" src="assets/units/${u.id}.png" alt="${u.name}" onerror="this.style.display='none';this.nextElementSibling.style.display='block';" />
+            <div class="monster-big-icon" style="display:none;">${u.icon}</div>
           </div>
           <div class="monster-details">
             <div>
@@ -248,45 +252,49 @@
       return;
     }
 
-    // STEP 7: SPELLS (Pick 3 of 5)
+    // STEP 7: TIERED SPELL PICK (1 Basic, 1 Mid, 1 Ultimate)
     if (step === 7) {
       footer.classList.remove('hidden');
-      title.textContent = 'Книга Магії — Обери 3 закляття';
+      title.textContent = 'Книга Магії — Обери по 1 закляттю кожного рівня сили';
       const sig = DATA.spells.find(s => s.id === heroDef.signatureSpell);
+      const pickedCount = spellTierPicks.filter(Boolean).length;
       document.getElementById('draft-hint').textContent =
-        `Обрано ${extraSpellIds.length}/3 (+ фірмове: ${sig ? sig.icon + ' ' + sig.name : '—'})`;
+        `Обрано ${pickedCount}/3 (+ фірмове: ${sig ? sig.icon + ' ' + sig.name : '—'})`;
 
       const nextBtn = document.getElementById('btn-draft-next');
       nextBtn.textContent = 'Далі: Артефакти →';
-      nextBtn.disabled = extraSpellIds.length < 3;
+      nextBtn.disabled = pickedCount < 3;
 
-      const grid = document.createElement('div');
-      grid.className = 'card-grid';
-      offer.spellOptions.forEach(sp => {
-        const isSel = extraSpellIds.includes(sp.id);
-        const card = document.createElement('div');
-        card.className = 'pick-card' + (isSel ? ' selected' : '');
-        card.innerHTML = `
-          <div class="card-top">
-            <span class="icon">${sp.icon}</span>
-            <div>
-              <h3>${sp.name}</h3>
-              <div class="sub">Рівень ${sp.level} • 💧 ${sp.mana} мани</div>
+      offer.spellTiers.forEach((tierObj, tIdx) => {
+        const group = document.createElement('div');
+        group.className = 'spell-tier-group';
+        group.innerHTML = `<div class="spell-tier-head">${tierObj.label} — обери 1 з 2</div>`;
+        const pair = document.createElement('div');
+        pair.className = 'spell-tier-pair';
+
+        tierObj.options.forEach(sp => {
+          const isSel = spellTierPicks[tIdx] === sp.id;
+          const card = document.createElement('div');
+          card.className = 'pick-card' + (isSel ? ' selected' : '');
+          card.innerHTML = `
+            <div class="card-top">
+              <span class="icon">${sp.icon}</span>
+              <div>
+                <h3>${sp.name}</h3>
+                <div class="sub">Рівень ${sp.level} • 💧 ${sp.mana} мани</div>
+              </div>
             </div>
-          </div>
-          <div class="desc">${sp.desc}</div>
-        `;
-        card.onclick = () => {
-          if (isSel) {
-            draftState.extraSpellIds = draftState.extraSpellIds.filter(id => id !== sp.id);
-          } else if (draftState.extraSpellIds.length < 3) {
-            draftState.extraSpellIds.push(sp.id);
-          }
-          renderSplitDraft();
-        };
-        grid.appendChild(card);
+            <div class="desc">${sp.desc}</div>
+          `;
+          card.onclick = () => {
+            draftState.spellTierPicks[tIdx] = sp.id;
+            renderSplitDraft();
+          };
+          pair.appendChild(card);
+        });
+        group.appendChild(pair);
+        body.appendChild(group);
       });
-      body.appendChild(grid);
       return;
     }
 
@@ -324,7 +332,8 @@
 
   function finalizeSplitDraft() {
     const heroDef = DATA.heroes.find(h => h.id === draftState.heroId);
-    const allSpells = Array.from(new Set([heroDef.signatureSpell, ...draftState.extraSpellIds]));
+    const pickedSpells = draftState.spellTierPicks.filter(Boolean);
+    const allSpells = Array.from(new Set([heroDef.signatureSpell, ...pickedSpells]));
     const randomTalents = draftState.offer.talentOptions.slice(0, 2).map(t => t.id);
 
     // Ensure exactly 7 unique tiers (T1-T7) with no duplicate tiers
@@ -440,7 +449,8 @@
     document.getElementById('unit-modal-title').textContent = `${stack.def.icon} ${stack.def.name}`;
     document.getElementById('unit-modal-body').innerHTML = `
       <div class="unit-hero-banner">
-        <span class="big-ico">${stack.def.icon}</span>
+        <img class="unit-inspector-sprite" src="assets/units/${stack.def.id}.png" alt="${stack.def.name}" onerror="this.style.display='none';this.nextElementSibling.style.display='inline';" />
+        <span class="big-ico" style="display:none;">${stack.def.icon}</span>
         <div>
           <strong>${stack.def.name} • Tier ${stack.def.tier}</strong>
           <div style="font-size:12px;color:#94a3b8;margin-top:2px;">${sideLabel} • Фракція: ${factionName}</div>
@@ -602,10 +612,10 @@
 
     const isHumanTurn = !isTactics && active && !isAIControlledTurn(active) && battleState.winner === null;
     const hero = active ? battleState.heroes[active.side] : null;
-    document.getElementById('btn-spellbook').disabled = !isHumanTurn || (hero && hero.castThisRound);
+    const canCastAny = hero && !hero.castThisRound && hero.spells.some(s => s.mana <= hero.mana);
+    document.getElementById('btn-spellbook').disabled = !isHumanTurn || !canCastAny;
     document.getElementById('btn-wait').disabled = !isHumanTurn || (active && active.waited);
     document.getElementById('btn-defend').disabled = !isHumanTurn;
-    document.getElementById('btn-inspect-active').disabled = !active;
     const isLogOpen = document.getElementById('combat-log').classList.contains('open');
     document.getElementById('btn-log-toggle').classList.toggle('btn-auto-on', isLogOpen);
 
@@ -627,9 +637,10 @@
   function updateUnitInfoBar() {
     if (!battleState) return;
     const info = document.getElementById('active-unit-info');
-    const active = Combat.getActiveStack(battleState);
-    let target = active;
-    let prefix = 'ХІД: ';
+    const isTactics = battleState.phase === 'tactics';
+    const active = isTactics ? null : Combat.getActiveStack(battleState);
+    let target = active || (isTactics && battleUI.tacticsSelectedId ? Combat.getStackById(battleState, battleUI.tacticsSelectedId) : null);
+    let prefix = isTactics ? '🧭 ОБРАНО: ' : 'ХІД: ';
     let dmgPreview = '';
 
     if (battleUI.hoverHex) {
@@ -675,6 +686,11 @@
           ${buffPart}
         </div>
         <div class="au-sub">${dmgPreview || target.def.ability || ''}</div>
+      `;
+    } else if (isTactics) {
+      info.innerHTML = `
+        <div class="au-main"><span class="au-title">🧭 Фаза тактики — розстановка військ</span></div>
+        <div class="au-sub">Клікни по своєму стеку, а потім по клітинці в підсвічених колонках (або по іншому стеку, щоб поміняти місцями)</div>
       `;
     } else {
       info.innerHTML = '';
@@ -879,7 +895,7 @@
   document.getElementById('btn-draft-auto').onclick = () => {
     const auto = Draft.autoCompleteBuild(DATA, draftState.offer);
     draftState.army = auto.army;
-    draftState.extraSpellIds = auto.spellIds.slice(0, 3);
+    draftState.spellTierPicks = draftState.offer.spellTiers.map(t => t.options[0].id);
     draftState.artifactSetId = auto.artifactSetId;
     finalizeSplitDraft();
   };
@@ -904,10 +920,6 @@
     }
   };
 
-  document.getElementById('btn-inspect-active').onclick = () => {
-    const active = Combat.getActiveStack(battleState);
-    if (active) openUnitInspector(active);
-  };
   document.getElementById('btn-close-unit').onclick = () => {
     document.getElementById('modal-unit').classList.add('hidden');
   };
@@ -1001,7 +1013,7 @@
       `;
       item.onclick = () => {
         document.getElementById('modal-spells').classList.add('hidden');
-        if (sp.target === 'all_allies') {
+        if (sp.target === 'all_allies' || sp.target === 'all_enemies' || sp.target === 'all_units') {
           Combat.castSpell(battleState, sp.id, active.col, active.row);
           refreshBattleUI(() => scheduleAIIfNeeded());
         } else {

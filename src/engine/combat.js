@@ -251,6 +251,7 @@ window.CombatEngine = (function () {
     const hero = state.heroes[stack.side];
     let spd = stack.def.speed + hero.stats.speedBonus;
     if (stack.buffs.haste > 0) spd += 2;
+    if (stack.buffs.prayer > 0) spd += 2;
     if (stack.buffs.slow > 0) spd -= 2;
     if (stack.buffs.chill > 0) spd -= 2;
     return Math.max(2, spd);
@@ -260,6 +261,7 @@ window.CombatEngine = (function () {
     const hero = state.heroes[stack.side];
     let atk = stack.def.attack + hero.stats.attack;
     if (isMelee && stack.buffs.bloodlust > 0) atk += 5;
+    if (stack.buffs.prayer > 0) atk += 3;
     return atk;
   }
 
@@ -267,6 +269,7 @@ window.CombatEngine = (function () {
     const hero = state.heroes[stack.side];
     let def = stack.def.defense + hero.stats.defense;
     if (stack.buffs.stone_skin > 0) def += 5;
+    if (stack.buffs.prayer > 0) def += 3;
     if (stack.defending) def += Math.max(2, Math.round(def * 0.25));
     return def;
   }
@@ -560,6 +563,7 @@ window.CombatEngine = (function () {
     let luckChance = atkHero.stats.luck;
     if (attacker.def.id === 'bone_devil') luckChance += 10;
     if (attacker.def.id === 'faerie_dragon') luckChance += 15;
+    if (attacker.buffs.fortune > 0) luckChance += 35;
     if (!isRetaliation && luckChance > 0 && Math.random() * 100 < luckChance) {
       mod *= 1.75;
       lucky = true;
@@ -690,8 +694,10 @@ window.CombatEngine = (function () {
       defender.buffs.chill = 2;
     }
 
-    if (!ranged && !res.destroyed && defender.def.id === 'fire_elemental') {
-      const reflect = Math.max(1, Math.round(dmg * 0.15));
+    const hasFireShield = defender.def.id === 'fire_elemental' || (defender.buffs && defender.buffs.fire_shield > 0);
+    if (!ranged && !res.destroyed && hasFireShield) {
+      const reflectPct = (defender.buffs && defender.buffs.fire_shield > 0) ? 0.25 : 0.15;
+      const reflect = Math.max(1, Math.round(dmg * reflectPct));
       const refRes = applyDamageToStack(state, attacker, reflect, defender.side);
       state.animQueue.push({
         type: 'spell',
@@ -876,40 +882,55 @@ window.CombatEngine = (function () {
         dmg,
         killed: res.killed
       });
-    } else if (spell.type === 'aoe_damage') {
-      // П2: Push individual type: 'spell' history entries for each hit target!
-      const hexes = Hex.getHexesInRadius(targetCol, targetRow, spell.radius || 1);
-      hexes.forEach(h => {
-        const s = getStackAt(state, h.col, h.row);
-        if (s) {
-          const dmg = calcSpellDmg(spell.basePower, s);
-          const res = applyDamageToStack(state, s, dmg, hero.side);
-          state.animQueue.push({
-            type: 'spell',
-            defenderId: s.id,
-            icon: spell.icon,
-            to: { col: h.col, row: h.row },
-            school: spell.school,
-            dmg,
-            killed: res.killed,
-            preCount: res.preCount,
-            destroyed: res.destroyed
-          });
-          pushHistory(state, {
-            type: 'spell',
-            side: hero.side,
-            targetId: s.id,
-            spellIcon: spell.icon,
-            spellName: spell.name,
-            heroName: hero.def.name,
-            targetIcon: s.def.icon,
-            targetFaction: factionEmoji(s.def.faction),
-            targetTier: s.def.tier,
-            targetName: s.def.name,
-            dmg,
-            killed: res.killed
-          });
-        }
+    } else if (spell.type === 'aoe_damage' || spell.type === 'global_damage') {
+      // Simultaneous AoE explosion: single animQueue event hitting all targets at once!
+      const affectedStacks = [];
+      if (spell.type === 'global_damage') {
+        getAliveStacks(state).forEach(s => affectedStacks.push(s));
+      } else {
+        const hexes = Hex.getHexesInRadius(targetCol, targetRow, spell.radius || 1);
+        hexes.forEach(h => {
+          const s = getStackAt(state, h.col, h.row);
+          if (s) affectedStacks.push(s);
+        });
+      }
+
+      const hits = [];
+      affectedStacks.forEach(s => {
+        const dmg = calcSpellDmg(spell.basePower, s);
+        const res = applyDamageToStack(state, s, dmg, hero.side);
+        hits.push({
+          defenderId: s.id,
+          col: s.col,
+          row: s.row,
+          dmg,
+          killed: res.killed,
+          preCount: res.preCount,
+          destroyed: res.destroyed
+        });
+        pushHistory(state, {
+          type: 'spell',
+          side: hero.side,
+          targetId: s.id,
+          spellIcon: spell.icon,
+          spellName: spell.name,
+          heroName: hero.def.name,
+          targetIcon: s.def.icon,
+          targetFaction: factionEmoji(s.def.faction),
+          targetTier: s.def.tier,
+          targetName: s.def.name,
+          dmg,
+          killed: res.killed
+        });
+      });
+
+      state.animQueue.push({
+        type: 'aoe_spell',
+        icon: spell.icon,
+        school: spell.school,
+        center: { col: targetCol, row: targetRow },
+        isGlobal: spell.type === 'global_damage',
+        hits
       });
     } else if (spell.type === 'chain_damage') {
       // П2: Push individual type: 'spell' history entries for each chain target!
@@ -985,7 +1006,11 @@ window.CombatEngine = (function () {
         text: `${spell.icon} ${hero.def.name} → «${spell.name}»${targetStack ? ` по ${targetStack.def.name}` : ''} (+${healAmt} HP).`
       });
     } else if (spell.type === 'buff' || spell.type === 'debuff') {
-      const targets = spell.target === 'all_allies' ? getAliveStacks(state, hero.side) : [targetStack];
+      const targets = spell.target === 'all_allies'
+        ? getAliveStacks(state, hero.side)
+        : spell.target === 'all_enemies'
+          ? getAliveStacks(state, 1 - hero.side)
+          : [targetStack];
       targets.forEach(s => {
         s.buffs[spell.effect] = spell.duration || 3;
       });
@@ -1001,7 +1026,7 @@ window.CombatEngine = (function () {
         type: 'status',
         side: hero.side,
         targetId: targetStack ? targetStack.id : null,
-        text: `${spell.icon} ${hero.def.name} накладає «${spell.name}»${targetStack ? ` на ${targetStack.def.name}` : ' на всю армію'}.`
+        text: `${spell.icon} ${hero.def.name} накладає «${spell.name}»${targetStack ? ` на ${targetStack.def.name}` : spell.target === 'all_enemies' ? ' на всіх ворогів' : ' на всю армію'}.`
       });
     } else if (spell.type === 'summon') {
       const count = Math.max(1, Math.round(spell.basePower + sp * spell.spMult));

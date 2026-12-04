@@ -12,6 +12,22 @@ window.ArenaRenderer = (function () {
   let ctx = null;
   let layout = { size: 30, originX: 40, originY: 40 };
 
+  // Unit portrait sprite cache (loads assets/units/<id>.png with emoji fallback)
+  const spriteCache = {};
+  function getUnitSprite(unitId) {
+    if (!unitId) return null;
+    if (spriteCache[unitId] !== undefined) {
+      return spriteCache[unitId] && spriteCache[unitId].complete && spriteCache[unitId].naturalWidth > 0
+        ? spriteCache[unitId]
+        : null;
+    }
+    const img = new Image();
+    img.src = `assets/units/${unitId}.png`;
+    img.onerror = () => { spriteCache[unitId] = false; };
+    spriteCache[unitId] = img;
+    return null;
+  }
+
   let activeFloats = [];
   let pendingAnims = [];
   let currentAnim = null;
@@ -100,8 +116,33 @@ window.ArenaRenderer = (function () {
   }
 
   function spawnFloatForEvent(evt, now) {
-    if (!evt.to) return;
     const SFX = window.SoundFX;
+
+    // Simultaneous AoE spell (Fireball, Frost Ring, Meteor Shower, Armageddon)
+    if (evt.type === 'aoe_spell' && Array.isArray(evt.hits)) {
+      let anyKilled = false;
+      evt.hits.forEach(h => {
+        const pos = Hex.hexToPixel(h.col, h.row, layout.size, layout.originX, layout.originY);
+        const label = `-${h.dmg}` + (h.killed > 0 ? ` (☠${h.killed})` : '');
+        if (h.destroyed) anyKilled = true;
+        activeFloats.push({
+          x: pos.x,
+          y: pos.y - layout.size * 0.35,
+          text: label,
+          color: '#fb923c',
+          big: false,
+          start: now,
+          duration: FLOAT_DURATION
+        });
+      });
+      if (SFX) {
+        SFX.playSpell();
+        if (anyKilled) SFX.playDeath();
+      }
+      return;
+    }
+
+    if (!evt.to) return;
     const pos = Hex.hexToPixel(evt.to.col, evt.to.row, layout.size, layout.originX, layout.originY);
 
     if (evt.dmg !== undefined) {
@@ -425,14 +466,19 @@ window.ArenaRenderer = (function () {
 
     // Identify stacks that are still "visually alive" before their killing hit lands in the queue!
     const preDeathCounts = new Map();
-    if (animEvt && animEvt.destroyed && animEvt.defenderId && animP < 0.45) {
-      preDeathCounts.set(animEvt.defenderId, animEvt.preCount || 1);
-    }
-    pendingAnims.forEach(evt => {
-      if (evt.destroyed && evt.defenderId && !preDeathCounts.has(evt.defenderId)) {
+    const recordPreDeath = (evt) => {
+      if (evt.type === 'aoe_spell' && Array.isArray(evt.hits)) {
+        evt.hits.forEach(h => {
+          if (h.destroyed && h.defenderId && !preDeathCounts.has(h.defenderId)) {
+            preDeathCounts.set(h.defenderId, h.preCount || 1);
+          }
+        });
+      } else if (evt.destroyed && evt.defenderId && !preDeathCounts.has(evt.defenderId)) {
         preDeathCounts.set(evt.defenderId, evt.preCount || 1);
       }
-    });
+    };
+    if (animEvt && animP < 0.45) recordPreDeath(animEvt);
+    pendingAnims.forEach(recordPreDeath);
 
     // 2. Draw CORPSES (dead stacks with count === 0, visible for Resurrection!)
     const isResurrectMode = uiState.pendingSpell && uiState.pendingSpell.type === 'resurrect';
@@ -497,6 +543,11 @@ window.ArenaRenderer = (function () {
             x += (toPx.x - x) * lunge;
             y += (toPx.y - y) * lunge;
           }
+        } else if (animEvt.type === 'aoe_spell' && Array.isArray(animEvt.hits) && animEvt.hits.some(h => h.defenderId === stack.id)) {
+          if (animP >= 0.2) {
+            flashColor = 'rgba(249, 115, 22, 0.8)';
+            if (animP <= 1) x += Math.sin(clampedP * Math.PI * 6) * 5 * (1 - clampedP);
+          }
         } else if ((animEvt.type === 'melee' || animEvt.type === 'retaliate' || animEvt.type === 'ranged' || animEvt.type === 'spell') && animEvt.defenderId === stack.id) {
           if (animP >= 0.25) {
             flashColor = 'rgba(239, 68, 68, 0.78)';
@@ -541,21 +592,38 @@ window.ArenaRenderer = (function () {
         ctx.fill();
       }
 
-      const rToken = size * 0.64;
-      ctx.beginPath();
-      ctx.arc(x, y - size * 0.06, rToken, 0, Math.PI * 2);
-      ctx.fillStyle = stack.side === 0 ? '#1e293b' : '#2d151b';
-      ctx.fill();
-      ctx.lineWidth = isActive ? 3.2 : 2.2;
-      ctx.strokeStyle = isActive
-        ? '#ffffff'
-        : stack.side === 0 ? '#eab308' : '#ef4444';
-      ctx.stroke();
+      const rToken = size * 0.68;
+      const sprite = getUnitSprite(stack.def.id);
+      if (sprite) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(x, y - size * 0.05, rToken, 0, Math.PI * 2);
+        ctx.clip();
+        ctx.drawImage(sprite, x - rToken, y - size * 0.05 - rToken, rToken * 2, rToken * 2);
+        ctx.restore();
+        ctx.beginPath();
+        ctx.arc(x, y - size * 0.05, rToken, 0, Math.PI * 2);
+        ctx.lineWidth = isActive ? 3.2 : 2.2;
+        ctx.strokeStyle = isActive
+          ? '#ffffff'
+          : stack.side === 0 ? '#eab308' : '#ef4444';
+        ctx.stroke();
+      } else {
+        ctx.beginPath();
+        ctx.arc(x, y - size * 0.06, rToken, 0, Math.PI * 2);
+        ctx.fillStyle = stack.side === 0 ? '#1e293b' : '#2d151b';
+        ctx.fill();
+        ctx.lineWidth = isActive ? 3.2 : 2.2;
+        ctx.strokeStyle = isActive
+          ? '#ffffff'
+          : stack.side === 0 ? '#eab308' : '#ef4444';
+        ctx.stroke();
 
-      ctx.font = `${Math.round(size * 0.78)}px sans-serif`;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(stack.def.icon, x, y - size * 0.06);
+        ctx.font = `${Math.round(size * 0.78)}px sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(stack.def.icon, x, y - size * 0.06);
+      }
 
       const buffKeys = Object.keys(stack.buffs);
       if (buffKeys.length > 0) {
@@ -648,6 +716,31 @@ window.ArenaRenderer = (function () {
           ctx.textBaseline = 'middle';
           ctx.fillText('💥', toPx.x, toPx.y);
         }
+        ctx.restore();
+      } else if (animEvt.type === 'aoe_spell') {
+        ctx.save();
+        ctx.globalAlpha = fade * (1 - clampedP * 0.35);
+        const colColor = animEvt.school === 'fire' ? '#fb923c' : animEvt.school === 'water' ? '#38bdf8' : '#fde047';
+        if (animEvt.isGlobal) {
+          ctx.fillStyle = `rgba(239, 68, 68, ${0.28 * (1 - clampedP)})`;
+          ctx.fillRect(0, 0, rect.width, rect.height);
+        } else if (animEvt.center) {
+          const cp = Hex.hexToPixel(animEvt.center.col, animEvt.center.row, size, originX, originY);
+          ctx.beginPath();
+          ctx.arc(cp.x, cp.y, size * (0.6 + clampedP * 2.1), 0, Math.PI * 2);
+          ctx.fillStyle = animEvt.school === 'water' ? 'rgba(56, 189, 248, 0.25)' : 'rgba(249, 115, 22, 0.28)';
+          ctx.fill();
+          ctx.strokeStyle = colColor;
+          ctx.lineWidth = 4;
+          ctx.stroke();
+        }
+        (animEvt.hits || []).forEach(h => {
+          const hp = Hex.hexToPixel(h.col, h.row, size, originX, originY);
+          ctx.font = `${Math.round(size * 0.9)}px sans-serif`;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(animEvt.icon, hp.x, hp.y);
+        });
         ctx.restore();
       } else if (animEvt.type === 'spell' || animEvt.type === 'morale') {
         const toPx = Hex.hexToPixel(animEvt.to.col, animEvt.to.row, size, originX, originY);
