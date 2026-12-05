@@ -17,6 +17,8 @@ extends Node2D
 var loader := DataLoader.new()
 var units: Array[UnitNode] = []
 var active_unit: UnitNode = null
+var hero_left: Node2D = null
+var hero_right: Node2D = null
 var round_num: int = 1
 var is_busy: bool = false
 var winner: int = -1
@@ -81,6 +83,10 @@ func _start_test_battle() -> void:
 		child.queue_free()
 	units.clear()
 
+	# Spawn both Heroes flanking the battlefield (HoMM3 style!)
+	hero_left = _spawn_hero_node("lyra", "Ліра Небесна", 0, Vector2(-470, -55))
+	hero_right = _spawn_hero_node("asmodeus", "Асмодей", 1, Vector2(470, -55))
+
 	board.obstacles = {
 		Vector2i(4, 2): true,
 		Vector2i(4, 6): true,
@@ -101,6 +107,96 @@ func _start_test_battle() -> void:
 
 	_set_log("⚔️ Арена 9×9 готова! Обирай закляття знизу або тисни по гексах/ворогах.")
 	_start_new_round(true)
+
+
+func _spawn_hero_node(hero_id: String, display_name: String, side: int, pos: Vector2) -> Node2D:
+	var h := Node2D.new()
+	h.position = pos
+
+	# Pedestal shadow
+	var sh := Polygon2D.new()
+	var spts := PackedVector2Array()
+	for i in range(16):
+		var a := float(i) / 16.0 * TAU
+		spts.append(Vector2(cos(a) * 40.0, sin(a) * 16.0 + 36.0))
+	sh.polygon = spts
+	sh.color = Color(0.0, 0.0, 0.0, 0.55)
+	h.add_child(sh)
+
+	# Ornate faction ring
+	var ring := Polygon2D.new()
+	var rpts := PackedVector2Array()
+	for i in range(32):
+		var a := float(i) / 32.0 * TAU
+		rpts.append(Vector2(cos(a) * 44.0, sin(a) * 44.0))
+	ring.polygon = rpts
+	ring.color = Color(0.95, 0.74, 0.16, 1.0) if side == 0 else Color(0.92, 0.24, 0.24, 1.0)
+	h.add_child(ring)
+
+	# Hero portrait with circular mask shader
+	var spr := Sprite2D.new()
+	var tex_path := "res://assets/heroes/%s.png" % hero_id
+	if ResourceLoader.exists(tex_path):
+		var tex: Texture2D = load(tex_path)
+		if tex:
+			spr.texture = tex
+			var s := 80.0 / maxf(1.0, float(tex.get_width()))
+			spr.scale = Vector2(s, s)
+			if side == 1:
+				spr.flip_h = true
+			var shader := Shader.new()
+			shader.code = UnitNode.CIRCLE_SHADER_CODE
+			var mat := ShaderMaterial.new()
+			mat.shader = shader
+			spr.material = mat
+	h.add_child(spr)
+
+	# Hero name plate
+	var lbl := Label.new()
+	lbl.text = display_name
+	lbl.position = Vector2(-60, 46)
+	lbl.size = Vector2(120, 22)
+	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lbl.add_theme_font_size_override("font_size", 13)
+	lbl.add_theme_color_override("font_color", Color(1.0, 0.94, 0.56) if side == 0 else Color(1.0, 0.6, 0.6))
+	lbl.add_theme_color_override("font_outline_color", Color.BLACK)
+	lbl.add_theme_constant_override("outline_size", 3)
+	h.add_child(lbl)
+
+	units_layer.add_child(h)
+	return h
+
+
+func _animate_hero_cast(hero_node: Node2D, aura_color: Color) -> void:
+	if hero_node == null:
+		return
+	var p := CPUParticles2D.new()
+	p.emitting = true
+	p.one_shot = true
+	p.explosiveness = 0.9
+	p.amount = 24
+	p.lifetime = 0.45
+	p.spread = 180.0
+	p.initial_velocity_min = 45.0
+	p.initial_velocity_max = 110.0
+	p.scale_amount_min = 4.0
+	p.scale_amount_max = 8.0
+	p.color = aura_color
+	hero_node.add_child(p)
+	get_tree().create_timer(0.6).timeout.connect(p.queue_free)
+
+	var orig_s := hero_node.scale
+	var orig_m := hero_node.modulate
+	var tw := create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(hero_node, "scale", orig_s * 1.16, 0.14).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_property(hero_node, "modulate", Color(1.35, 1.35, 1.45, 1.0), 0.14)
+	await tw.finished
+	var tw2 := create_tween()
+	tw2.set_parallel(true)
+	tw2.tween_property(hero_node, "scale", orig_s, 0.16)
+	tw2.tween_property(hero_node, "modulate", orig_m, 0.16)
+	await tw2.finished
 
 
 func _spawn_ruin_prop(cell: Vector2i) -> void:
@@ -189,12 +285,12 @@ func _advance_turn() -> void:
 		_start_new_round(false)
 		return
 
-	unacted.sort_custom(func(a, b):
-		var sa := a.get_effective_speed()
-		var sb := b.get_effective_speed()
+	unacted.sort_custom(func(a: UnitNode, b: UnitNode) -> bool:
+		var sa: int = a.get_effective_speed()
+		var sb: int = b.get_effective_speed()
 		return sa > sb if sa != sb else a.side < b.side
 	)
-	waited.sort_custom(func(a, b):
+	waited.sort_custom(func(a: UnitNode, b: UnitNode) -> bool:
 		return a.get_effective_speed() < b.get_effective_speed()
 	)
 
@@ -410,7 +506,10 @@ func _cast_pending_spell(cell: Vector2i) -> void:
 	_update_spell_buttons()
 
 	if spell_id == "fireball":
+		await _animate_hero_cast(hero_left, Color(1.0, 0.55, 0.15))
 		var center_pos := HexMath.hex_to_iso(cell, board.hex_radius)
+		if hero_left:
+			await _animate_projectile(hero_left.position + Vector2(36, 44), center_pos, Color(1.0, 0.55, 0.12))
 		_spawn_fireball_vfx(center_pos)
 		_shake_camera(9.0)
 		var area: Array[Vector2i] = [cell]
@@ -428,9 +527,10 @@ func _cast_pending_spell(cell: Vector2i) -> void:
 				u.animate_hit_flash(tag, Color(1.0, 0.55, 0.15))
 				hits += 1
 		await get_tree().create_timer(0.45).timeout
-		_set_log("☄️ Вогняна куля вибухнула! Зачеплено стеків: %d." % hits)
+		_set_log("☄️ Ліра Небесна кинула Вогняну кулю! Зачеплено стеків: %d." % hits)
 
 	elif spell_id == "lightning":
+		await _animate_hero_cast(hero_left, Color(0.45, 0.88, 1.0))
 		_spawn_lightning_vfx(target.position)
 		_shake_camera(7.0)
 		var dmg := 55 + spell_power * 26
@@ -439,22 +539,24 @@ func _cast_pending_spell(cell: Vector2i) -> void:
 		var res := target.apply_damage(dmg)
 		var tag := "-%d%s" % [dmg, " (☠%d)" % res["killed"] if res["killed"] > 0 else ""]
 		await target.animate_hit_flash(tag, Color(0.45, 0.88, 1.0))
-		_set_log("⚡ Блискавка вдарила %s: %d урону (вбито %d)!" % [str(target.def.get("name", "")), dmg, res["killed"]])
+		_set_log("⚡ Ліра вдарила Блискавкою по %s: %d урону (вбито %d)!" % [str(target.def.get("name", "")), dmg, res["killed"]])
 
 	elif spell_id == "haste":
+		await _animate_hero_cast(hero_left, Color(1.0, 0.92, 0.35))
 		target.haste_turns = 3
 		target.spawn_impact_sparks(Color(1.0, 0.92, 0.35))
 		await target.animate_hit_flash("💨 +2 SPD", Color(1.0, 0.92, 0.35))
-		_set_log("💨 Прискорення на %s (+2 швидкості на 3 раунди)!" % str(target.def.get("name", "")))
+		_set_log("💨 Ліра наклала Прискорення на %s (+2 швидкості)!" % str(target.def.get("name", "")))
 
 	elif spell_id == "cure":
+		await _animate_hero_cast(hero_left, Color(0.35, 0.95, 0.55))
 		var heal := 45 + spell_power * 18
 		target.top_hp = mini(int(target.def.get("hp", 10)), target.top_hp + heal)
 		target.chill_turns = 0
 		target.refresh_badges()
 		target.spawn_impact_sparks(Color(0.35, 0.95, 0.55))
 		await target.animate_hit_flash("+%d HP" % heal, Color(0.35, 0.95, 0.55))
-		_set_log("💚 Лікування відновило +%d HP для %s!" % [heal, str(target.def.get("name", ""))])
+		_set_log("💚 Ліра зцілила %s (+%d HP)!" % [str(target.def.get("name", "")), heal])
 
 	is_busy = false
 	if not _check_winner():
