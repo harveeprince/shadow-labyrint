@@ -16,16 +16,16 @@ mouse_filter = 2
 color = Color(0.0392157, 0.054902, 0.0666667, 1)
 
 [node name="ArenaBg" type="Sprite2D" parent="."]
-modulate = Color(0.88, 0.9, 0.88, 1)
-scale = Vector2(0.95, 0.95)
+modulate = Color(0.92, 0.94, 0.92, 1)
+scale = Vector2(1.08, 1.08)
 texture = ExtResource("3_bg")
 
 [node name="Camera2D" type="Camera2D" parent="."]
-zoom = Vector2(1.08, 1.08)
+zoom = Vector2(1.0, 1.0)
 
 [node name="IsoHexBoard" type="Node2D" parent="."]
 script = ExtResource("2_board")
-hex_radius = 54.0
+hex_radius = 50.0
 
 [node name="UnitsLayer" type="Node2D" parent="."]
 y_sort_enabled = true

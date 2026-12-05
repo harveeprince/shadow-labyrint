@@ -1,9 +1,12 @@
 class_name UnitNode
 extends Node2D
 
-## 2D Isometric Unit visual + runtime combat state.
-## Supports FULL-BODY animated sprites (idle/attack/hit/death with transparent background)
-## AND circular-masked portrait fallback for units without full-body sprites yet.
+## 2D Isometric Unit with Full-Body Hybrid Animation:
+## - Idle breathing + subtle sway
+## - 4-frame Walk cycle (legs stepping!) + step-by-step hex pathing + dust particles
+## - Attack lunge + Attack frame + impact sparks
+## - Hit recoil frame + floating damage + Death frame
+## - True perspective depth scaling per row (farther = smaller, closer = larger)
 
 const CIRCLE_SHADER_CODE := """
 shader_type canvas_item;
@@ -37,12 +40,16 @@ var _tex_idle: Texture2D = null
 var _tex_attack: Texture2D = null
 var _tex_hit: Texture2D = null
 var _tex_death: Texture2D = null
+var _tex_walk: Array[Texture2D] = []
 
 var _visual_root: Node2D
 var _sprite: Sprite2D
 var _count_label: Label
 var _hp_fill: ColorRect
 var _idle_phase: float = 0.0
+var _is_walking: bool = false
+var _walk_timer: float = 0.0
+var _walk_frame: int = 0
 
 
 func setup(p_def: Dictionary, p_side: int, p_cell: Vector2i, p_count: int, hex_radius: float) -> void:
@@ -57,9 +64,15 @@ func setup(p_def: Dictionary, p_side: int, p_cell: Vector2i, p_count: int, hex_r
 	_idle_phase = randf() * TAU
 
 	position = HexMath.hex_to_iso(cell, hex_radius)
+	_apply_depth_scale(float(cell.y))
 	_load_textures()
 	_build_visuals()
 	refresh_badges()
+
+
+func _apply_depth_scale(row_f: float) -> void:
+	var d := HexMath.get_row_depth_scale(row_f)
+	scale = Vector2(d, d)
 
 
 func _load_textures() -> void:
@@ -73,6 +86,12 @@ func _load_textures() -> void:
 		_tex_attack = load(atk_p) if ResourceLoader.exists(atk_p) else _tex_idle
 		_tex_hit = load(hit_p) if ResourceLoader.exists(hit_p) else _tex_idle
 		_tex_death = load(death_p) if ResourceLoader.exists(death_p) else _tex_idle
+
+		_tex_walk.clear()
+		for i in range(4):
+			var wp := "res://assets/units/%s_walk_%d.png" % [unit_id, i]
+			if ResourceLoader.exists(wp):
+				_tex_walk.append(load(wp))
 	else:
 		_is_full_body = false
 		var p := "res://assets/units/%s.png" % unit_id
@@ -81,29 +100,28 @@ func _load_textures() -> void:
 
 
 func _build_visuals() -> void:
-	# 1. Ground shadow under feet
+	# 1. Soft elliptical ground shadow anchored at feet
 	var shadow := Polygon2D.new()
 	var pts := PackedVector2Array()
-	var rx := 34.0 if _is_full_body else 28.0
-	var ry := 15.0 if _is_full_body else 13.0
-	for i in range(16):
-		var a := float(i) / 16.0 * TAU
+	var rx := 34.0 if _is_full_body else 27.0
+	var ry := 14.0 if _is_full_body else 12.0
+	for i in range(18):
+		var a := float(i) / 18.0 * TAU
 		pts.append(Vector2(cos(a) * rx, sin(a) * ry))
 	shadow.polygon = pts
-	shadow.color = Color(0.0, 0.0, 0.0, 0.52)
+	shadow.color = Color(0.0, 0.0, 0.0, 0.56)
 	add_child(shadow)
 
 	# 2. Visual root
 	_visual_root = Node2D.new()
-	_visual_root.position = Vector2(0, 0) if _is_full_body else Vector2(0, -34)
+	_visual_root.position = Vector2(0, 0) if _is_full_body else Vector2(0, -32)
 	add_child(_visual_root)
 
 	if _is_full_body:
-		# Full-body isometric sprite anchored at feet!
 		_sprite = Sprite2D.new()
 		_sprite.texture = _tex_idle
 		if _tex_idle:
-			var target_h := 112.0
+			var target_h := 114.0
 			var s := target_h / maxf(1.0, float(_tex_idle.get_height()))
 			_sprite.scale = Vector2(s, s)
 			_sprite.offset = Vector2(0, -float(_tex_idle.get_height()) * 0.44)
@@ -111,12 +129,11 @@ func _build_visuals() -> void:
 				_sprite.flip_h = true
 		_visual_root.add_child(_sprite)
 	else:
-		# Circular-masked portrait token (no square corners!)
 		var ring := Polygon2D.new()
 		var rpts := PackedVector2Array()
 		for i in range(28):
 			var a := float(i) / 28.0 * TAU
-			rpts.append(Vector2(cos(a) * 31.0, sin(a) * 31.0))
+			rpts.append(Vector2(cos(a) * 30.0, sin(a) * 30.0))
 		ring.polygon = rpts
 		ring.color = Color(0.92, 0.70, 0.12, 0.96) if side == 0 else Color(0.90, 0.25, 0.25, 0.96)
 		_visual_root.add_child(ring)
@@ -124,7 +141,7 @@ func _build_visuals() -> void:
 		_sprite = Sprite2D.new()
 		if _tex_idle:
 			_sprite.texture = _tex_idle
-			var s := 56.0 / maxf(1.0, float(_tex_idle.get_width()))
+			var s := 54.0 / maxf(1.0, float(_tex_idle.get_width()))
 			_sprite.scale = Vector2(s, s)
 			if side == 1:
 				_sprite.flip_h = true
@@ -136,28 +153,28 @@ func _build_visuals() -> void:
 			_sprite.material = mat
 		_visual_root.add_child(_sprite)
 
-	# 3. HP bar + Stack count badge (attached to UnitNode at feet so they don't squish during breathing)
+	# 3. HP bar + Stack count pill
 	var hp_bg := ColorRect.new()
-	hp_bg.size = Vector2(48, 5)
-	hp_bg.position = Vector2(-24, 6)
+	hp_bg.size = Vector2(46, 5)
+	hp_bg.position = Vector2(-23, 6)
 	hp_bg.color = Color(0.05, 0.06, 0.09, 0.88)
 	add_child(hp_bg)
 
 	_hp_fill = ColorRect.new()
-	_hp_fill.size = Vector2(48, 5)
-	_hp_fill.position = Vector2(-24, 6)
+	_hp_fill.size = Vector2(46, 5)
+	_hp_fill.position = Vector2(-23, 6)
 	_hp_fill.color = Color(0.28, 0.88, 0.50) if side == 0 else Color(0.96, 0.34, 0.34)
 	add_child(_hp_fill)
 
 	var pill_bg := ColorRect.new()
-	pill_bg.size = Vector2(30, 18)
+	pill_bg.size = Vector2(28, 18)
 	pill_bg.position = Vector2(12, -14)
 	pill_bg.color = Color(0.78, 0.54, 0.04, 0.96) if side == 0 else Color(0.74, 0.12, 0.14, 0.96)
 	add_child(pill_bg)
 
 	_count_label = Label.new()
 	_count_label.position = Vector2(12, -16)
-	_count_label.size = Vector2(30, 20)
+	_count_label.size = Vector2(28, 20)
 	_count_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_count_label.add_theme_font_size_override("font_size", 12)
 	add_child(_count_label)
@@ -166,9 +183,23 @@ func _build_visuals() -> void:
 func _process(delta: float) -> void:
 	if count <= 0:
 		return
-	_idle_phase += delta * 2.5
-	var breath := 1.0 + sin(_idle_phase) * 0.028
-	_visual_root.scale = Vector2(1.0 / breath, breath)
+	if _is_walking:
+		_walk_timer += delta * 10.0
+		# Cycle through 4 walk frames + subtle vertical step bob!
+		if _is_full_body and not _tex_walk.is_empty():
+			var idx := int(_walk_timer) % _tex_walk.size()
+			if idx != _walk_frame:
+				_walk_frame = idx
+				_sprite.texture = _tex_walk[idx]
+		var bob := absf(sin(_walk_timer * 1.4)) * -6.0
+		_visual_root.position.y = bob if _is_full_body else (-32.0 + bob)
+		_visual_root.rotation = sin(_walk_timer * 1.4) * 0.04
+	else:
+		_idle_phase += delta * 2.5
+		var breath := 1.0 + sin(_idle_phase) * 0.026
+		_visual_root.scale = Vector2(1.0 / breath, breath)
+		_visual_root.position.y = 0.0 if _is_full_body else -32.0
+		_visual_root.rotation = 0.0
 
 
 func refresh_badges() -> void:
@@ -176,11 +207,14 @@ func refresh_badges() -> void:
 		_count_label.text = str(count)
 	if _hp_fill:
 		var max_hp := maxf(1.0, float(def.get("hp", 10)))
-		_hp_fill.size.x = 48.0 * clampf(float(top_hp) / max_hp, 0.0, 1.0)
+		_hp_fill.size.x = 46.0 * clampf(float(top_hp) / max_hp, 0.0, 1.0)
 	if count <= 0:
+		_is_walking = false
 		if _is_full_body and _tex_death:
 			_sprite.texture = _tex_death
-			modulate = Color(0.75, 0.75, 0.78, 0.85)
+			_visual_root.scale = Vector2.ONE
+			_visual_root.rotation = 0.0
+			modulate = Color(0.75, 0.75, 0.78, 0.88)
 		else:
 			modulate = Color(0.45, 0.45, 0.5, 0.45)
 			_visual_root.scale = Vector2(0.82, 0.82)
@@ -204,25 +238,90 @@ func apply_damage(dmg: int) -> Dictionary:
 	return { "killed": killed, "destroyed": count == 0 }
 
 
-func animate_move_to(target_pos: Vector2) -> void:
-	if _sprite and absf(target_pos.x - position.x) > 2.0:
-		_sprite.flip_h = target_pos.x < position.x
-	var tw := create_tween()
-	tw.tween_property(self, "position", target_pos, 0.28).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	await tw.finished
+func _spawn_dust_puff() -> void:
+	var p := CPUParticles2D.new()
+	p.emitting = true
+	p.one_shot = true
+	p.explosiveness = 0.85
+	p.amount = 8
+	p.lifetime = 0.35
+	p.direction = Vector2(0, -1)
+	p.spread = 70.0
+	p.initial_velocity_min = 18.0
+	p.initial_velocity_max = 42.0
+	p.gravity = Vector2(0, 60)
+	p.scale_amount_min = 3.0
+	p.scale_amount_max = 6.0
+	p.color = Color(0.72, 0.68, 0.55, 0.55)
+	add_child(p)
+	get_tree().create_timer(0.5).timeout.connect(p.queue_free)
+
+
+func spawn_impact_sparks(spark_color: Color = Color(1.0, 0.78, 0.25)) -> void:
+	var p := CPUParticles2D.new()
+	p.position = Vector2(0, -48 if _is_full_body else -32)
+	p.emitting = true
+	p.one_shot = true
+	p.explosiveness = 1.0
+	p.amount = 18
+	p.lifetime = 0.42
+	p.spread = 180.0
+	p.initial_velocity_min = 60.0
+	p.initial_velocity_max = 150.0
+	p.gravity = Vector2(0, 180)
+	p.scale_amount_min = 3.5
+	p.scale_amount_max = 7.0
+	p.color = spark_color
+	add_child(p)
+	get_tree().create_timer(0.6).timeout.connect(p.queue_free)
+
+
+## Walk step-by-step along a hex path with real leg frames, dust puffs, and perspective depth scaling!
+func animate_walk_path(path: Array[Vector2i], hex_radius: float) -> void:
+	if path.is_empty():
+		return
+	_is_walking = true
+	_walk_timer = 0.0
+	for step_cell in path:
+		var target_pos := HexMath.hex_to_iso(step_cell, hex_radius)
+		var target_depth := HexMath.get_row_depth_scale(float(step_cell.y))
+		if _sprite and absf(target_pos.x - position.x) > 2.0:
+			_sprite.flip_h = target_pos.x < position.x
+		_spawn_dust_puff()
+		var tw := create_tween()
+		tw.set_parallel(true)
+		tw.tween_property(self, "position", target_pos, 0.22).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+		tw.tween_property(self, "scale", Vector2(target_depth, target_depth), 0.22)
+		await tw.finished
+		cell = step_cell
+	_is_walking = false
+	if _is_full_body and _tex_idle and count > 0:
+		_sprite.texture = _tex_idle
 
 
 func animate_attack_lunge(target_pos: Vector2) -> void:
 	if _sprite:
 		_sprite.flip_h = target_pos.x < position.x
-		if _is_full_body and _tex_attack:
-			_sprite.texture = _tex_attack
 	var origin := position
-	var mid := origin.lerp(target_pos, 0.42)
-	var tw := create_tween()
-	tw.tween_property(self, "position", mid, 0.16).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	tw.tween_property(self, "position", origin, 0.18).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-	await tw.finished
+	var windup := origin.lerp(target_pos, -0.10)
+	var strike := origin.lerp(target_pos, 0.44)
+
+	# 1. Brief windup
+	var tw1 := create_tween()
+	tw1.tween_property(self, "position", windup, 0.09).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	await tw1.finished
+
+	# 2. Heavy strike with Attack sprite!
+	if _is_full_body and _tex_attack:
+		_sprite.texture = _tex_attack
+	var tw2 := create_tween()
+	tw2.tween_property(self, "position", strike, 0.13).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
+	await tw2.finished
+
+	# 3. Return to stance
+	var tw3 := create_tween()
+	tw3.tween_property(self, "position", origin, 0.18).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	await tw3.finished
 	if _is_full_body and count > 0 and _tex_idle:
 		_sprite.texture = _tex_idle
 
@@ -230,13 +329,14 @@ func animate_attack_lunge(target_pos: Vector2) -> void:
 func animate_hit_flash(dmg_text: String, text_color: Color = Color(1.0, 0.35, 0.35)) -> void:
 	var orig := modulate
 	modulate = Color(1.6, 0.55, 0.55, 1.0)
+	spawn_impact_sparks(text_color)
 	if _is_full_body and count > 0 and _tex_hit:
 		_sprite.texture = _tex_hit
 
 	var lbl := Label.new()
 	lbl.text = dmg_text
-	lbl.position = Vector2(-36, -96 if _is_full_body else -78)
-	lbl.add_theme_font_size_override("font_size", 19)
+	lbl.position = Vector2(-36, -104 if _is_full_body else -78)
+	lbl.add_theme_font_size_override("font_size", 20)
 	lbl.add_theme_color_override("font_color", text_color)
 	lbl.add_theme_color_override("font_outline_color", Color.BLACK)
 	lbl.add_theme_constant_override("outline_size", 4)
@@ -244,11 +344,11 @@ func animate_hit_flash(dmg_text: String, text_color: Color = Color(1.0, 0.35, 0.
 
 	var tw := create_tween()
 	tw.set_parallel(true)
-	tw.tween_property(lbl, "position:y", lbl.position.y - 38.0, 0.78)
-	tw.tween_property(lbl, "modulate:a", 0.0, 0.78)
+	tw.tween_property(lbl, "position:y", lbl.position.y - 40.0, 0.8)
+	tw.tween_property(lbl, "modulate:a", 0.0, 0.8)
 	tw.chain().tween_callback(lbl.queue_free)
 
-	await get_tree().create_timer(0.22).timeout
+	await get_tree().create_timer(0.24).timeout
 	if count > 0:
 		modulate = orig
 		if _is_full_body and _tex_idle:

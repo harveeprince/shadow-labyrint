@@ -1,12 +1,14 @@
 class_name HexMath
 extends RefCounted
 
-## Pure logical hex-grid math (odd-r offset, 9x9 test arena) + 2:1 Isometric projection.
-## Combat rules depend ONLY on logical Vector2i(col, row), never on visual pixels.
+## Pure logical hex-grid math (odd-r offset, 9x9 arena) + True Perspective Isometric Projection (trapezoid depth).
+## Combat rules depend ONLY on logical Vector2i(col, row).
 
 const COLS: int = 9
 const ROWS: int = 9
-const ISO_Y_SCALE: float = 0.54  # ~2:1 isometric perspective compression
+const ISO_Y_SCALE: float = 0.50
+const DEPTH_TOP_SCALE: float = 0.82     # Farther rows (row 0) look slightly narrower
+const DEPTH_BOTTOM_SCALE: float = 1.16  # Closer rows (row 8) look wider & closer to camera
 
 const EVEN_ROW_DIRS: Array[Vector2i] = [
 	Vector2i(1, 0), Vector2i(0, -1), Vector2i(-1, -1),
@@ -46,7 +48,6 @@ static func get_neighbors(cell: Vector2i) -> Array[Vector2i]:
 	return result
 
 
-## Returns Dictionary: Vector2i -> { "dist": int, "parent": Vector2i }
 static func get_reachable_hexes(start: Vector2i, speed: int, is_flying: bool, blocked: Dictionary) -> Dictionary:
 	var reachable: Dictionary = {}
 	if is_flying:
@@ -76,17 +77,48 @@ static func get_reachable_hexes(start: Vector2i, speed: int, is_flying: bool, bl
 	return reachable
 
 
-## Project logical hex (col, row) to 2:1 Isometric pixel position (centered around origin)
+## Reconstruct step-by-step hex path from start to goal using reachable BFS parent map
+static func reconstruct_path(start: Vector2i, goal: Vector2i, reachable: Dictionary) -> Array[Vector2i]:
+	var path: Array[Vector2i] = []
+	if start == goal:
+		return path
+	if not reachable.has(goal):
+		return [goal]
+	var cur := goal
+	var guard := 0
+	while cur != start and guard < 30:
+		guard += 1
+		path.append(cur)
+		if reachable.has(cur):
+			cur = reachable[cur]["parent"]
+		else:
+			break
+	path.reverse()
+	return path
+
+
+## Depth scale factor (0.82 at top row -> 1.16 at bottom row) for true perspective!
+static func get_row_depth_scale(row: float) -> float:
+	var t := clampf(row / float(ROWS - 1), 0.0, 1.0)
+	return lerpf(DEPTH_TOP_SCALE, DEPTH_BOTTOM_SCALE, t)
+
+
+## Project logical hex (col, row) to Perspective 2:1 Isometric pixel position
 static func hex_to_iso(cell: Vector2i, hex_radius: float) -> Vector2:
 	var w := sqrt(3.0) * hex_radius
 	var h := 1.5 * hex_radius
 	var flat_x := cell.x * w + (w * 0.5 if (cell.y & 1) == 1 else 0.0)
 	var flat_y := cell.y * h
-	# Center grid around (0, 0)
+
 	var total_w := w * (COLS - 0.5)
 	var total_h := h * (ROWS - 1)
-	var cx := flat_x - total_w * 0.5
-	var cy := (flat_y - total_h * 0.5) * ISO_Y_SCALE
+
+	var depth := get_row_depth_scale(float(cell.y))
+	var cx := (flat_x - total_w * 0.5) * depth
+	# Slight nonlinear Y compression for receding ground plane
+	var norm_y := (flat_y / maxf(1.0, total_h)) # 0..1
+	var persp_y := pow(norm_y, 1.08) * total_h
+	var cy := (persp_y - total_h * 0.5) * ISO_Y_SCALE + 14.0
 	return Vector2(cx, cy)
 
 
@@ -94,26 +126,28 @@ static func hex_to_iso(cell: Vector2i, hex_radius: float) -> Vector2:
 static func iso_to_hex(local_pos: Vector2, hex_radius: float) -> Vector2i:
 	var best := Vector2i(-1, -1)
 	var best_dist := INF
-	# Un-squash Y for accurate radial distance check
-	var un_pos := Vector2(local_pos.x, local_pos.y / ISO_Y_SCALE)
 	for r in range(ROWS):
+		var depth := get_row_depth_scale(float(r))
 		for c in range(COLS):
 			var cell := Vector2i(c, r)
 			var center := hex_to_iso(cell, hex_radius)
-			var un_center := Vector2(center.x, center.y / ISO_Y_SCALE)
-			var d := un_pos.distance_to(un_center)
+			var dx := (local_pos.x - center.x) / depth
+			var dy := (local_pos.y - center.y) / (ISO_Y_SCALE * depth)
+			var d := sqrt(dx * dx + dy * dy)
 			if d < hex_radius * 0.96 and d < best_dist:
 				best_dist = d
 				best = cell
 	return best
 
 
-## Returns PackedVector2Array of the 6 vertices of an isometric pointy-top hex
-static func get_iso_hex_polygon(center: Vector2, hex_radius: float) -> PackedVector2Array:
+## Returns PackedVector2Array of the 6 vertices of a perspective-scaled isometric hex
+static func get_iso_hex_polygon(cell: Vector2i, hex_radius: float) -> PackedVector2Array:
+	var center := hex_to_iso(cell, hex_radius)
+	var depth := get_row_depth_scale(float(cell.y))
+	var rx := hex_radius * 0.96 * depth
+	var ry := hex_radius * 0.96 * ISO_Y_SCALE * depth
 	var pts := PackedVector2Array()
 	for i in range(6):
 		var angle := deg_to_rad(60.0 * i - 30.0)
-		var vx := center.x + hex_radius * cos(angle)
-		var vy := center.y + hex_radius * sin(angle) * ISO_Y_SCALE
-		pts.append(Vector2(vx, vy))
+		pts.append(Vector2(center.x + rx * cos(angle), center.y + ry * sin(angle)))
 	return pts

@@ -43,13 +43,15 @@ func _start_test_battle() -> void:
 		child.queue_free()
 	units.clear()
 
-	# Place 4 forest-ruin obstacles in the middle
+	# Place 4 Y-sorted 3D-like stone ruins in the middle
 	board.obstacles = {
 		Vector2i(4, 2): true,
 		Vector2i(4, 6): true,
 		Vector2i(3, 4): true,
 		Vector2i(5, 4): true
 	}
+	for obs_cell in board.obstacles.keys():
+		_spawn_ruin_prop(obs_cell)
 
 	# Vertical Slice 3v3: Melee Tank + Ranged Archer + Flying/Magic Unit on each side
 	_spawn_unit("iron_sentinel", 0, Vector2i(0, 4), 6)
@@ -62,6 +64,50 @@ func _start_test_battle() -> void:
 
 	_set_log("⚔️ Тестова ізометрична арена 9×9 готова! Тисни на підсвічені гекси або ворогів.")
 	_start_new_round(true)
+
+
+func _spawn_ruin_prop(cell: Vector2i) -> void:
+	var prop := Node2D.new()
+	prop.position = HexMath.hex_to_iso(cell, board.hex_radius)
+	var d := HexMath.get_row_depth_scale(float(cell.y))
+	prop.scale = Vector2(d, d)
+
+	# Ground shadow
+	var sh := Polygon2D.new()
+	var spts := PackedVector2Array()
+	for i in range(14):
+		var a := float(i) / 14.0 * TAU
+		spts.append(Vector2(cos(a) * 32.0 + 8.0, sin(a) * 14.0 + 4.0))
+	sh.polygon = spts
+	sh.color = Color(0.0, 0.0, 0.0, 0.52)
+	prop.add_child(sh)
+
+	# Dark stone base
+	var base := Polygon2D.new()
+	base.polygon = PackedVector2Array([
+		Vector2(-26, 6), Vector2(-22, -26), Vector2(-4, -38),
+		Vector2(16, -30), Vector2(24, -8), Vector2(22, 8), Vector2(0, 14)
+	])
+	base.color = Color(0.22, 0.25, 0.27, 1.0)
+	prop.add_child(base)
+
+	# Lit top facet
+	var lit := Polygon2D.new()
+	lit.polygon = PackedVector2Array([
+		Vector2(-22, -26), Vector2(-4, -38), Vector2(16, -30), Vector2(6, -12), Vector2(-14, -10)
+	])
+	lit.color = Color(0.38, 0.43, 0.44, 0.95)
+	prop.add_child(lit)
+
+	# Moss patch on ruin
+	var moss := Polygon2D.new()
+	moss.polygon = PackedVector2Array([
+		Vector2(-16, -24), Vector2(-2, -33), Vector2(8, -26), Vector2(0, -16), Vector2(-12, -16)
+	])
+	moss.color = Color(0.18, 0.36, 0.20, 0.85)
+	prop.add_child(moss)
+
+	units_layer.add_child(prop)
 
 
 func _spawn_unit(unit_id: String, side: int, cell: Vector2i, count: int) -> void:
@@ -269,10 +315,51 @@ func _get_unit_at(cell: Vector2i) -> UnitNode:
 	return null
 
 
+func _animate_projectile(from_pos: Vector2, to_pos: Vector2, col: Color) -> void:
+	var proj := Node2D.new()
+	proj.position = from_pos + Vector2(0, -44)
+	var target := to_pos + Vector2(0, -44)
+	var angle := (target - proj.position).angle()
+	proj.rotation = angle
+
+	var bolt := Polygon2D.new()
+	bolt.polygon = PackedVector2Array([
+		Vector2(-16, -2.5), Vector2(10, -2.5), Vector2(18, 0), Vector2(10, 2.5), Vector2(-16, 2.5)
+	])
+	bolt.color = col
+	proj.add_child(bolt)
+
+	var trail := CPUParticles2D.new()
+	trail.emitting = true
+	trail.amount = 14
+	trail.lifetime = 0.22
+	trail.spread = 20.0
+	trail.initial_velocity_min = 10.0
+	trail.initial_velocity_max = 30.0
+	trail.scale_amount_min = 2.5
+	trail.scale_amount_max = 5.0
+	trail.color = col
+	proj.add_child(trail)
+
+	add_child(proj)
+	var tw := create_tween()
+	tw.tween_property(proj, "position", target, 0.24).set_trans(Tween.TRANS_LINEAR)
+	await tw.finished
+	proj.queue_free()
+
+
+func _shake_camera(intensity: float = 6.0) -> void:
+	var orig := camera.offset
+	var tw := create_tween()
+	tw.tween_property(camera, "offset", orig + Vector2(intensity, -intensity * 0.6), 0.04)
+	tw.tween_property(camera, "offset", orig + Vector2(-intensity, intensity * 0.6), 0.05)
+	tw.tween_property(camera, "offset", orig, 0.06)
+
+
 func _execute_move(unit: UnitNode, dest: Vector2i) -> void:
 	is_busy = true
-	unit.cell = dest
-	await unit.animate_move_to(HexMath.hex_to_iso(dest, board.hex_radius))
+	var path := HexMath.reconstruct_path(unit.cell, dest, board.reachable)
+	await unit.animate_walk_path(path, board.hex_radius)
 	unit.acted = true
 	_set_log("👣 %s перемістився на (%d, %d)." % [str(unit.def.get("name", "")), dest.x + 1, dest.y + 1])
 	is_busy = false
@@ -308,14 +395,17 @@ func _compute_damage(attacker: UnitNode, defender: UnitNode, is_ranged: bool) ->
 func _execute_attack(attacker: UnitNode, defender: UnitNode, move_cell: Vector2i, is_ranged: bool) -> void:
 	is_busy = true
 	if move_cell != attacker.cell:
-		attacker.cell = move_cell
-		await attacker.animate_move_to(HexMath.hex_to_iso(move_cell, board.hex_radius))
+		var path := HexMath.reconstruct_path(attacker.cell, move_cell, board.reachable)
+		await attacker.animate_walk_path(path, board.hex_radius)
 
 	if is_ranged:
 		attacker.ammo = maxi(0, attacker.ammo - 1)
+		var p_col := Color(0.45, 0.85, 1.0) if attacker.side == 0 else Color(1.0, 0.45, 0.25)
+		await _animate_projectile(attacker.position, defender.position, p_col)
 	else:
 		await attacker.animate_attack_lunge(defender.position)
 
+	_shake_camera(5.5)
 	var dmg := _compute_damage(attacker, defender, is_ranged)
 	var res := defender.apply_damage(dmg)
 	var tag := "-%d%s" % [dmg, " (☠%d)" % res["killed"] if res["killed"] > 0 else ""]
