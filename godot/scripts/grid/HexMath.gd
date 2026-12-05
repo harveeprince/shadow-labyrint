@@ -122,22 +122,35 @@ static func hex_to_iso(cell: Vector2i, hex_radius: float) -> Vector2:
 	return Vector2(cx, cy)
 
 
-## Find closest logical hex to a local 2D pixel position
+## Exact polygon hit-testing for perspective isometric hexes (zero boundary mismatch!)
 static func iso_to_hex(local_pos: Vector2, hex_radius: float) -> Vector2i:
-	var best := Vector2i(-1, -1)
-	var best_dist := INF
 	for r in range(ROWS):
-		var depth := get_row_depth_scale(float(r))
+		for c in range(COLS):
+			var cell := Vector2i(c, r)
+			var poly := get_iso_hex_polygon(cell, hex_radius)
+			if Geometry2D.is_point_in_polygon(local_pos, poly):
+				return cell
+	return Vector2i(-1, -1)
+
+
+## Automated geometry self-test: verifies 100% round-trip accuracy and neighbor symmetry
+static func run_self_test(hex_radius: float) -> bool:
+	for r in range(ROWS):
 		for c in range(COLS):
 			var cell := Vector2i(c, r)
 			var center := hex_to_iso(cell, hex_radius)
-			var dx := (local_pos.x - center.x) / depth
-			var dy := (local_pos.y - center.y) / (ISO_Y_SCALE * depth)
-			var d := sqrt(dx * dx + dy * dy)
-			if d < hex_radius * 0.96 and d < best_dist:
-				best_dist = d
-				best = cell
-	return best
+			var hit := iso_to_hex(center, hex_radius)
+			if hit != cell:
+				push_error("HexMath self-test FAILED at %s: got %s" % [cell, hit])
+				return false
+			for n in get_neighbors(cell):
+				if distance(cell, n) != 1:
+					push_error("HexMath distance FAILED between %s and %s" % [cell, n])
+					return false
+				if not get_neighbors(n).has(cell):
+					push_error("HexMath symmetry FAILED between %s and %s" % [cell, n])
+					return false
+	return true
 
 
 ## Returns PackedVector2Array of the 6 vertices of a perspective-scaled isometric hex

@@ -54,13 +54,13 @@ var _tex_death: Texture2D = null
 var _tex_walk: Array[Texture2D] = []
 
 var _visual_root: Node2D
-var _sprite: Sprite2D
+var _sprite: Sprite2D = null
+var _anim_sprite: AnimatedSprite2D = null
 var _count_label: Label
 var _hp_fill: ColorRect
 var _idle_phase: float = 0.0
 var _is_walking: bool = false
 var _walk_timer: float = 0.0
-var _walk_frame: int = 0
 
 
 func setup(p_def: Dictionary, p_side: int, p_cell: Vector2i, p_count: int, hex_radius: float) -> void:
@@ -129,17 +129,49 @@ func _build_visuals() -> void:
 	add_child(_visual_root)
 
 	if _is_full_body:
-		_sprite = Sprite2D.new()
-		_sprite.texture = _tex_idle
+		# Native Godot 4 AnimatedSprite2D + SpriteFrames state machine (idle/walk/attack/hit/death)
+		var sf := SpriteFrames.new()
+		sf.add_animation("idle")
+		sf.set_animation_speed("idle", 4.0)
+		sf.set_animation_loop("idle", true)
+		sf.add_frame("idle", _tex_idle)
+
+		sf.add_animation("walk")
+		sf.set_animation_speed("walk", 9.0)
+		sf.set_animation_loop("walk", true)
+		if not _tex_walk.is_empty():
+			for wf in _tex_walk:
+				sf.add_frame("walk", wf)
+		else:
+			sf.add_frame("walk", _tex_idle)
+
+		sf.add_animation("attack")
+		sf.set_animation_speed("attack", 8.0)
+		sf.set_animation_loop("attack", false)
+		sf.add_frame("attack", _tex_attack)
+
+		sf.add_animation("hit")
+		sf.set_animation_speed("hit", 8.0)
+		sf.set_animation_loop("hit", false)
+		sf.add_frame("hit", _tex_hit)
+
+		sf.add_animation("death")
+		sf.set_animation_speed("death", 6.0)
+		sf.set_animation_loop("death", false)
+		sf.add_frame("death", _tex_death)
+
+		_anim_sprite = AnimatedSprite2D.new()
+		_anim_sprite.sprite_frames = sf
+		_anim_sprite.play("idle")
 		if _tex_idle:
 			var tier := int(def.get("tier", 3))
 			var target_h := 130.0 if tier >= 6 else (116.0 if tier >= 4 else 102.0)
 			var s := target_h / maxf(1.0, float(_tex_idle.get_height()))
-			_sprite.scale = Vector2(s, s)
-			_sprite.offset = Vector2(0, -float(_tex_idle.get_height()) * 0.44)
+			_anim_sprite.scale = Vector2(s, s)
+			_anim_sprite.offset = Vector2(0, -float(_tex_idle.get_height()) * 0.44)
 			if side == 1:
-				_sprite.flip_h = true
-		_visual_root.add_child(_sprite)
+				_anim_sprite.flip_h = true
+		_visual_root.add_child(_anim_sprite)
 	else:
 		var ring := Polygon2D.new()
 		var rpts := PackedVector2Array()
@@ -192,6 +224,27 @@ func _build_visuals() -> void:
 	add_child(_count_label)
 
 
+func _set_facing_left(face_left: bool) -> void:
+	if _anim_sprite:
+		_anim_sprite.flip_h = face_left
+	elif _sprite:
+		_sprite.flip_h = face_left
+
+
+func _is_facing_left() -> bool:
+	if _anim_sprite:
+		return _anim_sprite.flip_h
+	if _sprite:
+		return _sprite.flip_h
+	return false
+
+
+func _play_anim(anim_name: String) -> void:
+	if _is_full_body and _anim_sprite and _anim_sprite.sprite_frames.has_animation(anim_name):
+		if _anim_sprite.animation != anim_name:
+			_anim_sprite.play(anim_name)
+
+
 func _process(delta: float) -> void:
 	if count <= 0:
 		return
@@ -199,16 +252,11 @@ func _process(delta: float) -> void:
 	if _is_walking:
 		_walk_timer += delta * 10.0
 		if is_flying:
-			# Flying units glide smoothly above ground leaning forward
 			var hover := -14.0 + sin(_walk_timer * 0.9) * 4.0
 			_visual_root.position.y = hover if _is_full_body else (-38.0 + hover * 0.4)
-			_visual_root.rotation = -0.10 if (_sprite and _sprite.flip_h) else 0.10
+			_visual_root.rotation = -0.10 if _is_facing_left() else 0.10
 		else:
-			if _is_full_body and not _tex_walk.is_empty():
-				var idx := int(_walk_timer) % _tex_walk.size()
-				if idx != _walk_frame:
-					_walk_frame = idx
-					_sprite.texture = _tex_walk[idx]
+			_play_anim("walk")
 			var bob := absf(sin(_walk_timer * 1.4)) * -6.0
 			_visual_root.position.y = bob if _is_full_body else (-32.0 + bob)
 			_visual_root.rotation = sin(_walk_timer * 1.4) * 0.045
@@ -232,8 +280,8 @@ func refresh_badges() -> void:
 		_hp_fill.size.x = 46.0 * clampf(float(top_hp) / max_hp, 0.0, 1.0)
 	if count <= 0:
 		_is_walking = false
-		if _is_full_body and _tex_death:
-			_sprite.texture = _tex_death
+		if _is_full_body and _anim_sprite:
+			_play_anim("death")
 			_visual_root.scale = Vector2.ONE
 			_visual_root.rotation = 0.0
 			modulate = Color(0.75, 0.75, 0.78, 0.88)
@@ -307,8 +355,8 @@ func animate_walk_path(path: Array[Vector2i], hex_radius: float) -> void:
 	for step_cell in path:
 		var target_pos := HexMath.hex_to_iso(step_cell, hex_radius)
 		var target_depth := HexMath.get_row_depth_scale(float(step_cell.y))
-		if _sprite and absf(target_pos.x - position.x) > 2.0:
-			_sprite.flip_h = target_pos.x < position.x
+		if absf(target_pos.x - position.x) > 2.0:
+			_set_facing_left(target_pos.x < position.x)
 		_spawn_dust_puff()
 		var tw := create_tween()
 		tw.set_parallel(true)
@@ -317,53 +365,46 @@ func animate_walk_path(path: Array[Vector2i], hex_radius: float) -> void:
 		await tw.finished
 		cell = step_cell
 	_is_walking = false
-	if _is_full_body and _tex_idle and count > 0:
-		_sprite.texture = _tex_idle
+	if count > 0:
+		_play_anim("idle")
 
 
 func animate_ranged_attack(target_pos: Vector2) -> void:
-	if _sprite:
-		_sprite.flip_h = target_pos.x < position.x
-		if _is_full_body and _tex_attack:
-			_sprite.texture = _tex_attack
+	_set_facing_left(target_pos.x < position.x)
+	_play_anim("attack")
 	await get_tree().create_timer(0.24).timeout
-	if _is_full_body and count > 0 and _tex_idle:
-		_sprite.texture = _tex_idle
+	if count > 0:
+		_play_anim("idle")
 
 
 func animate_attack_lunge(target_pos: Vector2) -> void:
-	if _sprite:
-		_sprite.flip_h = target_pos.x < position.x
+	_set_facing_left(target_pos.x < position.x)
 	var origin := position
 	var windup := origin.lerp(target_pos, -0.10)
 	var strike := origin.lerp(target_pos, 0.44)
 
-	# 1. Brief windup
 	var tw1 := create_tween()
 	tw1.tween_property(self, "position", windup, 0.09).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	await tw1.finished
 
-	# 2. Heavy strike with Attack sprite!
-	if _is_full_body and _tex_attack:
-		_sprite.texture = _tex_attack
+	_play_anim("attack")
 	var tw2 := create_tween()
 	tw2.tween_property(self, "position", strike, 0.13).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
 	await tw2.finished
 
-	# 3. Return to stance
 	var tw3 := create_tween()
 	tw3.tween_property(self, "position", origin, 0.18).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	await tw3.finished
-	if _is_full_body and count > 0 and _tex_idle:
-		_sprite.texture = _tex_idle
+	if count > 0:
+		_play_anim("idle")
 
 
 func animate_hit_flash(dmg_text: String, text_color: Color = Color(1.0, 0.35, 0.35)) -> void:
 	var orig := modulate
 	modulate = Color(1.6, 0.55, 0.55, 1.0)
 	spawn_impact_sparks(text_color)
-	if _is_full_body and count > 0 and _tex_hit:
-		_sprite.texture = _tex_hit
+	if count > 0:
+		_play_anim("hit")
 
 	var lbl := Label.new()
 	lbl.text = dmg_text
@@ -383,7 +424,6 @@ func animate_hit_flash(dmg_text: String, text_color: Color = Color(1.0, 0.35, 0.
 	await get_tree().create_timer(0.24).timeout
 	if count > 0:
 		modulate = orig
-		if _is_full_body and _tex_idle:
-			_sprite.texture = _tex_idle
+		_play_anim("idle")
 	else:
 		refresh_badges()

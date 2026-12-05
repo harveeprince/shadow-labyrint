@@ -44,6 +44,7 @@ var _pan_start_cam: Vector2 = Vector2.ZERO
 
 func _ready() -> void:
 	units_layer.y_sort_enabled = true
+	assert(HexMath.run_self_test(board.hex_radius), "HexMath geometry self-test failed!")
 	# Start zoomed-in comfortably so the battlefield & units fill the viewport crisply!
 	camera.position = Vector2(0, 8)
 	camera.zoom = Vector2(1.22, 1.22)
