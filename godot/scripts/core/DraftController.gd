@@ -70,16 +70,27 @@ func _init_player_draft(player_idx: int) -> void:
 			offer_pair.append({ "unit": u, "count": cnt })
 		army_offers.append(offer_pair)
 
-	spell_options = MatchState.pick_random(loader.raw_data.get("spells", []), 6)
+	_roll_spell_options()
 	art_options = MatchState.pick_random(loader.raw_data.get("artifactSets", []), 3)
 	talent_options = MatchState.pick_random(loader.raw_data.get("talents", []), 4)
 
 	_render_step()
 
 
+func _roll_spell_options() -> void:
+	var sig: String = str(selected_hero.get("signatureSpell", ""))
+	var pool: Array = []
+	for sp in loader.raw_data.get("spells", []):
+		if str(sp.get("id", "")) != sig:
+			pool.append(sp)
+	spell_options = MatchState.pick_random(pool, 6)
+	picked_spells.clear()
+
+
 func _roll_heroes() -> void:
 	hero_options = MatchState.pick_random(loader.raw_data.get("heroes", []), 3)
 	selected_hero = hero_options[0]
+	_roll_spell_options()
 
 
 func _on_reroll_hero() -> void:
@@ -134,6 +145,7 @@ func _render_step() -> void:
 			var card := _make_card_button(txt, "res://assets/heroes/%s.png" % h_id, is_sel, 320, 290)
 			card.pressed.connect(func() -> void:
 				selected_hero = h
+				_roll_spell_options()
 				_render_step()
 			)
 			content_box.add_child(card)

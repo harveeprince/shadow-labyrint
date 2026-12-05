@@ -113,10 +113,11 @@ static func run_all(hex_radius: float = 50.0, loader: DataLoader = null) -> bool
 		}
 		var resolved: Dictionary = MatchState.resolve_build_stats(custom_build, loader)
 		# Lyra (ATK 2, DEF 2, KN 6) + Titan Warlord (+3 ATK, +4 DEF, +1 SPD) + Offense (+15% melee) + Intelligence (+60 mana)
+		# Mana spec: 50 + KN*10 + bonusMana = 50 + 60 + 60 = 170
 		var ok_atk: bool = int(resolved["attack"]) == 5
 		var ok_def: bool = int(resolved["defense"]) == 6
 		var ok_spd: bool = int(resolved["speed"]) == 1
-		var ok_mana: bool = int(resolved["max_mana"]) == 150
+		var ok_mana: bool = int(resolved["max_mana"]) == 170
 		var ok_melee: bool = int(resolved["melee_dmg_pct"]) == 15
 		var ok_spells: bool = (resolved["spell_ids"] as Array).size() == 4
 		var ok_auto: bool = (auto_build["army"] as Array).size() == 7 and (auto_build["spellIds"] as Array).size() == 4 and (auto_build["talentIds"] as Array).size() == 2
@@ -125,6 +126,16 @@ static func run_all(hex_radius: float = 50.0, loader: DataLoader = null) -> bool
 		else:
 			push_error("CombatTests FAILED: BuildResolver integration mismatch: %s" % [resolved])
 			return false
+
+	# 9. Resurrection of a dead stack (count == 0 -> revived) & cap at initial_count
+	total += 1
+	var rev_dead: Dictionary = CombatRules.calculate_resurrection(0, 0, 5, 20, 55) # 55 HP -> 3 units (20, 20, 15)
+	var rev_cap: Dictionary  = CombatRules.calculate_resurrection(0, 0, 3, 20, 999) # capped at 3 * 20 = 60 -> 3 units, top_hp 20
+	if int(rev_dead["new_count"]) == 3 and int(rev_dead["new_top_hp"]) == 15 and int(rev_dead["revived_units"]) == 3 and int(rev_cap["new_count"]) == 3 and int(rev_cap["new_top_hp"]) == 20:
+		passed += 1
+	else:
+		push_error("CombatTests FAILED: Resurrection math wrong: dead=%s cap=%s" % [rev_dead, rev_cap])
+		return false
 
 	print("✅ FATEHEX Automated Tests: %d/%d PASSED" % [passed, total])
 	return passed == total

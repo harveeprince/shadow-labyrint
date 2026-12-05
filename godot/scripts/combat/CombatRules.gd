@@ -103,6 +103,23 @@ static func calculate_stack_kills(count: int, top_hp: int, max_hp: int, dmg: int
 	}
 
 
+static func calculate_resurrection(count: int, top_hp: int, initial_count: int, max_hp: int, heal_power: int) -> Dictionary:
+	var safe_max_hp: int = maxi(1, max_hp)
+	var cur_total: int = 0 if count <= 0 else (count - 1) * safe_max_hp + top_hp
+	var cap_total: int = maxi(1, initial_count) * safe_max_hp
+	var new_total: int = mini(cap_total, cur_total + maxi(0, heal_power))
+	var new_count: int = 0 if new_total <= 0 else int(ceil(float(new_total) / float(safe_max_hp)))
+	var new_top_hp: int = 0
+	if new_count > 0:
+		var rem: int = new_total % safe_max_hp
+		new_top_hp = safe_max_hp if rem == 0 else rem
+	return {
+		"new_count": new_count,
+		"new_top_hp": new_top_hp,
+		"revived_units": maxi(0, new_count - maxi(0, count))
+	}
+
+
 static func estimate_attack(attacker: Dictionary, defender: Dictionary, is_ranged: bool) -> Dictionary:
 	var atk_def: Dictionary = attacker["def"]
 	var def_def: Dictionary = defender["def"]

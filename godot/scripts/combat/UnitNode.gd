@@ -103,7 +103,19 @@ func get_effective_speed() -> int:
 
 
 func get_effective_magic_resist() -> int:
-	return clampi(int(def.get("magicResist", 0)) + bonus_magic_resist, 0, 95)
+	return clampi(int(def.get("magicResist", 0)) + bonus_magic_resist, 0, 75)
+
+
+func revive(new_count: int, new_top_hp: int) -> void:
+	count = new_count
+	top_hp = new_top_hp
+	visible = true
+	modulate = Color.WHITE
+	if _anim_sprite and _anim_sprite.sprite_frames and _anim_sprite.sprite_frames.has_animation("idle"):
+		_anim_sprite.play("idle")
+	elif _sprite and _tex_idle:
+		_sprite.texture = _tex_idle
+	refresh_badges()
 
 
 func get_effective_luck() -> int:

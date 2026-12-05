@@ -807,7 +807,7 @@ func _cast_pending_spell(cell: Vector2i) -> void:
 	var cost: int = int(sp.get("mana", 10))
 	var target_mode: String = str(sp.get("target", "enemy"))
 	var sp_type: String = str(sp.get("type", "damage"))
-	var target: UnitNode = _get_unit_at(cell)
+	var target: UnitNode = _get_unit_at(cell, sp_type == "resurrect")
 	var caster_side: int = active_unit.side
 	var caster_hero: Node2D = hero_left if caster_side == 0 else hero_right
 	var caster_name: String = hero_names[caster_side]
@@ -916,18 +916,14 @@ func _cast_pending_spell(cell: Vector2i) -> void:
 		for u in targets:
 			var max_hp: int = maxi(1, int(u.def.get("hp", 10)))
 			if sp_type == "resurrect":
-				var total_hp: int = (u.count - 1) * max_hp + u.top_hp + power
-				var max_total: int = u.initial_count * max_hp
-				total_hp = mini(total_hp, max_total)
-				u.count = maxi(1, int(ceil(float(total_hp) / float(max_hp))))
-				var rem: int = total_hp % max_hp
-				u.top_hp = max_hp if rem == 0 else rem
+				var r_res: Dictionary = CombatRules.calculate_resurrection(u.count, u.top_hp, u.initial_count, max_hp, power)
+				u.revive(int(r_res["new_count"]), int(r_res["new_top_hp"]))
 			else:
 				u.top_hp = mini(max_hp, u.top_hp + power)
+				u.refresh_badges()
 			u.chill_turns = 0
 			u.curse_turns = 0
 			u.blind_turns = 0
-			u.refresh_badges()
 			u.spawn_impact_sparks(Color(0.35, 0.95, 0.55))
 			u.animate_hit_flash("+%d HP" % power, Color(0.35, 0.95, 0.55))
 		await get_tree().create_timer(0.35).timeout
@@ -1004,11 +1000,15 @@ func _spawn_lightning_vfx(target_pos: Vector2) -> void:
 	tw.tween_callback(line.queue_free)
 
 
-func _get_unit_at(cell: Vector2i) -> UnitNode:
+func _get_unit_at(cell: Vector2i, include_dead: bool = false) -> UnitNode:
+	var dead_fallback: UnitNode = null
 	for u in units:
-		if u.count > 0 and u.cell == cell:
-			return u
-	return null
+		if u.cell == cell:
+			if u.count > 0:
+				return u
+			elif include_dead and dead_fallback == null:
+				dead_fallback = u
+	return dead_fallback
 
 
 func _animate_projectile(from_pos: Vector2, to_pos: Vector2, col: Color) -> void:
@@ -1061,16 +1061,16 @@ func _execute_move(unit: UnitNode, dest: Vector2i) -> void:
 	_advance_turn()
 
 
-func _compute_damage(attacker: UnitNode, defender: UnitNode, is_ranged: bool) -> Dictionary:
+func _compute_damage(attacker: UnitNode, defender: UnitNode, is_ranged: bool, is_retaliation: bool = false) -> Dictionary:
 	var min_d: int = int(attacker.def.get("minDmg", 3))
 	var max_d: int = min_d if attacker.curse_turns > 0 else int(attacker.def.get("maxDmg", 6))
 	var base: float = 0.0
 	for _i in range(attacker.count):
 		base += float(randi_range(min_d, max_d))
 	var mod: float = CombatRules.compute_damage_multiplier(attacker.to_rule_state(), defender.to_rule_state(), is_ranged)
-	var lucky: bool = randf() * 100.0 < float(attacker.get_effective_luck())
+	var lucky: bool = (not is_retaliation) and (randf() * 100.0 < float(attacker.get_effective_luck()))
 	if lucky:
-		mod *= 2.0
+		mod *= 1.75
 	return { "dmg": maxi(1, int(round(base * mod))), "lucky": lucky }
 
 
@@ -1125,7 +1125,7 @@ func _execute_attack(attacker: UnitNode, defender: UnitNode, move_cell: Vector2i
 		defender.retaliated_this_round = true
 		await get_tree().create_timer(0.24).timeout
 		await defender.animate_attack_lunge(attacker.position)
-		var ret_roll: Dictionary = _compute_damage(defender, attacker, false)
+		var ret_roll: Dictionary = _compute_damage(defender, attacker, false, true)
 		var ret_dmg: int = int(ret_roll["dmg"])
 		var ret_res: Dictionary = attacker.apply_damage(ret_dmg)
 		var ret_killed: int = int(ret_res["killed"])

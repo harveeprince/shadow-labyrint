@@ -136,7 +136,7 @@ static func resolve_build_stats(build: Dictionary, loader: DataLoader) -> Dictio
 			if not spell_ids.has(fallback_id) and not loader.get_spell(fallback_id).is_empty():
 				spell_ids.append(fallback_id)
 
-	var max_mana: int = maxi(60, total_kn * 15) + bonus_mana
+	var max_mana: int = 50 + total_kn * 10 + bonus_mana
 	return {
 		"hero_id": hero_id,
 		"hero_name": str(hero.get("name", "Герой")),
