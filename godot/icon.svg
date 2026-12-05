@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <rect width="128" height="128" rx="24" fill="#0e1320"/>
+  <polygon points="64,12 110,38 110,90 64,116 18,90 18,38" fill="#1b253b" stroke="#eab308" stroke-width="6"/>
+  <polygon points="64,28 94,45 94,83 64,100 34,83 34,45" fill="#eab308" opacity="0.2"/>
+  <text x="64" y="76" font-family="sans-serif" font-size="38" font-weight="900" fill="#fef08a" text-anchor="middle">FH</text>
+</svg>
