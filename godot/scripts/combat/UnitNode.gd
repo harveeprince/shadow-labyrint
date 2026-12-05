@@ -121,7 +121,8 @@ func _build_visuals() -> void:
 		_sprite = Sprite2D.new()
 		_sprite.texture = _tex_idle
 		if _tex_idle:
-			var target_h := 114.0
+			var tier := int(def.get("tier", 3))
+			var target_h := 130.0 if tier >= 6 else (116.0 if tier >= 4 else 102.0)
 			var s := target_h / maxf(1.0, float(_tex_idle.get_height()))
 			_sprite.scale = Vector2(s, s)
 			_sprite.offset = Vector2(0, -float(_tex_idle.get_height()) * 0.44)
@@ -183,22 +184,32 @@ func _build_visuals() -> void:
 func _process(delta: float) -> void:
 	if count <= 0:
 		return
+	var is_flying := bool(def.get("isFlying", false))
 	if _is_walking:
 		_walk_timer += delta * 10.0
-		# Cycle through 4 walk frames + subtle vertical step bob!
-		if _is_full_body and not _tex_walk.is_empty():
-			var idx := int(_walk_timer) % _tex_walk.size()
-			if idx != _walk_frame:
-				_walk_frame = idx
-				_sprite.texture = _tex_walk[idx]
-		var bob := absf(sin(_walk_timer * 1.4)) * -6.0
-		_visual_root.position.y = bob if _is_full_body else (-32.0 + bob)
-		_visual_root.rotation = sin(_walk_timer * 1.4) * 0.04
+		if is_flying:
+			# Flying units glide smoothly above ground leaning forward
+			var hover := -14.0 + sin(_walk_timer * 0.9) * 4.0
+			_visual_root.position.y = hover if _is_full_body else (-38.0 + hover * 0.4)
+			_visual_root.rotation = -0.10 if (_sprite and _sprite.flip_h) else 0.10
+		else:
+			if _is_full_body and not _tex_walk.is_empty():
+				var idx := int(_walk_timer) % _tex_walk.size()
+				if idx != _walk_frame:
+					_walk_frame = idx
+					_sprite.texture = _tex_walk[idx]
+			var bob := absf(sin(_walk_timer * 1.4)) * -6.0
+			_visual_root.position.y = bob if _is_full_body else (-32.0 + bob)
+			_visual_root.rotation = sin(_walk_timer * 1.4) * 0.045
 	else:
-		_idle_phase += delta * 2.5
+		_idle_phase += delta * (3.0 if is_flying else 2.5)
 		var breath := 1.0 + sin(_idle_phase) * 0.026
 		_visual_root.scale = Vector2(1.0 / breath, breath)
-		_visual_root.position.y = 0.0 if _is_full_body else -32.0
+		if is_flying:
+			var float_y := -10.0 + sin(_idle_phase) * 5.0
+			_visual_root.position.y = float_y if _is_full_body else (-36.0 + sin(_idle_phase) * 4.0)
+		else:
+			_visual_root.position.y = 0.0 if _is_full_body else -32.0
 		_visual_root.rotation = 0.0
 
 
@@ -296,6 +307,16 @@ func animate_walk_path(path: Array[Vector2i], hex_radius: float) -> void:
 		cell = step_cell
 	_is_walking = false
 	if _is_full_body and _tex_idle and count > 0:
+		_sprite.texture = _tex_idle
+
+
+func animate_ranged_attack(target_pos: Vector2) -> void:
+	if _sprite:
+		_sprite.flip_h = target_pos.x < position.x
+		if _is_full_body and _tex_attack:
+			_sprite.texture = _tex_attack
+	await get_tree().create_timer(0.24).timeout
+	if _is_full_body and count > 0 and _tex_idle:
 		_sprite.texture = _tex_idle
 
 

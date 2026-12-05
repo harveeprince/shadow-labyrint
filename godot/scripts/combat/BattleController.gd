@@ -400,6 +400,7 @@ func _execute_attack(attacker: UnitNode, defender: UnitNode, move_cell: Vector2i
 
 	if is_ranged:
 		attacker.ammo = maxi(0, attacker.ammo - 1)
+		await attacker.animate_ranged_attack(defender.position)
 		var p_col := Color(0.45, 0.85, 1.0) if attacker.side == 0 else Color(1.0, 0.45, 0.25)
 		await _animate_projectile(attacker.position, defender.position, p_col)
 	else:
