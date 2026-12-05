@@ -1279,10 +1279,34 @@ func _execute_attack(attacker: UnitNode, defender: UnitNode, move_cell: Vector2i
 
 func _run_ai_turn() -> void:
 	is_busy = true
-	await get_tree().create_timer(0.45).timeout
+	await get_tree().create_timer(0.40).timeout
 	if winner != -1 or active_unit == null:
 		is_busy = false
 		return
+
+	# AI Tactical Spellcasting (once per round, using AI's drafted spellbook & mana!)
+	if not side_cast_this_round[1]:
+		var ai_spell: Dictionary = SimpleAI.choose_spell(
+			1,
+			side_mana[1],
+			side_spell_ids[1],
+			loader,
+			units,
+			board.obstacles,
+			side_spell_power[1],
+			side_spell_dmg_pct[1]
+		)
+		if not ai_spell.is_empty():
+			pending_spell = str(ai_spell["spell_id"])
+			await _cast_pending_spell(ai_spell["cell"] as Vector2i)
+			if winner != -1 or active_unit == null or active_unit.count <= 0:
+				is_busy = false
+				if winner == -1:
+					_advance_turn()
+				return
+			is_busy = true
+			await get_tree().create_timer(0.25).timeout
+
 	var act: Dictionary = SimpleAI.choose_action(active_unit, units, board.obstacles)
 	var act_type: String = str(act.get("type", "defend"))
 	match act_type:

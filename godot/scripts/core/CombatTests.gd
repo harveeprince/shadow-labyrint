@@ -151,5 +151,41 @@ static func run_all(hex_radius: float = 50.0, loader: DataLoader = null) -> bool
 		push_error("CombatTests FAILED: 11x9 or AI scoring failed (grid=%s, sc_archer=%s, sc_tank=%s)" % [ok_grid, sc_archer, sc_tank])
 		return false
 
+	# 11. AI Tactical Spellcasting (casts Fireball on enemy cluster; skips when out of mana)
+	if loader != null and not loader.raw_data.is_empty():
+		total += 1
+		var u_e1: UnitNode = UnitNode.new()
+		u_e1.def = loader.get_unit("iron_sentinel")
+		u_e1.side = 0
+		u_e1.cell = Vector2i(2, 4)
+		u_e1.count = 5
+		u_e1.initial_count = 5
+		u_e1.top_hp = 50
+		var u_e2: UnitNode = UnitNode.new()
+		u_e2.def = loader.get_unit("storm_archer")
+		u_e2.side = 0
+		u_e2.cell = Vector2i(3, 4)
+		u_e2.count = 10
+		u_e2.initial_count = 10
+		u_e2.top_hp = 18
+		var u_ai: UnitNode = UnitNode.new()
+		u_ai.def = loader.get_unit("bearded_devil")
+		u_ai.side = 1
+		u_ai.cell = Vector2i(9, 4)
+		u_ai.count = 8
+		u_ai.initial_count = 8
+		u_ai.top_hp = 35
+		var mock_units: Array[UnitNode] = [u_e1, u_e2, u_ai]
+		var ai_pick: Dictionary = SimpleAI.choose_spell(1, 50, ["fireball", "haste"], loader, mock_units, {}, 5, 0)
+		var ai_oom: Dictionary = SimpleAI.choose_spell(1, 0, ["fireball", "haste"], loader, mock_units, {}, 5, 0)
+		u_e1.free()
+		u_e2.free()
+		u_ai.free()
+		if str(ai_pick.get("spell_id", "")) == "fireball" and ai_oom.is_empty():
+			passed += 1
+		else:
+			push_error("CombatTests FAILED: AI spellcasting mismatch (pick=%s, oom=%s)" % [ai_pick, ai_oom])
+			return false
+
 	print("✅ FATEHEX Automated Tests: %d/%d PASSED" % [passed, total])
 	return passed == total

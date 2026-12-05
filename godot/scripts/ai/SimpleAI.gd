@@ -111,3 +111,182 @@ static func choose_action(active: UnitNode, units: Array[UnitNode], obstacles: D
 		return { "type": "move", "cell": best_move }
 
 	return { "type": "defend" }
+
+
+## Evaluates the AI's drafted spellbook and returns { "spell_id": String, "cell": Vector2i } or {} if no good cast.
+static func choose_spell(
+	ai_side: int,
+	mana: int,
+	spell_ids: Array,
+	loader: DataLoader,
+	units: Array[UnitNode],
+	obstacles: Dictionary,
+	spell_power: int,
+	spell_dmg_pct: int
+) -> Dictionary:
+	var allies: Array[UnitNode] = []
+	var dead_allies: Array[UnitNode] = []
+	var enemies: Array[UnitNode] = []
+	for u in units:
+		if u.side == ai_side:
+			if u.count > 0:
+				allies.append(u)
+			else:
+				dead_allies.append(u)
+		elif u.count > 0:
+			enemies.append(u)
+
+	if enemies.is_empty():
+		return {}
+
+	var best_choice: Dictionary = {}
+	var best_score: float = 18.0 # Minimum threshold so AI doesn't waste mana on trivial casts
+
+	for sid_v in spell_ids:
+		var sid: String = str(sid_v)
+		var sp: Dictionary = loader.get_spell(sid)
+		if sp.is_empty():
+			continue
+		var cost: int = int(sp.get("mana", 10))
+		if mana < cost:
+			continue
+
+		var sp_type: String = str(sp.get("type", "damage"))
+		var target_mode: String = str(sp.get("target", "enemy"))
+		var raw_power: float = (float(sp.get("basePower", 40)) + float(spell_power) * float(sp.get("spMult", 18))) * (1.0 + float(spell_dmg_pct) / 100.0)
+
+		if sp_type == "aoe_damage":
+			for e in enemies:
+				var center: Vector2i = e.cell
+				var e_hits: int = 0
+				var a_hits: int = 0
+				var area: Array[Vector2i] = [center]
+				for n in HexMath.get_neighbors(center):
+					area.append(n)
+				for h in area:
+					for u in units:
+						if u.count > 0 and u.cell == h:
+							if u.side != ai_side:
+								e_hits += 1
+							else:
+								a_hits += 1
+				var sc: float = float(e_hits) * 32.0 - float(a_hits) * 40.0
+				if sc > best_score:
+					best_score = sc
+					best_choice = { "spell_id": sid, "cell": center }
+
+		elif sp_type == "enemy_global_damage":
+			var sc: float = float(enemies.size()) * 22.0
+			if sc > best_score:
+				best_score = sc
+				best_choice = { "spell_id": sid, "cell": enemies[0].cell }
+
+		elif sp_type == "global_damage":
+			var sc: float = float(enemies.size()) * 24.0 - float(allies.size()) * 26.0
+			if sc > best_score:
+				best_score = sc
+				best_choice = { "spell_id": sid, "cell": enemies[0].cell }
+
+		elif sp_type == "damage" or sp_type == "chain_damage":
+			for e in enemies:
+				var resist: float = float(e.get_effective_magic_resist()) / 100.0
+				var eff_dmg: float = raw_power * (1.0 - resist)
+				var tier: float = float(e.def.get("tier", 1))
+				var sc: float = eff_dmg * 0.28 + tier * 4.0 + (22.0 if sp_type == "chain_damage" else 0.0)
+				if bool(e.def.get("isRanged", false)):
+					sc *= 1.2
+				if sc > best_score:
+					best_score = sc
+					best_choice = { "spell_id": sid, "cell": e.cell }
+
+		elif sp_type == "resurrect":
+			for da in dead_allies:
+				var sc: float = 55.0 + float(da.def.get("tier", 1)) * 8.0
+				if sc > best_score:
+					best_score = sc
+					best_choice = { "spell_id": sid, "cell": da.cell }
+			for al in allies:
+				if al.count < al.initial_count:
+					var sc: float = 36.0 + float(al.initial_count - al.count) * 8.0
+					if sc > best_score:
+						best_score = sc
+						best_choice = { "spell_id": sid, "cell": al.cell }
+
+		elif sp_type == "heal":
+			if target_mode == "all_allies":
+				var hurt: int = 0
+				for al in allies:
+					if al.top_hp < int(al.def.get("hp", 10)) * 0.7:
+						hurt += 1
+				var sc: float = float(hurt) * 26.0
+				if sc > best_score:
+					best_score = sc
+					best_choice = { "spell_id": sid, "cell": allies[0].cell }
+			else:
+				for al in allies:
+					var max_hp: int = maxi(1, int(al.def.get("hp", 10)))
+					if al.top_hp < int(float(max_hp) * 0.65):
+						var sc: float = 30.0 + float(al.def.get("tier", 1)) * 4.0
+						if sc > best_score:
+							best_score = sc
+							best_choice = { "spell_id": sid, "cell": al.cell }
+
+		elif sp_type == "buff":
+			if target_mode == "all_allies" and not allies.is_empty():
+				var sc: float = float(allies.size()) * 14.0
+				if sc > best_score:
+					best_score = sc
+					best_choice = { "spell_id": sid, "cell": allies[0].cell }
+			elif not allies.is_empty():
+				var top_ally: UnitNode = allies[0]
+				for al in allies:
+					if int(al.def.get("tier", 1)) > int(top_ally.def.get("tier", 1)):
+						top_ally = al
+				var sc: float = 24.0 + float(top_ally.def.get("tier", 1)) * 3.0
+				if sc > best_score:
+					best_score = sc
+					best_choice = { "spell_id": sid, "cell": top_ally.cell }
+
+		elif sp_type == "debuff":
+			var eff: String = str(sp.get("effect", ""))
+			if target_mode == "all_enemies":
+				var sc: float = float(enemies.size()) * 15.0
+				if sc > best_score:
+					best_score = sc
+					best_choice = { "spell_id": sid, "cell": enemies[0].cell }
+			else:
+				var top_e: UnitNode = enemies[0]
+				for e in enemies:
+					if int(e.def.get("tier", 1)) > int(top_e.def.get("tier", 1)):
+						top_e = e
+				var already_debuffed: bool = (eff == "blind" and top_e.blind_turns > 0) or (eff == "curse" and top_e.curse_turns > 0)
+				if not already_debuffed:
+					var sc: float = 26.0 + float(top_e.def.get("tier", 1)) * 4.5 + (14.0 if eff == "blind" else 0.0)
+					if sc > best_score:
+						best_score = sc
+						best_choice = { "spell_id": sid, "cell": top_e.cell }
+
+		elif sp_type == "summon":
+			var spawn_cell: Vector2i = Vector2i(-1, -1)
+			for c in [6, 5, 7, 4]:
+				for r in [4, 3, 5, 2, 6]:
+					var cand: Vector2i = Vector2i(c, r)
+					if obstacles.has(cand):
+						continue
+					var occupied: bool = false
+					for u in units:
+						if u.count > 0 and u.cell == cand:
+							occupied = true
+							break
+					if not occupied:
+						spawn_cell = cand
+						break
+				if spawn_cell != Vector2i(-1, -1):
+					break
+			if spawn_cell != Vector2i(-1, -1):
+				var sc: float = 42.0
+				if sc > best_score:
+					best_score = sc
+					best_choice = { "spell_id": sid, "cell": spawn_cell }
+
+	return best_choice

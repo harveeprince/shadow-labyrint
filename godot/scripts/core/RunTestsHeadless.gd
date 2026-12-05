@@ -1,20 +1,87 @@
 extends SceneTree
 
-## Headless CI test runner for FATEHEX Godot 4 project.
+## Headless CI test & scene smoke-test runner for FATEHEX Godot 4 project.
 ## Usage: godot --headless --path godot --script res://scripts/core/RunTestsHeadless.gd
 
 
 func _init() -> void:
+	call_deferred("_run_suite")
+
+
+func _run_suite() -> void:
 	var loader: DataLoader = DataLoader.new()
 	if not loader.load_all("res://data/game_data.json"):
 		push_error("RunTestsHeadless: Failed to load res://data/game_data.json")
 		quit(1)
 		return
 
-	var ok: bool = CombatTests.run_all(43.0, loader)
-	if ok:
-		print("RunTestsHeadless: ALL TESTS PASSED")
-		quit(0)
-	else:
-		push_error("RunTestsHeadless: TESTS FAILED")
+	# 1. Pure logic, hex geometry, build resolution, resurrection & AI tests
+	if not CombatTests.run_all(43.0, loader):
+		push_error("RunTestsHeadless: CombatTests FAILED")
 		quit(1)
+		return
+
+	# 2. Scene smoke-test: MainMenu.tscn
+	var menu_packed: PackedScene = load("res://scenes/menus/MainMenu.tscn") as PackedScene
+	if menu_packed == null:
+		push_error("RunTestsHeadless: Failed to load MainMenu.tscn")
+		quit(1)
+		return
+	var menu_node: Node = menu_packed.instantiate()
+	root.add_child(menu_node)
+	await process_frame
+	if menu_node.get_node_or_null("CenterBox/Card/VBox/BtnDraftAI") == null:
+		push_error("RunTestsHeadless: MainMenu missing BtnDraftAI")
+		quit(1)
+		return
+	menu_node.queue_free()
+	await process_frame
+	print("✅ Scene Smoke-Test PASSED: MainMenu.tscn")
+
+	# 3. Scene smoke-test: DraftScene.tscn
+	MatchState.reset()
+	MatchState.mode = "ai"
+	var draft_packed: PackedScene = load("res://scenes/menus/DraftScene.tscn") as PackedScene
+	if draft_packed == null:
+		push_error("RunTestsHeadless: Failed to load DraftScene.tscn")
+		quit(1)
+		return
+	var draft_node: Node = draft_packed.instantiate()
+	root.add_child(draft_node)
+	await process_frame
+	var content_box: Node = draft_node.get_node_or_null("Margin/VBox/Scroll/ContentBox")
+	if content_box == null or content_box.get_child_count() < 3:
+		push_error("RunTestsHeadless: DraftScene failed to populate hero cards")
+		quit(1)
+		return
+	draft_node.queue_free()
+	await process_frame
+	print("✅ Scene Smoke-Test PASSED: DraftScene.tscn")
+
+	# 4. Scene smoke-test: BattleScene.tscn (Deployment -> Start Round 1)
+	MatchState.reset()
+	MatchState.mode = "quick3v3"
+	var battle_packed: PackedScene = load("res://scenes/battle/BattleScene.tscn") as PackedScene
+	if battle_packed == null:
+		push_error("RunTestsHeadless: Failed to load BattleScene.tscn")
+		quit(1)
+		return
+	var battle_node: Node = battle_packed.instantiate()
+	root.add_child(battle_node)
+	await process_frame
+	if not bool(battle_node.get("is_deploying")):
+		push_error("RunTestsHeadless: BattleScene did not enter deployment phase")
+		quit(1)
+		return
+	battle_node.call("_on_start_battle_pressed")
+	await process_frame
+	if bool(battle_node.get("is_deploying")) or battle_node.get("active_unit") == null:
+		push_error("RunTestsHeadless: BattleScene failed to transition from deployment to Round 1")
+		quit(1)
+		return
+	battle_node.queue_free()
+	await process_frame
+	print("✅ Scene Smoke-Test PASSED: BattleScene.tscn (11x9 Deployment -> Round 1)")
+
+	print("🎉 RunTestsHeadless: ALL LOGIC + SCENE SMOKE TESTS PASSED")
+	quit(0)
