@@ -34,6 +34,17 @@ var acted: bool = false
 var waited: bool = false
 var defending: bool = false
 var retaliated_this_round: bool = false
+var haste_turns: int = 0
+var chill_turns: int = 0
+
+
+func get_effective_speed() -> int:
+	var spd := int(def.get("speed", 4))
+	if haste_turns > 0:
+		spd += 2
+	if chill_turns > 0:
+		spd -= 2
+	return maxi(2, spd)
 
 var _is_full_body: bool = false
 var _tex_idle: Texture2D = null

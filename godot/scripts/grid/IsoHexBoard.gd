@@ -9,6 +9,7 @@ extends Node2D
 var obstacles: Dictionary = {}       # Vector2i -> true
 var reachable: Dictionary = {}       # Vector2i -> { dist, parent }
 var attackable: Dictionary = {}      # Vector2i -> "melee" | "ranged"
+var aoe_preview: Dictionary = {}     # Vector2i -> true (Fireball radius preview)
 var active_cell: Vector2i = Vector2i(-1, -1)
 var hover_cell: Vector2i = Vector2i(-1, -1)
 
@@ -19,12 +20,15 @@ func _draw() -> void:
 			var cell := Vector2i(c, r)
 			var poly := HexMath.get_iso_hex_polygon(cell, hex_radius)
 
-			# Subtle perspective-grounded hex fill
 			var fill_col := Color(0.04, 0.08, 0.06, 0.10) if ((c + r) % 2 == 0) else Color(0.06, 0.11, 0.08, 0.16)
 			var line_col := Color(0.75, 0.88, 0.74, 0.19)
 			var line_w := 1.1
 
-			if obstacles.has(cell):
+			if aoe_preview.has(cell):
+				fill_col = Color(0.98, 0.45, 0.10, 0.46)
+				line_col = Color(1.0, 0.85, 0.30, 0.98)
+				line_w = 2.8
+			elif obstacles.has(cell):
 				fill_col = Color(0.06, 0.08, 0.09, 0.35)
 				line_col = Color(0.45, 0.50, 0.54, 0.35)
 			elif cell == active_cell:

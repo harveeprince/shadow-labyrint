@@ -21,7 +21,8 @@ scale = Vector2(1.08, 1.08)
 texture = ExtResource("3_bg")
 
 [node name="Camera2D" type="Camera2D" parent="."]
-zoom = Vector2(1.0, 1.0)
+position = Vector2(0, 8)
+zoom = Vector2(1.22, 1.22)
 
 [node name="IsoHexBoard" type="Node2D" parent="."]
 script = ExtResource("2_board")
@@ -37,20 +38,72 @@ anchors_preset = 10
 anchor_right = 1.0
 offset_bottom = 48.0
 grow_horizontal = 2
-color = Color(0.0627451, 0.0784314, 0.117647, 0.9)
+color = Color(0.0627451, 0.0784314, 0.117647, 0.92)
 
 [node name="StatusLabel" type="Label" parent="HUD/TopBar"]
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
+offset_left = 14.0
+offset_right = -260.0
 grow_horizontal = 2
 grow_vertical = 2
 theme_override_colors/font_color = Color(0.996078, 0.941176, 0.541176, 1)
 theme_override_font_sizes/font_size = 16
-text = "FATEHEX — 2D Ізометрична Арена 9×9 (Godot 4)"
-horizontal_alignment = 1
+text = "FATEHEX — Ізометрична Арена 9×9"
 vertical_alignment = 1
+
+[node name="ManaLabel" type="Label" parent="HUD/TopBar"]
+layout_mode = 1
+anchors_preset = 11
+anchor_left = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -250.0
+offset_right = -14.0
+grow_horizontal = 0
+grow_vertical = 2
+theme_override_colors/font_color = Color(0.45, 0.82, 1, 1)
+theme_override_font_sizes/font_size = 15
+text = "💧 Мана: 100/100 • Каст: ✅"
+horizontal_alignment = 2
+vertical_alignment = 1
+
+[node name="SpellBar" type="HBoxContainer" parent="HUD"]
+anchors_preset = 7
+anchor_left = 0.5
+anchor_top = 1.0
+anchor_right = 0.5
+anchor_bottom = 1.0
+offset_left = -290.0
+offset_top = -110.0
+offset_right = 290.0
+offset_bottom = -68.0
+grow_horizontal = 2
+grow_vertical = 0
+theme_override_constants/separation = 8
+alignment = 1
+
+[node name="BtnFireball" type="Button" parent="HUD/SpellBar"]
+custom_minimum_size = Vector2(142, 38)
+layout_mode = 2
+text = "☄️ Куля (20)"
+
+[node name="BtnLightning" type="Button" parent="HUD/SpellBar"]
+custom_minimum_size = Vector2(142, 38)
+layout_mode = 2
+text = "⚡ Блискавка (14)"
+
+[node name="BtnHaste" type="Button" parent="HUD/SpellBar"]
+custom_minimum_size = Vector2(138, 38)
+layout_mode = 2
+text = "💨 Швидк. (8)"
+
+[node name="BtnCure" type="Button" parent="HUD/SpellBar"]
+custom_minimum_size = Vector2(138, 38)
+layout_mode = 2
+text = "💚 Лікув. (10)"
 
 [node name="BottomBarBg" type="ColorRect" parent="HUD"]
 anchors_preset = 12
@@ -60,20 +113,20 @@ anchor_bottom = 1.0
 offset_top = -62.0
 grow_horizontal = 2
 grow_vertical = 0
-color = Color(0.0627451, 0.0784314, 0.117647, 0.92)
+color = Color(0.0627451, 0.0784314, 0.117647, 0.94)
 
 [node name="BottomBar" type="HBoxContainer" parent="HUD"]
 anchors_preset = 12
 anchor_top = 1.0
 anchor_right = 1.0
 anchor_bottom = 1.0
-offset_left = 16.0
+offset_left = 14.0
 offset_top = -54.0
-offset_right = -16.0
+offset_right = -14.0
 offset_bottom = -10.0
 grow_horizontal = 2
 grow_vertical = 0
-theme_override_constants/separation = 10
+theme_override_constants/separation = 8
 
 [node name="LogLabel" type="Label" parent="HUD/BottomBar"]
 layout_mode = 2
@@ -84,17 +137,27 @@ text = "⚔️ Ізометричний бій 3v3"
 vertical_alignment = 1
 text_overrun_behavior = 3
 
+[node name="BtnZoomOut" type="Button" parent="HUD/BottomBar"]
+custom_minimum_size = Vector2(44, 42)
+layout_mode = 2
+text = "➖"
+
+[node name="BtnZoomIn" type="Button" parent="HUD/BottomBar"]
+custom_minimum_size = Vector2(44, 42)
+layout_mode = 2
+text = "➕"
+
 [node name="BtnWait" type="Button" parent="HUD/BottomBar"]
-custom_minimum_size = Vector2(115, 42)
+custom_minimum_size = Vector2(106, 42)
 layout_mode = 2
 text = "⏳ Чекати"
 
 [node name="BtnDefend" type="Button" parent="HUD/BottomBar"]
-custom_minimum_size = Vector2(115, 42)
+custom_minimum_size = Vector2(106, 42)
 layout_mode = 2
 text = "🛡️ Захист"
 
 [node name="BtnRestart" type="Button" parent="HUD/BottomBar"]
-custom_minimum_size = Vector2(115, 42)
+custom_minimum_size = Vector2(106, 42)
 layout_mode = 2
 text = "🔄 Рестарт"
