@@ -1,12 +1,14 @@
 class_name DataLoader
 extends RefCounted
 
-## Loads shared FATEHEX JSON data (factions, units, heroes, spells, artifacts) from res://data/game_data.json
+## Loads shared FATEHEX JSON data (factions, units, heroes, spells, artifacts, talents) from res://data/game_data.json
 
 var raw_data: Dictionary = {}
 var units_by_id: Dictionary = {}
 var heroes_by_id: Dictionary = {}
 var spells_by_id: Dictionary = {}
+var artifacts_by_id: Dictionary = {}
+var talents_by_id: Dictionary = {}
 
 
 func load_all(path: String = "res://data/game_data.json") -> bool:
@@ -14,23 +16,29 @@ func load_all(path: String = "res://data/game_data.json") -> bool:
 		push_error("DataLoader: File not found: %s" % path)
 		return false
 
-	var text := FileAccess.get_file_as_string(path)
-	var parsed = JSON.parse_string(text)
+	var text: String = FileAccess.get_file_as_string(path)
+	var parsed: Variant = JSON.parse_string(text)
 	if typeof(parsed) != TYPE_DICTIONARY:
 		push_error("DataLoader: Failed to parse JSON at %s" % path)
 		return false
 
-	raw_data = parsed
+	raw_data = parsed as Dictionary
 	units_by_id.clear()
 	heroes_by_id.clear()
 	spells_by_id.clear()
+	artifacts_by_id.clear()
+	talents_by_id.clear()
 
 	for u in raw_data.get("units", []):
-		units_by_id[u["id"]] = u
+		units_by_id[str(u["id"])] = u
 	for h in raw_data.get("heroes", []):
-		heroes_by_id[h["id"]] = h
+		heroes_by_id[str(h["id"])] = h
 	for s in raw_data.get("spells", []):
-		spells_by_id[s["id"]] = s
+		spells_by_id[str(s["id"])] = s
+	for a in raw_data.get("artifactSets", []):
+		artifacts_by_id[str(a["id"])] = a
+	for t in raw_data.get("talents", []):
+		talents_by_id[str(t["id"])] = t
 
 	return true
 
@@ -45,3 +53,11 @@ func get_hero(hero_id: String) -> Dictionary:
 
 func get_spell(spell_id: String) -> Dictionary:
 	return spells_by_id.get(spell_id, {})
+
+
+func get_artifact_set(art_id: String) -> Dictionary:
+	return artifacts_by_id.get(art_id, {})
+
+
+func get_talent(talent_id: String) -> Dictionary:
+	return talents_by_id.get(talent_id, {})

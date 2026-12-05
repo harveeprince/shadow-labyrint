@@ -1,7 +1,11 @@
 class_name MatchState
 extends RefCounted
 
-## Static match state shared between MainMenu -> DraftScene -> BattleScene.
+## Static match state shared between MainMenu -> DraftScene -> BattleScene,
+## plus canonical Build Resolver (Hero + Artifact Set + Talents + Spellbook).
+
+const DRAFT_SPELL_PICKS: int = 3 # + 1 hero signature spell = 4 spells total
+const DRAFT_TALENT_PICKS: int = 2
 
 static var mode: String = "ai"          # "ai" | "hotseat" | "quick3v3"
 static var p1_build: Dictionary = {}
@@ -44,14 +48,16 @@ static func create_auto_build(loader: DataLoader) -> Dictionary:
 	var sig: String = str(hero.get("signatureSpell", ""))
 	if sig != "":
 		spell_ids.append(sig)
-	for sp in pick_random(spells, 4):
+	for sp in pick_random(spells, DRAFT_SPELL_PICKS + 2):
+		if spell_ids.size() >= DRAFT_SPELL_PICKS + 1:
+			break
 		var sid: String = str(sp.get("id", ""))
 		if not spell_ids.has(sid):
 			spell_ids.append(sid)
 
 	var art_set: Dictionary = art_sets[randi() % art_sets.size()]
 	var picked_talents: Array = []
-	for t in pick_random(talents, 2):
+	for t in pick_random(talents, DRAFT_TALENT_PICKS):
 		picked_talents.append(str(t.get("id", "")))
 
 	return {
@@ -60,4 +66,93 @@ static func create_auto_build(loader: DataLoader) -> Dictionary:
 		"spellIds": spell_ids,
 		"artifactSetId": str(art_set.get("id", "")),
 		"talentIds": picked_talents
+	}
+
+
+## Resolves Hero stats + Artifact Set bonuses + Talent bonuses + Spellbook into combat-ready stats.
+static func resolve_build_stats(build: Dictionary, loader: DataLoader) -> Dictionary:
+	var hero_id: String = str(build.get("heroId", "lyra"))
+	var hero: Dictionary = loader.get_hero(hero_id)
+	var h_stats: Dictionary = hero.get("stats", {})
+
+	var total_atk: int = int(h_stats.get("attack", 3))
+	var total_def: int = int(h_stats.get("defense", 3))
+	var total_sp: int = int(h_stats.get("spellPower", 4))
+	var total_kn: int = int(h_stats.get("knowledge", 4))
+	var total_speed: int = 0
+	var total_luck: int = 0
+	var total_resist: int = 0
+	var melee_dmg_pct: int = 0
+	var ranged_dmg_pct: int = 0
+	var dmg_taken_pct: int = 0
+	var spell_dmg_pct: int = 0
+	var bonus_mana: int = 0
+
+	# Artifact Set bonuses
+	var art_id: String = str(build.get("artifactSetId", ""))
+	var art_name: String = ""
+	if art_id != "":
+		var art: Dictionary = loader.get_artifact_set(art_id)
+		art_name = str(art.get("name", ""))
+		var ab: Dictionary = art.get("bonuses", {})
+		total_atk += int(ab.get("attack", 0))
+		total_def += int(ab.get("defense", 0))
+		total_sp += int(ab.get("spellPower", 0))
+		total_kn += int(ab.get("knowledge", 0))
+		total_speed += int(ab.get("speed", 0))
+		total_luck += int(ab.get("luck", 0))
+		total_resist += int(ab.get("magicResist", 0))
+
+	# Talent bonuses
+	var talent_ids: Array = build.get("talentIds", [])
+	var talent_names: Array = []
+	for tid_v in talent_ids:
+		var t: Dictionary = loader.get_talent(str(tid_v))
+		if t.is_empty():
+			continue
+		talent_names.append(str(t.get("name", "")))
+		var tb: Dictionary = t.get("bonus", {})
+		melee_dmg_pct += int(tb.get("meleeDmgPct", 0))
+		ranged_dmg_pct += int(tb.get("rangedDmgPct", 0))
+		dmg_taken_pct += int(tb.get("dmgTakenPct", 0))
+		total_speed += int(tb.get("speed", 0))
+		total_luck += int(tb.get("luck", 0))
+		total_resist += int(tb.get("magicResist", 0))
+		spell_dmg_pct += int(tb.get("spellDmgPct", 0))
+		bonus_mana += int(tb.get("bonusMana", 0))
+
+	# Spellbook (guaranteed valid IDs from loader)
+	var spell_ids: Array[String] = []
+	var raw_spells: Array = build.get("spellIds", [])
+	for sid_v in raw_spells:
+		var sid: String = str(sid_v)
+		if not loader.get_spell(sid).is_empty() and not spell_ids.has(sid):
+			spell_ids.append(sid)
+	if spell_ids.is_empty():
+		var sig: String = str(hero.get("signatureSpell", ""))
+		if sig != "" and not loader.get_spell(sig).is_empty():
+			spell_ids.append(sig)
+		for fallback_id in ["fireball", "lightning_bolt", "haste", "cure"]:
+			if not spell_ids.has(fallback_id) and not loader.get_spell(fallback_id).is_empty():
+				spell_ids.append(fallback_id)
+
+	var max_mana: int = maxi(60, total_kn * 15) + bonus_mana
+	return {
+		"hero_id": hero_id,
+		"hero_name": str(hero.get("name", "Герой")),
+		"attack": total_atk,
+		"defense": total_def,
+		"spell_power": maxi(2, total_sp),
+		"knowledge": total_kn,
+		"max_mana": max_mana,
+		"speed": total_speed,
+		"luck": total_luck,
+		"magic_resist": total_resist,
+		"melee_dmg_pct": melee_dmg_pct,
+		"ranged_dmg_pct": ranged_dmg_pct,
+		"dmg_taken_pct": dmg_taken_pct,
+		"spell_dmg_pct": spell_dmg_pct,
+		"spell_ids": spell_ids,
+		"artifact_name": art_name,
+		"talent_names": talent_names
 	}

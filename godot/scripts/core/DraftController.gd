@@ -3,7 +3,7 @@ extends Control
 ## Full Luck Test Draft Controller in Godot 4:
 ## Step 0: Hero (1 of 3 + Reroll)
 ## Steps 1..7: Split-Screen Monster Pick (T1..T7, 1 of 2 random from 4 factions)
-## Step 8: Spells (Pick 4 from 6 random spells across levels)
+## Step 8: Spells (Pick 3 from 6 random spells + 1 hero signature spell = 4 total)
 ## Step 9: Artifact Set (Pick 1 of 3)
 ## Step 10: Talents (Pick 2 of 4) -> Launch BattleScene!
 

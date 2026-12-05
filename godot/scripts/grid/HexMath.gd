@@ -133,16 +133,24 @@ static func iso_to_hex(local_pos: Vector2, hex_radius: float) -> Vector2i:
 	return Vector2i(-1, -1)
 
 
-## Automated geometry self-test: verifies 100% round-trip accuracy and neighbor symmetry
+## Automated geometry self-test: verifies 100% round-trip accuracy, near-edge polygon hits, and neighbor symmetry
 static func run_self_test(hex_radius: float) -> bool:
 	for r in range(ROWS):
 		for c in range(COLS):
-			var cell := Vector2i(c, r)
-			var center := hex_to_iso(cell, hex_radius)
-			var hit := iso_to_hex(center, hex_radius)
+			var cell: Vector2i = Vector2i(c, r)
+			var center: Vector2 = hex_to_iso(cell, hex_radius)
+			var hit: Vector2i = iso_to_hex(center, hex_radius)
 			if hit != cell:
 				push_error("HexMath self-test FAILED at %s: got %s" % [cell, hit])
 				return false
+			# Verify near-edge interior points (75% toward each vertex)
+			var poly: PackedVector2Array = get_iso_hex_polygon(cell, hex_radius)
+			for v in poly:
+				var probe: Vector2 = center.lerp(v, 0.75)
+				var edge_hit: Vector2i = iso_to_hex(probe, hex_radius)
+				if edge_hit != cell:
+					push_error("HexMath edge hit-test FAILED at %s (probe=%s): got %s" % [cell, probe, edge_hit])
+					return false
 			for n in get_neighbors(cell):
 				if distance(cell, n) != 1:
 					push_error("HexMath distance FAILED between %s and %s" % [cell, n])

@@ -1,14 +1,17 @@
 class_name CombatTests
 extends RefCounted
 
-## Automated verification suite for Priority 1 (Hex Geometry, Movement BFS/Flying, Ranged Distance, Attack & Retaliation).
+## Automated verification suite:
+## Hex Geometry (centers + near-edges), Movement BFS/Flying, Ranged Distance,
+## Melee Penalty & Retaliation Sequence, Hero/Artifact/Talent Damage Scaling,
+## and Full Draft Build Resolution Integration.
 
 
-static func run_all(hex_radius: float = 50.0) -> bool:
-	var passed := 0
-	var total := 0
+static func run_all(hex_radius: float = 50.0, loader: DataLoader = null) -> bool:
+	var passed: int = 0
+	var total: int = 0
 
-	# 1. Geometry round-trip & neighbor symmetry (all 81 hexes)
+	# 1. Geometry round-trip, near-edge polygon hit-tests & neighbor symmetry (all 81 hexes)
 	total += 1
 	if HexMath.run_self_test(hex_radius):
 		passed += 1
@@ -17,8 +20,8 @@ static func run_all(hex_radius: float = 50.0) -> bool:
 
 	# 2. Ground movement respects obstacles (BFS detours around wall)
 	total += 1
-	var blocked := { Vector2i(1, 0): true, Vector2i(0, 1): true }
-	var reach_ground := HexMath.get_reachable_hexes(Vector2i(0, 0), 2, false, blocked)
+	var blocked: Dictionary = { Vector2i(1, 0): true, Vector2i(0, 1): true }
+	var reach_ground: Dictionary = HexMath.get_reachable_hexes(Vector2i(0, 0), 2, false, blocked)
 	if reach_ground.is_empty():
 		passed += 1
 	else:
@@ -27,7 +30,7 @@ static func run_all(hex_radius: float = 50.0) -> bool:
 
 	# 3. Flying movement jumps over blocked neighbors
 	total += 1
-	var reach_fly := HexMath.get_reachable_hexes(Vector2i(0, 0), 2, true, blocked)
+	var reach_fly: Dictionary = HexMath.get_reachable_hexes(Vector2i(0, 0), 2, true, blocked)
 	if reach_fly.has(Vector2i(2, 0)) and not reach_fly.has(Vector2i(1, 0)):
 		passed += 1
 	else:
@@ -36,46 +39,92 @@ static func run_all(hex_radius: float = 50.0) -> bool:
 
 	# 4. Ranged distance: <= 5 hexes = 100%, > 5 hexes = 50%, adjacent enemy blocks shooting
 	total += 1
-	var archer_def := { "attack": 10, "defense": 5, "minDmg": 10, "maxDmg": 10, "hp": 8, "isRanged": true, "noMeleePenalty": false }
-	var target_def := { "attack": 10, "defense": 10, "minDmg": 5, "maxDmg": 5, "hp": 20, "isRanged": false }
+	var archer_def: Dictionary = { "attack": 10, "defense": 5, "minDmg": 10, "maxDmg": 10, "hp": 8, "isRanged": true, "noMeleePenalty": false }
+	var target_def: Dictionary = { "attack": 10, "defense": 10, "minDmg": 5, "maxDmg": 5, "hp": 20, "isRanged": false }
 
-	var a_state := { "def": archer_def, "side": 0, "cell": Vector2i(0, 4), "count": 10, "ammo": 8, "top_hp": 8 }
-	var t_near := { "def": target_def, "side": 1, "cell": Vector2i(5, 4), "count": 10, "top_hp": 20, "retaliated": false }
-	var t_far  := { "def": target_def, "side": 1, "cell": Vector2i(7, 4), "count": 10, "top_hp": 20, "retaliated": false }
-	var t_adj  := { "def": target_def, "side": 1, "cell": Vector2i(1, 4), "count": 10, "top_hp": 20, "retaliated": false }
+	var a_state: Dictionary = { "def": archer_def, "side": 0, "cell": Vector2i(0, 4), "count": 10, "ammo": 8, "top_hp": 8 }
+	var t_near: Dictionary = { "def": target_def, "side": 1, "cell": Vector2i(5, 4), "count": 10, "top_hp": 20, "retaliated": false }
+	var t_far: Dictionary  = { "def": target_def, "side": 1, "cell": Vector2i(7, 4), "count": 10, "top_hp": 20, "retaliated": false }
+	var t_adj: Dictionary  = { "def": target_def, "side": 1, "cell": Vector2i(1, 4), "count": 10, "top_hp": 20, "retaliated": false }
 
-	var est_near := CombatRules.estimate_attack(a_state, t_near, true)
-	var est_far  := CombatRules.estimate_attack(a_state, t_far, true)
-	var blocked_shoot := CombatRules.can_shoot(a_state, [a_state, t_adj])
+	var est_near: Dictionary = CombatRules.estimate_attack(a_state, t_near, true)
+	var est_far: Dictionary  = CombatRules.estimate_attack(a_state, t_far, true)
+	var blocked_shoot: bool = CombatRules.can_shoot(a_state, [a_state, t_adj])
 
-	if est_near["min_dmg"] == 100 and est_far["min_dmg"] == 50 and not blocked_shoot:
+	if int(est_near["min_dmg"]) == 100 and int(est_far["min_dmg"]) == 50 and not blocked_shoot:
 		passed += 1
 	else:
 		push_error("CombatTests FAILED: Ranged rules mismatch (near=%s, far=%s, blocked=%s)" % [est_near["min_dmg"], est_far["min_dmg"], blocked_shoot])
 		return false
 
-	# 5. Archer melee penalty (0.5x) & Retaliation check
+	# 5. Archer melee penalty (0.5x) & Retaliation state sequence
 	total += 1
-	var est_melee := CombatRules.estimate_attack(a_state, t_adj, false)
-	var ret_ranged := CombatRules.will_retaliate(archer_def, t_near, true)
-	var ret_melee  := CombatRules.will_retaliate(archer_def, t_adj, false)
-	var no_ret_def := { "noRetaliation": true }
-	var ret_blocked := CombatRules.will_retaliate(no_ret_def, t_adj, false)
+	var est_melee: Dictionary = CombatRules.estimate_attack(a_state, t_adj, false)
+	var ret_ranged: bool = CombatRules.will_retaliate(archer_def, t_near, true)
+	var ret_first: bool  = CombatRules.will_retaliate(archer_def, t_adj, false)
+	var t_after_ret: Dictionary = t_adj.duplicate()
+	t_after_ret["retaliated"] = true
+	var ret_second: bool = CombatRules.will_retaliate(archer_def, t_after_ret, false)
+	var no_ret_def: Dictionary = { "noRetaliation": true }
+	var ret_blocked: bool = CombatRules.will_retaliate(no_ret_def, t_adj, false)
 
-	if est_melee["min_dmg"] == 50 and not ret_ranged and ret_melee and not ret_blocked:
+	if int(est_melee["min_dmg"]) == 50 and not ret_ranged and ret_first and not ret_second and not ret_blocked:
 		passed += 1
 	else:
-		push_error("CombatTests FAILED: Melee penalty or retaliation check failed!")
+		push_error("CombatTests FAILED: Melee penalty or retaliation sequence failed!")
 		return false
 
 	# 6. Stack kill calculation
 	total += 1
-	var k_res := CombatRules.calculate_stack_kills(5, 10, 20, 35) # Total HP = 90 -> 55 -> 3 alive, top_hp=15, killed=2
-	if k_res["new_count"] == 3 and k_res["new_top_hp"] == 15 and k_res["killed"] == 2:
+	var k_res: Dictionary = CombatRules.calculate_stack_kills(5, 10, 20, 35)
+	if int(k_res["new_count"]) == 3 and int(k_res["new_top_hp"]) == 15 and int(k_res["killed"]) == 2:
 		passed += 1
 	else:
 		push_error("CombatTests FAILED: Stack kill math wrong: %s" % [k_res])
 		return false
+
+	# 7. Hero ATK/DEF + Talent modifiers (Offense/Armorer/Archery) affect damage & preview
+	total += 1
+	var melee_def: Dictionary = { "attack": 10, "defense": 10, "minDmg": 10, "maxDmg": 10, "hp": 20, "isRanged": false }
+	var base_atk: Dictionary = { "def": melee_def, "side": 0, "cell": Vector2i(0, 4), "count": 10, "top_hp": 20, "hero_atk": 0, "melee_dmg_pct": 0 }
+	var hero_atk_s: Dictionary = { "def": melee_def, "side": 0, "cell": Vector2i(0, 4), "count": 10, "top_hp": 20, "hero_atk": 6, "melee_dmg_pct": 15 }
+	var base_def: Dictionary = { "def": melee_def, "side": 1, "cell": Vector2i(1, 4), "count": 10, "top_hp": 20, "hero_def": 0, "dmg_taken_pct": 0 }
+	var armored_def: Dictionary = { "def": melee_def, "side": 1, "cell": Vector2i(1, 4), "count": 10, "top_hp": 20, "hero_def": 4, "dmg_taken_pct": -12 }
+
+	var d_base: int = int(CombatRules.estimate_attack(base_atk, base_def, false)["min_dmg"])
+	var d_boosted: int = int(CombatRules.estimate_attack(hero_atk_s, base_def, false)["min_dmg"])
+	var d_armored: int = int(CombatRules.estimate_attack(base_atk, armored_def, false)["min_dmg"])
+	if d_base == 100 and d_boosted > 140 and d_armored < 85:
+		passed += 1
+	else:
+		push_error("CombatTests FAILED: Hero/Talent scaling wrong (base=%d, boosted=%d, armored=%d)" % [d_base, d_boosted, d_armored])
+		return false
+
+	# 8. Draft & BuildResolver integration (Hero + Artifact Set + 2 Talents + 4-Spell Spellbook)
+	if loader != null and not loader.raw_data.is_empty():
+		total += 1
+		var auto_build: Dictionary = MatchState.create_auto_build(loader)
+		var custom_build: Dictionary = {
+			"heroId": "lyra",
+			"army": auto_build["army"],
+			"spellIds": ["chain_lightning", "fireball", "haste", "cure"],
+			"artifactSetId": "titan_warlord",
+			"talentIds": ["offense", "intelligence"]
+		}
+		var resolved: Dictionary = MatchState.resolve_build_stats(custom_build, loader)
+		# Lyra (ATK 2, DEF 2, KN 6) + Titan Warlord (+3 ATK, +4 DEF, +1 SPD) + Offense (+15% melee) + Intelligence (+60 mana)
+		var ok_atk: bool = int(resolved["attack"]) == 5
+		var ok_def: bool = int(resolved["defense"]) == 6
+		var ok_spd: bool = int(resolved["speed"]) == 1
+		var ok_mana: bool = int(resolved["max_mana"]) == 150
+		var ok_melee: bool = int(resolved["melee_dmg_pct"]) == 15
+		var ok_spells: bool = (resolved["spell_ids"] as Array).size() == 4
+		var ok_auto: bool = (auto_build["army"] as Array).size() == 7 and (auto_build["spellIds"] as Array).size() == 4 and (auto_build["talentIds"] as Array).size() == 2
+		if ok_atk and ok_def and ok_spd and ok_mana and ok_melee and ok_spells and ok_auto:
+			passed += 1
+		else:
+			push_error("CombatTests FAILED: BuildResolver integration mismatch: %s" % [resolved])
+			return false
 
 	print("✅ FATEHEX Automated Tests: %d/%d PASSED" % [passed, total])
 	return passed == total

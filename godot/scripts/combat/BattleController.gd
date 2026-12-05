@@ -1,6 +1,7 @@
 extends Node2D
 
-## FATEHEX — Godot 4 Combat Controller (Stage 5: Full Draft + Hot-Seat + Mobile Pinch-Zoom + Attack Confirmation)
+## FATEHEX — Godot 4 Combat Controller
+## Full Build Integration: Hero Stats + Artifact Sets + Talents + Dynamic 32-Spell Spellbook + Mobile Pinch-Zoom & Attack Confirmation
 
 @onready var board: IsoHexBoard = $IsoHexBoard
 @onready var units_layer: Node2D = $UnitsLayer
@@ -13,11 +14,7 @@ extends Node2D
 @onready var confirm_label: Label = $HUD/ConfirmBar/ConfirmLabel
 @onready var btn_confirm_attack: Button = $HUD/ConfirmBar/BtnConfirmAttack
 @onready var btn_cancel_attack: Button = $HUD/ConfirmBar/BtnCancelAttack
-
-@onready var btn_fireball: Button = $HUD/SpellBar/BtnFireball
-@onready var btn_lightning: Button = $HUD/SpellBar/BtnLightning
-@onready var btn_haste: Button = $HUD/SpellBar/BtnHaste
-@onready var btn_cure: Button = $HUD/SpellBar/BtnCure
+@onready var spell_bar: HBoxContainer = $HUD/SpellBar
 
 var loader: DataLoader = DataLoader.new()
 var units: Array[UnitNode] = []
@@ -28,20 +25,18 @@ var round_num: int = 1
 var is_busy: bool = false
 var winner: int = -1
 
-# Per-side hero & magic state (index 0 = P1, index 1 = P2)
+# Per-side resolved build state (index 0 = P1, index 1 = P2)
+var side_stats: Array[Dictionary] = [{}, {}]
 var hero_names: Array[String] = ["Ліра Небесна", "Асмодей"]
 var side_mana: Array[int] = [100, 100]
 var side_max_mana: Array[int] = [100, 100]
 var side_spell_power: Array[int] = [5, 5]
+var side_spell_dmg_pct: Array[int] = [0, 0]
 var side_cast_this_round: Array[bool] = [false, false]
-var pending_spell: String = "" # "", "fireball", "lightning", "haste", "cure"
-
-const SPELL_COSTS: Dictionary = {
-	"fireball": 20,
-	"lightning": 14,
-	"haste": 8,
-	"cure": 10
-}
+var side_spell_ids: Array = [[], []]
+var pending_spell: String = ""
+var _spell_buttons: Dictionary = {} # spell_id -> Button
+var _spell_bar_owner: int = -1
 
 # Desktop pan + Mobile multi-touch / pinch-zoom
 var _panning: bool = false
@@ -52,19 +47,20 @@ var _pinch_start_dist: float = 0.0
 var _pinch_start_zoom: Vector2 = Vector2.ONE
 var _touch_dragged: bool = false
 
-# Stage 5: Attack Confirmation (tap 1 = preview, tap 2 or button = execute)
+# Attack Confirmation (tap 1 = preview, tap 2 or button = execute)
 var _pending_attack: Dictionary = {}
 
 
 func _ready() -> void:
 	units_layer.y_sort_enabled = true
-	assert(CombatTests.run_all(board.hex_radius), "FATEHEX automated combat/hex tests failed!")
 	camera.position = Vector2(0, 8)
 	camera.zoom = Vector2(1.22, 1.22)
 
 	if not loader.load_all("res://data/game_data.json"):
 		status_label.text = "Помилка завантаження data/game_data.json"
 		return
+
+	assert(CombatTests.run_all(board.hex_radius, loader), "FATEHEX automated combat/hex/build tests failed!")
 
 	$HUD/BottomBar/BtnWait.pressed.connect(_on_wait_pressed)
 	$HUD/BottomBar/BtnDefend.pressed.connect(_on_defend_pressed)
@@ -77,11 +73,6 @@ func _ready() -> void:
 
 	btn_confirm_attack.pressed.connect(_on_confirm_attack_pressed)
 	btn_cancel_attack.pressed.connect(_clear_pending_attack)
-
-	btn_fireball.pressed.connect(func() -> void: _select_spell("fireball"))
-	btn_lightning.pressed.connect(func() -> void: _select_spell("lightning"))
-	btn_haste.pressed.connect(func() -> void: _select_spell("haste"))
-	btn_cure.pressed.connect(func() -> void: _select_spell("cure"))
 
 	_start_battle()
 
@@ -99,12 +90,45 @@ func _clear_pending_attack() -> void:
 	confirm_bar.visible = false
 
 
+func _apply_resolved_side(side: int, build: Dictionary) -> void:
+	var resolved: Dictionary = MatchState.resolve_build_stats(build, loader)
+	side_stats[side] = resolved
+	hero_names[side] = str(resolved.get("hero_name", "Герой"))
+	side_max_mana[side] = int(resolved.get("max_mana", 100))
+	side_mana[side] = side_max_mana[side]
+	side_spell_power[side] = int(resolved.get("spell_power", 4))
+	side_spell_dmg_pct[side] = int(resolved.get("spell_dmg_pct", 0))
+	side_spell_ids[side] = resolved.get("spell_ids", [])
+
+
+func _rebuild_spell_bar(owner_side: int) -> void:
+	_spell_bar_owner = owner_side
+	_spell_buttons.clear()
+	for child in spell_bar.get_children():
+		child.queue_free()
+
+	var ids: Array = side_spell_ids[owner_side]
+	for sid_v in ids:
+		var sid: String = str(sid_v)
+		var sp: Dictionary = loader.get_spell(sid)
+		if sp.is_empty():
+			continue
+		var btn: Button = Button.new()
+		btn.custom_minimum_size = Vector2(138, 38)
+		btn.text = "%s %s (%d)" % [str(sp.get("icon", "🔮")), str(sp.get("name", sid)), int(sp.get("mana", 10))]
+		btn.tooltip_text = str(sp.get("desc", ""))
+		btn.pressed.connect(func() -> void: _select_spell(sid))
+		spell_bar.add_child(btn)
+		_spell_buttons[sid] = btn
+
+
 func _start_battle() -> void:
 	is_busy = false
 	winner = -1
 	round_num = 1
 	side_cast_this_round = [false, false]
 	pending_spell = ""
+	_spell_bar_owner = -1
 	_clear_pending_attack()
 	board.aoe_preview.clear()
 
@@ -127,15 +151,30 @@ func _start_battle() -> void:
 	else:
 		_setup_quick_3v3_battle()
 
-	_set_log("⚔️ Арена 9×9 готова! Обирай закляття знизу або тисни по гексах/ворогах.")
+	_rebuild_spell_bar(0)
+	var p1_s: Dictionary = side_stats[0]
+	var art_info: String = (" • %s" % str(p1_s.get("artifact_name", ""))) if str(p1_s.get("artifact_name", "")) != "" else ""
+	_set_log("⚔️ %s (ATK +%d / DEF +%d / SP %d%s) готовий до бою!" % [
+		hero_names[0], int(p1_s.get("attack", 0)), int(p1_s.get("defense", 0)), int(p1_s.get("spell_power", 4)), art_info
+	])
 	_start_new_round(true)
 
 
 func _setup_quick_3v3_battle() -> void:
-	hero_names = ["Ліра Небесна", "Асмодей"]
-	side_mana = [100, 100]
-	side_max_mana = [100, 100]
-	side_spell_power = [5, 5]
+	var b1: Dictionary = {
+		"heroId": "lyra",
+		"spellIds": ["fireball", "lightning_bolt", "haste", "cure"],
+		"artifactSetId": "gods_balance",
+		"talentIds": ["offense", "sorcery"]
+	}
+	var b2: Dictionary = {
+		"heroId": "asmodeus",
+		"spellIds": ["fireball", "curse", "slow", "ice_bolt"],
+		"artifactSetId": "hellfire_pact",
+		"talentIds": ["armorer", "luck"]
+	}
+	_apply_resolved_side(0, b1)
+	_apply_resolved_side(1, b2)
 
 	hero_left = _spawn_hero_node("lyra", hero_names[0], 0, Vector2(-470, -55), "iron_sentinel")
 	hero_right = _spawn_hero_node("asmodeus", hero_names[1], 1, Vector2(470, -55), "bearded_devil")
@@ -150,18 +189,11 @@ func _setup_quick_3v3_battle() -> void:
 
 
 func _setup_drafted_battle() -> void:
-	var h1_id: String = str(MatchState.p1_build.get("heroId", "lyra"))
-	var h2_id: String = str(MatchState.p2_build.get("heroId", "asmodeus"))
-	var h1: Dictionary = loader.get_hero(h1_id)
-	var h2: Dictionary = loader.get_hero(h2_id)
+	_apply_resolved_side(0, MatchState.p1_build)
+	_apply_resolved_side(1, MatchState.p2_build)
 
-	var st1: Dictionary = h1.get("stats", {})
-	var st2: Dictionary = h2.get("stats", {})
-	hero_names = [str(h1.get("name", "Гравець 1")), str(h2.get("name", "Гравець 2"))]
-	side_max_mana = [maxi(60, int(st1.get("knowledge", 5)) * 15), maxi(60, int(st2.get("knowledge", 5)) * 15)]
-	side_mana = [side_max_mana[0], side_max_mana[1]]
-	side_spell_power = [maxi(3, int(st1.get("spellPower", 4))), maxi(3, int(st2.get("spellPower", 4)))]
-
+	var h1_id: String = str(side_stats[0].get("hero_id", "lyra"))
+	var h2_id: String = str(side_stats[1].get("hero_id", "asmodeus"))
 	var army1: Array = MatchState.p1_build.get("army", [])
 	var army2: Array = MatchState.p2_build.get("army", [])
 	var fb1: String = str((army1[0] as Dictionary).get("unitId", "iron_sentinel")) if not army1.is_empty() else "iron_sentinel"
@@ -183,7 +215,6 @@ func _spawn_hero_node(hero_id: String, display_name: String, side: int, pos: Vec
 	var h: Node2D = Node2D.new()
 	h.position = pos
 
-	# Pedestal shadow
 	var sh: Polygon2D = Polygon2D.new()
 	var spts: PackedVector2Array = PackedVector2Array()
 	for i in range(16):
@@ -193,7 +224,6 @@ func _spawn_hero_node(hero_id: String, display_name: String, side: int, pos: Vec
 	sh.color = Color(0.0, 0.0, 0.0, 0.55)
 	h.add_child(sh)
 
-	# Ornate faction ring
 	var ring: Polygon2D = Polygon2D.new()
 	var rpts: PackedVector2Array = PackedVector2Array()
 	for i in range(32):
@@ -203,7 +233,6 @@ func _spawn_hero_node(hero_id: String, display_name: String, side: int, pos: Vec
 	ring.color = Color(0.95, 0.74, 0.16, 1.0) if side == 0 else Color(0.92, 0.24, 0.24, 1.0)
 	h.add_child(ring)
 
-	# Hero portrait with circular mask shader (with fallback to unit art if hero portrait missing)
 	var spr: Sprite2D = Sprite2D.new()
 	var tex_path: String = "res://assets/heroes/%s.png" % hero_id
 	if not ResourceLoader.exists(tex_path) and fallback_unit_id != "":
@@ -223,7 +252,6 @@ func _spawn_hero_node(hero_id: String, display_name: String, side: int, pos: Vec
 			spr.material = mat
 	h.add_child(spr)
 
-	# Hero name plate
 	var lbl: Label = Label.new()
 	lbl.text = display_name
 	lbl.position = Vector2(-68, 46)
@@ -311,14 +339,16 @@ func _spawn_ruin_prop(cell: Vector2i) -> void:
 	units_layer.add_child(prop)
 
 
-func _spawn_unit(unit_id: String, side: int, cell: Vector2i, count: int) -> void:
+func _spawn_unit(unit_id: String, side: int, cell: Vector2i, count: int) -> UnitNode:
 	var u_def: Dictionary = loader.get_unit(unit_id)
 	if u_def.is_empty():
-		return
+		return null
 	var node: UnitNode = UnitNode.new()
 	units_layer.add_child(node)
 	node.setup(u_def, side, cell, count, board.hex_radius)
+	node.apply_side_bonuses(side_stats[side])
 	units.append(node)
+	return node
 
 
 func _start_new_round(is_first: bool) -> void:
@@ -333,8 +363,7 @@ func _start_new_round(is_first: bool) -> void:
 		u.defending = false
 		u.retaliated_this_round = false
 		if not is_first:
-			u.haste_turns = maxi(0, u.haste_turns - 1)
-			u.chill_turns = maxi(0, u.chill_turns - 1)
+			u.tick_round_effects()
 	_advance_turn()
 
 
@@ -370,6 +399,17 @@ func _advance_turn() -> void:
 	active_unit = unacted[0] if not unacted.is_empty() else waited[0]
 	pending_spell = ""
 	board.aoe_preview.clear()
+
+	# Blinded unit skips its turn
+	if active_unit.blind_turns > 0:
+		active_unit.acted = true
+		_set_log("🙈 %s осліплений і пропускає хід!" % str(active_unit.def.get("name", "")))
+		_advance_turn()
+		return
+
+	if _is_human_turn() and _spell_bar_owner != active_unit.side:
+		_rebuild_spell_bar(active_unit.side)
+
 	_refresh_highlights()
 	_update_spell_buttons()
 
@@ -417,10 +457,12 @@ func _update_spell_buttons() -> void:
 	var casted: bool = side_cast_this_round[s]
 	mana_label.text = "💧 Мана: %d/%d %s" % [cur_mana, cur_max, "• Каст: ❌" if casted else "• Каст: ✅"]
 	var can_cast: bool = (not is_busy) and winner == -1 and _is_human_turn() and not casted
-	btn_fireball.disabled = not can_cast or cur_mana < int(SPELL_COSTS["fireball"])
-	btn_lightning.disabled = not can_cast or cur_mana < int(SPELL_COSTS["lightning"])
-	btn_haste.disabled = not can_cast or cur_mana < int(SPELL_COSTS["haste"])
-	btn_cure.disabled = not can_cast or cur_mana < int(SPELL_COSTS["cure"])
+	for sid_v in _spell_buttons.keys():
+		var sid: String = str(sid_v)
+		var btn: Button = _spell_buttons[sid] as Button
+		var sp: Dictionary = loader.get_spell(sid)
+		var cost: int = int(sp.get("mana", 10))
+		btn.disabled = (not can_cast) or (cur_mana < cost)
 
 
 func _select_spell(spell_id: String) -> void:
@@ -429,24 +471,34 @@ func _select_spell(spell_id: String) -> void:
 	var s: int = active_unit.side
 	if side_cast_this_round[s]:
 		return
+	var sp: Dictionary = loader.get_spell(spell_id)
+	if sp.is_empty():
+		return
+	var cost: int = int(sp.get("mana", 10))
+	if side_mana[s] < cost:
+		_set_log("⚠️ Недостатньо мани для %s!" % str(sp.get("name", spell_id)))
+		return
+
 	_clear_pending_attack()
+	var target_mode: String = str(sp.get("target", "enemy"))
+	# Instant-cast global / mass spells execute immediately
+	if target_mode == "all_allies" or target_mode == "all_enemies" or target_mode == "all_units":
+		pending_spell = spell_id
+		await _cast_pending_spell(active_unit.cell)
+		return
+
 	if pending_spell == spell_id:
 		pending_spell = ""
 		board.aoe_preview.clear()
 		_refresh_highlights()
 		_set_log("Каст скасовано.")
 		return
+
 	pending_spell = spell_id
 	board.reachable.clear()
 	board.attackable.clear()
 	board.queue_redraw()
-	var hints: Dictionary = {
-		"fireball": "☄️ Вогняна куля (20 мани): клікни будь-який гекс — вибух по радіусу 1!",
-		"lightning": "⚡ Блискавка (14 мани): клікни ворожий стек!",
-		"haste": "💨 Прискорення (8 мани): клікни союзний стек (+2 SPD)!",
-		"cure": "💚 Лікування (10 мани): клікни союзний стек!"
-	}
-	_set_log(str(hints.get(spell_id, "Оберіть ціль закляття")))
+	_set_log("%s %s (%d мани): %s" % [str(sp.get("icon", "🔮")), str(sp.get("name", "")), cost, str(sp.get("desc", "Оберіть ціль"))])
 
 
 func _get_blocked_cells(exclude: UnitNode) -> Dictionary:
@@ -506,7 +558,6 @@ func _refresh_highlights() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	# Mobile Multi-Touch: 2-finger pinch-zoom + 1-finger pan
 	if event is InputEventScreenTouch:
 		var te: InputEventScreenTouch = event as InputEventScreenTouch
 		if te.pressed:
@@ -540,7 +591,6 @@ func _unhandled_input(event: InputEvent) -> void:
 			_touch_dragged = true
 		return
 
-	# Desktop Mouse: wheel zoom, right/middle drag pan, left click
 	if event is InputEventMouseButton:
 		var mb: InputEventMouseButton = event as InputEventMouseButton
 		if mb.button_index == MOUSE_BUTTON_WHEEL_UP and mb.pressed:
@@ -568,10 +618,12 @@ func _unhandled_input(event: InputEvent) -> void:
 			if h != board.hover_cell:
 				board.hover_cell = h
 				board.aoe_preview.clear()
-				if pending_spell == "fireball" and HexMath.in_bounds(h):
-					board.aoe_preview[h] = true
-					for n in HexMath.get_neighbors(h):
-						board.aoe_preview[n] = true
+				if pending_spell != "" and HexMath.in_bounds(h):
+					var sp: Dictionary = loader.get_spell(pending_spell)
+					if str(sp.get("target", "")) == "hex_aoe":
+						board.aoe_preview[h] = true
+						for n in HexMath.get_neighbors(h):
+							board.aoe_preview[n] = true
 				board.queue_redraw()
 
 
@@ -604,13 +656,11 @@ func _handle_board_click() -> void:
 						best_d = d_val
 						move_cell = n
 
-		# 2nd tap/click on the same enemy executes immediately!
 		if not _pending_attack.is_empty() and _pending_attack.get("target") == clicked_enemy:
 			_clear_pending_attack()
 			await _execute_attack(active_unit, clicked_enemy, move_cell, is_ranged)
 			return
 
-		# 1st tap/click shows Attack Confirmation preview banner
 		var est: Dictionary = CombatRules.estimate_attack(active_unit.to_rule_state(), clicked_enemy.to_rule_state(), is_ranged)
 		_pending_attack = {
 			"target": clicked_enemy,
@@ -650,20 +700,117 @@ func _on_confirm_attack_pressed() -> void:
 		await _execute_attack(active_unit, target, move_cell, is_ranged)
 
 
+func _spell_school_color(school: String) -> Color:
+	match school:
+		"fire": return Color(1.0, 0.50, 0.14)
+		"water": return Color(0.35, 0.85, 1.0)
+		"air": return Color(0.72, 0.90, 1.0)
+		"earth": return Color(0.75, 0.62, 0.35)
+		_: return Color(0.95, 0.85, 0.45)
+
+
+func _compute_spell_power_value(sp: Dictionary, caster_side: int) -> int:
+	var base_p: float = float(sp.get("basePower", 40))
+	var mult: float = float(sp.get("spMult", 18))
+	var raw: float = base_p + float(side_spell_power[caster_side]) * mult
+	var pct: int = side_spell_dmg_pct[caster_side]
+	return maxi(1, int(round(raw * (1.0 + float(pct) / 100.0))))
+
+
+func _apply_spell_damage_to_unit(u: UnitNode, raw_dmg: int, col: Color) -> int:
+	var resist: int = u.get_effective_magic_resist()
+	var dmg: int = maxi(1, int(round(float(raw_dmg) * (1.0 - float(resist) / 100.0))))
+	u.blind_turns = 0
+	var res: Dictionary = u.apply_damage(dmg)
+	var killed: int = int(res["killed"])
+	var tag: String = "-%d%s" % [dmg, " (☠%d)" % killed if killed > 0 else ""]
+	u.animate_hit_flash(tag, col)
+	return killed
+
+
+func _apply_status_effect(u: UnitNode, effect: String, duration: int, col: Color) -> void:
+	var label_txt: String = effect
+	match effect:
+		"bloodlust":
+			u.buff_atk_val = 5
+			u.buff_atk_turns = duration
+			label_txt = "🩸 +5 ATK"
+		"slayer":
+			u.buff_atk_val = 6
+			u.buff_atk_turns = duration
+			label_txt = "🗡️ +6 ATK"
+		"weakness":
+			u.buff_atk_val = -5
+			u.buff_atk_turns = duration
+			label_txt = "💧 -5 ATK"
+		"stone_skin":
+			u.buff_def_val = 6
+			u.buff_def_turns = duration
+			label_txt = "🪨 +6 DEF"
+		"prayer":
+			u.buff_atk_val = 3
+			u.buff_atk_turns = duration
+			u.buff_def_val = 3
+			u.buff_def_turns = duration
+			u.haste_turns = maxi(u.haste_turns, duration)
+			label_txt = "🙏 +3/+3/+SPD"
+		"haste":
+			u.haste_turns = duration
+			label_txt = "💨 +3 SPD"
+		"slow":
+			u.chill_turns = duration
+			label_txt = "🐌 -2 SPD"
+		"curse":
+			u.curse_turns = duration
+			label_txt = "☠️ Прокляття"
+		"blind":
+			u.blind_turns = duration
+			label_txt = "🙈 Осліплення"
+		"fire_shield":
+			u.fire_shield_turns = duration
+			label_txt = "🔥 Щит"
+		"fortune":
+			u.fortune_turns = duration
+			label_txt = "🍀 +35% Удача"
+		"precision":
+			u.precision_turns = duration
+			u.buff_atk_val = maxi(u.buff_atk_val, 3)
+			u.buff_atk_turns = maxi(u.buff_atk_turns, duration)
+			label_txt = "🎯 +30% Стріл."
+		"shield":
+			u.shield_turns = duration
+			label_txt = "🛡️ -25% ур."
+	u.spawn_impact_sparks(col)
+	u.animate_hit_flash(label_txt, col)
+
+
 func _cast_pending_spell(cell: Vector2i) -> void:
 	var spell_id: String = pending_spell
-	var cost: int = int(SPELL_COSTS.get(spell_id, 10))
+	var sp: Dictionary = loader.get_spell(spell_id)
+	if sp.is_empty():
+		pending_spell = ""
+		return
+
+	var cost: int = int(sp.get("mana", 10))
+	var target_mode: String = str(sp.get("target", "enemy"))
+	var sp_type: String = str(sp.get("type", "damage"))
 	var target: UnitNode = _get_unit_at(cell)
 	var caster_side: int = active_unit.side
 	var caster_hero: Node2D = hero_left if caster_side == 0 else hero_right
 	var caster_name: String = hero_names[caster_side]
-	var sp: int = side_spell_power[caster_side]
+	var sp_name: String = str(sp.get("name", spell_id))
+	var sp_icon: String = str(sp.get("icon", "🔮"))
+	var col: Color = _spell_school_color(str(sp.get("school", "fire")))
 
-	if spell_id == "lightning" and (target == null or target.side == caster_side):
-		_set_log("⚠️ Оберіть ворожий стек для Блискавки!")
+	# Validate target before consuming mana
+	if target_mode == "enemy" and (target == null or target.side == caster_side):
+		_set_log("⚠️ Оберіть ворожий стек для %s!" % sp_name)
 		return
-	if (spell_id == "haste" or spell_id == "cure") and (target == null or target.side != caster_side):
-		_set_log("⚠️ Оберіть союзний стек!")
+	if target_mode == "ally" and (target == null or target.side != caster_side):
+		_set_log("⚠️ Оберіть союзний стек для %s!" % sp_name)
+		return
+	if target_mode == "empty_hex" and (target != null or board.obstacles.has(cell)):
+		_set_log("⚠️ Оберіть вільний гекс для призову!")
 		return
 
 	is_busy = true
@@ -673,13 +820,26 @@ func _cast_pending_spell(cell: Vector2i) -> void:
 	side_cast_this_round[caster_side] = true
 	_update_spell_buttons()
 
-	if spell_id == "fireball":
-		await _animate_hero_cast(caster_hero, Color(1.0, 0.55, 0.15))
+	await _animate_hero_cast(caster_hero, col)
+	var power: int = _compute_spell_power_value(sp, caster_side)
+
+	if sp_type == "damage":
+		if str(sp.get("school", "")) == "air":
+			_spawn_lightning_vfx(target.position)
+		elif caster_hero:
+			var ox: float = 36.0 if caster_side == 0 else -36.0
+			await _animate_projectile(caster_hero.position + Vector2(ox, 44), target.position, col)
+		_shake_camera(7.0)
+		var killed: int = _apply_spell_damage_to_unit(target, power, col)
+		await get_tree().create_timer(0.35).timeout
+		_set_log("%s %s → %s: %s (вбито %d)!" % [sp_icon, caster_name, str(target.def.get("name", "")), sp_name, killed])
+
+	elif sp_type == "aoe_damage":
 		var center_pos: Vector2 = HexMath.hex_to_iso(cell, board.hex_radius)
 		if caster_hero:
-			var offset_x: float = 36.0 if caster_side == 0 else -36.0
-			await _animate_projectile(caster_hero.position + Vector2(offset_x, 44), center_pos, Color(1.0, 0.55, 0.12))
-		_spawn_fireball_vfx(center_pos)
+			var ox: float = 36.0 if caster_side == 0 else -36.0
+			await _animate_projectile(caster_hero.position + Vector2(ox, 44), center_pos, col)
+		_spawn_fireball_vfx(center_pos, col)
 		_shake_camera(9.0)
 		var area: Array[Vector2i] = [cell]
 		for n in HexMath.get_neighbors(cell):
@@ -688,46 +848,105 @@ func _cast_pending_spell(cell: Vector2i) -> void:
 		for h in area:
 			var u: UnitNode = _get_unit_at(h)
 			if u != null:
-				var dmg: int = 40 + sp * 18
-				var resist: int = int(u.def.get("magicResist", 0))
-				dmg = maxi(1, int(round(float(dmg) * (1.0 - float(resist) / 100.0))))
-				var res: Dictionary = u.apply_damage(dmg)
-				var killed: int = int(res["killed"])
-				var tag: String = "-%d%s" % [dmg, " (☠%d)" % killed if killed > 0 else ""]
-				u.animate_hit_flash(tag, Color(1.0, 0.55, 0.15))
+				_apply_spell_damage_to_unit(u, power, col)
 				hits += 1
 		await get_tree().create_timer(0.45).timeout
-		_set_log("☄️ %s кинув Вогняну кулю! Зачеплено стеків: %d." % [caster_name, hits])
+		_set_log("%s %s застосував %s! Зачеплено стеків: %d." % [sp_icon, caster_name, sp_name, hits])
 
-	elif spell_id == "lightning":
-		await _animate_hero_cast(caster_hero, Color(0.45, 0.88, 1.0))
-		_spawn_lightning_vfx(target.position)
-		_shake_camera(7.0)
-		var dmg: int = 55 + sp * 26
-		var resist: int = int(target.def.get("magicResist", 0))
-		dmg = maxi(1, int(round(float(dmg) * (1.0 - float(resist) / 100.0))))
-		var res: Dictionary = target.apply_damage(dmg)
-		var killed: int = int(res["killed"])
-		var tag: String = "-%d%s" % [dmg, " (☠%d)" % killed if killed > 0 else ""]
-		await target.animate_hit_flash(tag, Color(0.45, 0.88, 1.0))
-		_set_log("⚡ %s вдарив Блискавкою по %s: %d урону (вбито %d)!" % [caster_name, str(target.def.get("name", "")), dmg, killed])
+	elif sp_type == "chain_damage":
+		var jumps: int = int(sp.get("jumps", 3))
+		var cur_target: UnitNode = target
+		var cur_dmg: int = power
+		var hit_list: Array[UnitNode] = []
+		for _step in range(jumps + 1):
+			if cur_target == null:
+				break
+			_spawn_lightning_vfx(cur_target.position)
+			_apply_spell_damage_to_unit(cur_target, cur_dmg, col)
+			hit_list.append(cur_target)
+			cur_dmg = maxi(1, int(round(float(cur_dmg) * 0.5)))
+			var next_u: UnitNode = null
+			var best_d: int = 999
+			for u in units:
+				if u.count > 0 and not hit_list.has(u):
+					var d: int = HexMath.distance(cur_target.cell, u.cell)
+					if d < best_d:
+						best_d = d
+						next_u = u
+			cur_target = next_u
+			await get_tree().create_timer(0.14).timeout
+		_shake_camera(8.0)
+		_set_log("%s %s запустив %s (%d цілей)!" % [sp_icon, caster_name, sp_name, hit_list.size()])
 
-	elif spell_id == "haste":
-		await _animate_hero_cast(caster_hero, Color(1.0, 0.92, 0.35))
-		target.haste_turns = 3
-		target.spawn_impact_sparks(Color(1.0, 0.92, 0.35))
-		await target.animate_hit_flash("💨 +2 SPD", Color(1.0, 0.92, 0.35))
-		_set_log("💨 %s наклав Прискорення на %s (+2 швидкості)!" % [caster_name, str(target.def.get("name", ""))])
+	elif sp_type == "global_damage" or sp_type == "enemy_global_damage":
+		_shake_camera(10.0)
+		var hits: int = 0
+		for u in units:
+			if u.count <= 0:
+				continue
+			if sp_type == "enemy_global_damage" and u.side == caster_side:
+				continue
+			_spawn_fireball_vfx(u.position, col)
+			_apply_spell_damage_to_unit(u, power, col)
+			hits += 1
+		await get_tree().create_timer(0.45).timeout
+		_set_log("%s %s застосував %s по %d стеках!" % [sp_icon, caster_name, sp_name, hits])
 
-	elif spell_id == "cure":
-		await _animate_hero_cast(caster_hero, Color(0.35, 0.95, 0.55))
-		var heal: int = 45 + sp * 18
-		target.top_hp = mini(int(target.def.get("hp", 10)), target.top_hp + heal)
-		target.chill_turns = 0
-		target.refresh_badges()
-		target.spawn_impact_sparks(Color(0.35, 0.95, 0.55))
-		await target.animate_hit_flash("+%d HP" % heal, Color(0.35, 0.95, 0.55))
-		_set_log("💚 %s зцілив %s (+%d HP)!" % [caster_name, str(target.def.get("name", "")), heal])
+	elif sp_type == "heal" or sp_type == "resurrect":
+		var targets: Array[UnitNode] = []
+		if target_mode == "all_allies":
+			for u in units:
+				if u.count > 0 and u.side == caster_side:
+					targets.append(u)
+		elif target != null:
+			targets.append(target)
+		for u in targets:
+			var max_hp: int = maxi(1, int(u.def.get("hp", 10)))
+			if sp_type == "resurrect":
+				var total_hp: int = (u.count - 1) * max_hp + u.top_hp + power
+				var max_total: int = u.initial_count * max_hp
+				total_hp = mini(total_hp, max_total)
+				u.count = maxi(1, int(ceil(float(total_hp) / float(max_hp))))
+				var rem: int = total_hp % max_hp
+				u.top_hp = max_hp if rem == 0 else rem
+			else:
+				u.top_hp = mini(max_hp, u.top_hp + power)
+			u.chill_turns = 0
+			u.curse_turns = 0
+			u.blind_turns = 0
+			u.refresh_badges()
+			u.spawn_impact_sparks(Color(0.35, 0.95, 0.55))
+			u.animate_hit_flash("+%d HP" % power, Color(0.35, 0.95, 0.55))
+		await get_tree().create_timer(0.35).timeout
+		_set_log("%s %s застосував %s (+%d HP)!" % [sp_icon, caster_name, sp_name, power])
+
+	elif sp_type == "buff" or sp_type == "debuff":
+		var effect: String = str(sp.get("effect", "haste"))
+		var dur: int = int(sp.get("duration", 3))
+		var targets: Array[UnitNode] = []
+		if target_mode == "all_allies":
+			for u in units:
+				if u.count > 0 and u.side == caster_side:
+					targets.append(u)
+		elif target_mode == "all_enemies":
+			for u in units:
+				if u.count > 0 and u.side != caster_side:
+					targets.append(u)
+		elif target != null:
+			targets.append(target)
+		for u in targets:
+			_apply_status_effect(u, effect, dur, col)
+		await get_tree().create_timer(0.35).timeout
+		_set_log("%s %s наклав %s (%d ціл.)!" % [sp_icon, caster_name, sp_name, targets.size()])
+
+	elif sp_type == "summon":
+		var cnt: int = maxi(1, int(round(float(sp.get("basePower", 2)) + float(side_spell_power[caster_side]) * float(sp.get("spMult", 0.6)))))
+		var summoned: UnitNode = _spawn_unit("earth_elemental", caster_side, cell, cnt)
+		if summoned == null:
+			summoned = _spawn_unit("stone_defender", caster_side, cell, cnt)
+		if summoned:
+			summoned.spawn_impact_sparks(col)
+		_set_log("%s %s прикликав підкріплення (×%d)!" % [sp_icon, caster_name, cnt])
 
 	is_busy = false
 	if not _check_winner():
@@ -735,21 +954,21 @@ func _cast_pending_spell(cell: Vector2i) -> void:
 	_update_spell_buttons()
 
 
-func _spawn_fireball_vfx(pos: Vector2) -> void:
+func _spawn_fireball_vfx(pos: Vector2, col: Color = Color(1.0, 0.52, 0.12, 0.95)) -> void:
 	var p: CPUParticles2D = CPUParticles2D.new()
 	p.position = pos + Vector2(0, -18)
 	p.emitting = true
 	p.one_shot = true
 	p.explosiveness = 0.95
-	p.amount = 48
+	p.amount = 42
 	p.lifetime = 0.55
 	p.spread = 180.0
 	p.initial_velocity_min = 60.0
-	p.initial_velocity_max = 210.0
+	p.initial_velocity_max = 200.0
 	p.gravity = Vector2(0, -40)
 	p.scale_amount_min = 6.0
-	p.scale_amount_max = 14.0
-	p.color = Color(1.0, 0.52, 0.12, 0.95)
+	p.scale_amount_max = 13.0
+	p.color = col
 	add_child(p)
 	get_tree().create_timer(0.8).timeout.connect(p.queue_free)
 
@@ -829,14 +1048,17 @@ func _execute_move(unit: UnitNode, dest: Vector2i) -> void:
 	_advance_turn()
 
 
-func _compute_damage(attacker: UnitNode, defender: UnitNode, is_ranged: bool) -> int:
+func _compute_damage(attacker: UnitNode, defender: UnitNode, is_ranged: bool) -> Dictionary:
 	var min_d: int = int(attacker.def.get("minDmg", 3))
-	var max_d: int = int(attacker.def.get("maxDmg", 6))
+	var max_d: int = min_d if attacker.curse_turns > 0 else int(attacker.def.get("maxDmg", 6))
 	var base: float = 0.0
-	for i in range(attacker.count):
+	for _i in range(attacker.count):
 		base += float(randi_range(min_d, max_d))
 	var mod: float = CombatRules.compute_damage_multiplier(attacker.to_rule_state(), defender.to_rule_state(), is_ranged)
-	return maxi(1, int(round(base * mod)))
+	var lucky: bool = randf() * 100.0 < float(attacker.get_effective_luck())
+	if lucky:
+		mod *= 2.0
+	return { "dmg": maxi(1, int(round(base * mod))), "lucky": lucky }
 
 
 func _execute_attack(attacker: UnitNode, defender: UnitNode, move_cell: Vector2i, is_ranged: bool) -> void:
@@ -854,17 +1076,21 @@ func _execute_attack(attacker: UnitNode, defender: UnitNode, move_cell: Vector2i
 		await attacker.animate_attack_lunge(defender.position)
 
 	_shake_camera(5.5)
-	var dmg: int = _compute_damage(attacker, defender, is_ranged)
+	var roll: Dictionary = _compute_damage(attacker, defender, is_ranged)
+	var dmg: int = int(roll["dmg"])
+	var lucky: bool = bool(roll["lucky"])
+	defender.blind_turns = 0
 	var res: Dictionary = defender.apply_damage(dmg)
 	var killed: int = int(res["killed"])
 	var destroyed: bool = bool(res["destroyed"])
-	var tag: String = "-%d%s" % [dmg, " (☠%d)" % killed if killed > 0 else ""]
-	await defender.animate_hit_flash(tag)
-	_set_log("%s %s → %s: %d урону (вбито %d)" % [
+	var tag: String = "%s-%d%s" % ["🍀 " if lucky else "", dmg, " (☠%d)" % killed if killed > 0 else ""]
+	await defender.animate_hit_flash(tag, Color(1.0, 0.92, 0.30) if lucky else Color(1.0, 0.35, 0.30))
+	_set_log("%s %s → %s: %d урону%s (вбито %d)" % [
 		"🏹" if is_ranged else "⚔️",
 		str(attacker.def.get("name", "")),
 		str(defender.def.get("name", "")),
 		dmg,
+		" 🍀УДАЧА!" if lucky else "",
 		killed
 	])
 
@@ -873,18 +1099,21 @@ func _execute_attack(attacker: UnitNode, defender: UnitNode, move_cell: Vector2i
 		defender.chill_turns = 2
 		defender.spawn_impact_sparks(Color(0.45, 0.88, 1.0))
 
-	# Passive: Fire Elemental fire shield (15% melee reflect)
-	if not is_ranged and not destroyed and defender.unit_id == "fire_elemental" and attacker.count > 0:
-		var ref_dmg: int = maxi(1, int(round(float(dmg) * 0.15)))
-		attacker.apply_damage(ref_dmg)
-		await attacker.animate_hit_flash("🔥-%d" % ref_dmg, Color(1.0, 0.55, 0.15))
+	# Fire Shield (buff 25% or Fire Elemental passive 15%)
+	if not is_ranged and not destroyed and attacker.count > 0:
+		var ref_pct: float = 0.25 if defender.fire_shield_turns > 0 else (0.15 if defender.unit_id == "fire_elemental" else 0.0)
+		if ref_pct > 0.0:
+			var ref_dmg: int = maxi(1, int(round(float(dmg) * ref_pct)))
+			attacker.apply_damage(ref_dmg)
+			await attacker.animate_hit_flash("🔥-%d" % ref_dmg, Color(1.0, 0.55, 0.15))
 
 	# Retaliation in melee
-	if not is_ranged and not destroyed and attacker.count > 0 and not defender.retaliated_this_round and not bool(attacker.def.get("noRetaliation", false)):
+	if not destroyed and attacker.count > 0 and CombatRules.will_retaliate(attacker.def, defender.to_rule_state(), is_ranged):
 		defender.retaliated_this_round = true
 		await get_tree().create_timer(0.24).timeout
 		await defender.animate_attack_lunge(attacker.position)
-		var ret_dmg: int = _compute_damage(defender, attacker, false)
+		var ret_roll: Dictionary = _compute_damage(defender, attacker, false)
+		var ret_dmg: int = int(ret_roll["dmg"])
 		var ret_res: Dictionary = attacker.apply_damage(ret_dmg)
 		var ret_killed: int = int(ret_res["killed"])
 		await attacker.animate_hit_flash("-%d" % ret_dmg, Color(1.0, 0.6, 0.2))

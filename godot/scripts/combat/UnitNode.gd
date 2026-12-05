@@ -40,14 +40,74 @@ var retaliated_this_round: bool = false
 var haste_turns: int = 0
 var chill_turns: int = 0
 
+# Hero + Artifact Set + Talent bonuses inherited from side's resolved build
+var hero_atk: int = 0
+var hero_def: int = 0
+var bonus_speed: int = 0
+var bonus_magic_resist: int = 0
+var bonus_luck: int = 0
+var melee_dmg_pct: int = 0
+var ranged_dmg_pct: int = 0
+var dmg_taken_pct: int = 0
+
+# Combat spell buffs / debuffs
+var buff_atk_turns: int = 0
+var buff_atk_val: int = 0
+var buff_def_turns: int = 0
+var buff_def_val: int = 0
+var shield_turns: int = 0
+var fire_shield_turns: int = 0
+var curse_turns: int = 0
+var blind_turns: int = 0
+var fortune_turns: int = 0
+var precision_turns: int = 0
+
+
+func apply_side_bonuses(resolved: Dictionary) -> void:
+	hero_atk = int(resolved.get("attack", 0))
+	hero_def = int(resolved.get("defense", 0))
+	bonus_speed = int(resolved.get("speed", 0))
+	bonus_magic_resist = int(resolved.get("magic_resist", 0))
+	bonus_luck = int(resolved.get("luck", 0))
+	melee_dmg_pct = int(resolved.get("melee_dmg_pct", 0))
+	ranged_dmg_pct = int(resolved.get("ranged_dmg_pct", 0))
+	dmg_taken_pct = int(resolved.get("dmg_taken_pct", 0))
+
+
+func tick_round_effects() -> void:
+	haste_turns = maxi(0, haste_turns - 1)
+	chill_turns = maxi(0, chill_turns - 1)
+	if buff_atk_turns > 0:
+		buff_atk_turns -= 1
+		if buff_atk_turns == 0:
+			buff_atk_val = 0
+	if buff_def_turns > 0:
+		buff_def_turns -= 1
+		if buff_def_turns == 0:
+			buff_def_val = 0
+	shield_turns = maxi(0, shield_turns - 1)
+	fire_shield_turns = maxi(0, fire_shield_turns - 1)
+	curse_turns = maxi(0, curse_turns - 1)
+	blind_turns = maxi(0, blind_turns - 1)
+	fortune_turns = maxi(0, fortune_turns - 1)
+	precision_turns = maxi(0, precision_turns - 1)
+
 
 func get_effective_speed() -> int:
-	var spd := int(def.get("speed", 4))
+	var spd: int = int(def.get("speed", 4)) + bonus_speed
 	if haste_turns > 0:
-		spd += 2
+		spd += 3
 	if chill_turns > 0:
 		spd -= 2
 	return maxi(2, spd)
+
+
+func get_effective_magic_resist() -> int:
+	return clampi(int(def.get("magicResist", 0)) + bonus_magic_resist, 0, 95)
+
+
+func get_effective_luck() -> int:
+	return clampi(bonus_luck + (35 if fortune_turns > 0 else 0), 0, 80)
 
 var _is_full_body: bool = false
 var _tex_idle: Texture2D = null
@@ -240,6 +300,8 @@ func set_facing_toward(target_pos: Vector2) -> void:
 
 
 func to_rule_state() -> Dictionary:
+	var eff_ranged_pct: int = ranged_dmg_pct + (30 if precision_turns > 0 else 0)
+	var eff_taken_pct: int = dmg_taken_pct + (-25 if shield_turns > 0 else 0)
 	return {
 		"def": def,
 		"side": side,
@@ -248,7 +310,17 @@ func to_rule_state() -> Dictionary:
 		"top_hp": top_hp,
 		"ammo": ammo,
 		"defending": defending,
-		"retaliated": retaliated_this_round
+		"retaliated": retaliated_this_round,
+		"hero_atk": hero_atk,
+		"hero_def": hero_def,
+		"buff_atk": buff_atk_val if buff_atk_turns > 0 else 0,
+		"buff_def": buff_def_val if buff_def_turns > 0 else 0,
+		"melee_dmg_pct": melee_dmg_pct,
+		"ranged_dmg_pct": eff_ranged_pct,
+		"dmg_taken_pct": eff_taken_pct,
+		"blind_turns": blind_turns,
+		"curse_turns": curse_turns,
+		"luck": get_effective_luck()
 	}
 
 

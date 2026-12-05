@@ -10,7 +10,7 @@ const FULL_RANGED_DIST: int = 5  # <= 5 hexes: 100% damage; > 5 hexes: 50% damag
 static func is_enemy_adjacent(cell: Vector2i, side: int, alive_units: Array) -> bool:
 	for n in HexMath.get_neighbors(cell):
 		for u in alive_units:
-			if u["count"] > 0 and u["side"] != side and u["cell"] == n:
+			if int(u["count"]) > 0 and int(u["side"]) != side and (u["cell"] as Vector2i) == n:
 				return true
 	return false
 
@@ -21,13 +21,13 @@ static func can_shoot(unit_state: Dictionary, alive_units: Array) -> bool:
 		return false
 	if int(unit_state.get("ammo", 0)) <= 0:
 		return false
-	return not is_enemy_adjacent(unit_state["cell"], int(unit_state["side"]), alive_units)
+	return not is_enemy_adjacent(unit_state["cell"] as Vector2i, int(unit_state["side"]), alive_units)
 
 
 static func can_shoot_target(attacker: Dictionary, defender: Dictionary, alive_units: Array) -> bool:
 	if not can_shoot(attacker, alive_units):
 		return false
-	return HexMath.distance(attacker["cell"], defender["cell"]) > 1
+	return HexMath.distance(attacker["cell"] as Vector2i, defender["cell"] as Vector2i) > 1
 
 
 static func will_retaliate(attacker_def: Dictionary, defender_state: Dictionary, is_ranged: bool) -> bool:
@@ -50,19 +50,33 @@ static func compute_damage_multiplier(
 	var atk_def: Dictionary = attacker["def"]
 	var def_def: Dictionary = defender["def"]
 
-	var atk: int = int(atk_def.get("attack", 8)) + int(attacker.get("hero_atk", 0))
-	var def_val: int = int(def_def.get("defense", 8)) + int(defender.get("hero_def", 0))
+	var atk: int = int(atk_def.get("attack", 8)) + int(attacker.get("hero_atk", 0)) + int(attacker.get("buff_atk", 0))
+	var def_val: int = int(def_def.get("defense", 8)) + int(defender.get("hero_def", 0)) + int(defender.get("buff_def", 0))
 	if bool(defender.get("defending", false)):
 		def_val += maxi(2, int(round(float(def_val) * 0.25)))
 
-	var mod := 1.0
+	var mod: float = 1.0
 	if atk >= def_val:
 		mod += minf(3.0, float(atk - def_val) * 0.05)
 	else:
 		mod -= minf(0.7, float(def_val - atk) * 0.025)
 
+	# Talent / buff damage percentages (Offense, Archery, Precision, Armorer, Shield)
+	if is_ranged:
+		var r_pct: int = int(attacker.get("ranged_dmg_pct", 0))
+		if r_pct != 0:
+			mod *= maxf(0.25, 1.0 + float(r_pct) / 100.0)
+	else:
+		var m_pct: int = int(attacker.get("melee_dmg_pct", 0))
+		if m_pct != 0:
+			mod *= maxf(0.25, 1.0 + float(m_pct) / 100.0)
+
+	var taken_pct: int = int(defender.get("dmg_taken_pct", 0))
+	if taken_pct != 0:
+		mod *= maxf(0.25, 1.0 + float(taken_pct) / 100.0)
+
 	# Ranged > 5 hexes -> 50% broken arrow penalty
-	if is_ranged and HexMath.distance(attacker["cell"], defender["cell"]) > FULL_RANGED_DIST:
+	if is_ranged and HexMath.distance(attacker["cell"] as Vector2i, defender["cell"] as Vector2i) > FULL_RANGED_DIST:
 		mod *= 0.5
 
 	# Ranged unit fighting in melee -> 50% penalty unless noMeleePenalty
@@ -73,13 +87,13 @@ static func compute_damage_multiplier(
 
 
 static func calculate_stack_kills(count: int, top_hp: int, max_hp: int, dmg: int) -> Dictionary:
-	var total_before := (count - 1) * max_hp + top_hp
-	var total_after := maxi(0, total_before - dmg)
-	var new_count := 0 if total_after == 0 else int(ceil(float(total_after) / float(max_hp)))
-	var killed := count - new_count
-	var new_top_hp := 0
+	var total_before: int = (count - 1) * max_hp + top_hp
+	var total_after: int = maxi(0, total_before - dmg)
+	var new_count: int = 0 if total_after == 0 else int(ceil(float(total_after) / float(max_hp)))
+	var killed: int = count - new_count
+	var new_top_hp: int = 0
 	if new_count > 0:
-		var rem := total_after % max_hp
+		var rem: int = total_after % max_hp
 		new_top_hp = max_hp if rem == 0 else rem
 	return {
 		"new_count": new_count,
@@ -92,10 +106,12 @@ static func calculate_stack_kills(count: int, top_hp: int, max_hp: int, dmg: int
 static func estimate_attack(attacker: Dictionary, defender: Dictionary, is_ranged: bool) -> Dictionary:
 	var atk_def: Dictionary = attacker["def"]
 	var def_def: Dictionary = defender["def"]
-	var mod := compute_damage_multiplier(attacker, defender, is_ranged)
-	var cnt := int(attacker["count"])
-	var min_dmg := maxi(1, int(round(float(cnt * int(atk_def.get("minDmg", 3))) * mod)))
-	var max_dmg := maxi(1, int(round(float(cnt * int(atk_def.get("maxDmg", 6))) * mod)))
+	var mod: float = compute_damage_multiplier(attacker, defender, is_ranged)
+	var cnt: int = int(attacker["count"])
+	var min_base: int = int(atk_def.get("minDmg", 3))
+	var max_base: int = min_base if int(attacker.get("curse_turns", 0)) > 0 else int(atk_def.get("maxDmg", 6))
+	var min_dmg: int = maxi(1, int(round(float(cnt * min_base) * mod)))
+	var max_dmg: int = maxi(1, int(round(float(cnt * max_base) * mod)))
 
 	var max_hp: int = int(def_def.get("hp", 10))
 	var k_min: int = int(calculate_stack_kills(int(defender["count"]), int(defender["top_hp"]), max_hp, min_dmg)["killed"])
@@ -106,6 +122,6 @@ static func estimate_attack(attacker: Dictionary, defender: Dictionary, is_range
 		"max_dmg": max_dmg,
 		"min_kills": k_min,
 		"max_kills": k_max,
-		"is_half_range": is_ranged and HexMath.distance(attacker["cell"], defender["cell"]) > FULL_RANGED_DIST,
+		"is_half_range": is_ranged and HexMath.distance(attacker["cell"] as Vector2i, defender["cell"] as Vector2i) > FULL_RANGED_DIST,
 		"retaliates": will_retaliate(atk_def, defender, is_ranged) and k_min < int(defender["count"])
 	}
