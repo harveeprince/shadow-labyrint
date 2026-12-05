@@ -44,7 +44,7 @@ var _pan_start_cam: Vector2 = Vector2.ZERO
 
 func _ready() -> void:
 	units_layer.y_sort_enabled = true
-	assert(HexMath.run_self_test(board.hex_radius), "HexMath geometry self-test failed!")
+	assert(CombatTests.run_all(board.hex_radius), "FATEHEX automated combat/hex tests failed!")
 	# Start zoomed-in comfortably so the battlefield & units fill the viewport crisply!
 	camera.position = Vector2(0, 8)
 	camera.zoom = Vector2(1.22, 1.22)
@@ -665,23 +665,7 @@ func _compute_damage(attacker: UnitNode, defender: UnitNode, is_ranged: bool) ->
 	var base := 0.0
 	for i in range(attacker.count):
 		base += float(randi_range(min_d, max_d))
-
-	var atk := int(attacker.def.get("attack", 8))
-	var def_val := int(defender.def.get("defense", 8))
-	if defender.defending:
-		def_val += maxi(2, int(round(def_val * 0.25)))
-
-	var mod := 1.0
-	if atk >= def_val:
-		mod += minf(3.0, float(atk - def_val) * 0.05)
-	else:
-		mod -= minf(0.7, float(def_val - atk) * 0.025)
-
-	if is_ranged and HexMath.distance(attacker.cell, defender.cell) > 5:
-		mod *= 0.5
-	if not is_ranged and bool(attacker.def.get("isRanged", false)) and not bool(attacker.def.get("noMeleePenalty", false)):
-		mod *= 0.5
-
+	var mod := CombatRules.compute_damage_multiplier(attacker.to_rule_state(), defender.to_rule_state(), is_ranged)
 	return maxi(1, int(round(base * mod)))
 
 

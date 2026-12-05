@@ -21,6 +21,9 @@ void fragment() {
 
 static var _circle_shader: Shader = null
 
+enum FacingDir { RIGHT, LEFT, BACK_RIGHT, BACK_LEFT }
+
+var facing: FacingDir = FacingDir.RIGHT
 var unit_id: String = ""
 var def: Dictionary = {}
 var side: int = 0
@@ -224,6 +227,31 @@ func _build_visuals() -> void:
 	add_child(_count_label)
 
 
+func set_facing_toward(target_pos: Vector2) -> void:
+	var dx := target_pos.x - position.x
+	var dy := target_pos.y - position.y
+	var go_left := dx < -2.0 if absf(dx) > 2.0 else _is_facing_left()
+	var go_back := dy < -14.0
+	if go_back:
+		facing = FacingDir.BACK_LEFT if go_left else FacingDir.BACK_RIGHT
+	else:
+		facing = FacingDir.LEFT if go_left else FacingDir.RIGHT
+	_set_facing_left(go_left)
+
+
+func to_rule_state() -> Dictionary:
+	return {
+		"def": def,
+		"side": side,
+		"cell": cell,
+		"count": count,
+		"top_hp": top_hp,
+		"ammo": ammo,
+		"defending": defending,
+		"retaliated": retaliated_this_round
+	}
+
+
 func _set_facing_left(face_left: bool) -> void:
 	if _anim_sprite:
 		_anim_sprite.flip_h = face_left
@@ -240,9 +268,12 @@ func _is_facing_left() -> bool:
 
 
 func _play_anim(anim_name: String) -> void:
-	if _is_full_body and _anim_sprite and _anim_sprite.sprite_frames.has_animation(anim_name):
-		if _anim_sprite.animation != anim_name:
-			_anim_sprite.play(anim_name)
+	if _is_full_body and _anim_sprite:
+		var use_back := (facing == FacingDir.BACK_LEFT or facing == FacingDir.BACK_RIGHT)
+		var candidate := (anim_name + "_back") if use_back else anim_name
+		var final_name := candidate if _anim_sprite.sprite_frames.has_animation(candidate) else anim_name
+		if _anim_sprite.sprite_frames.has_animation(final_name) and _anim_sprite.animation != final_name:
+			_anim_sprite.play(final_name)
 
 
 func _process(delta: float) -> void:
@@ -355,8 +386,7 @@ func animate_walk_path(path: Array[Vector2i], hex_radius: float) -> void:
 	for step_cell in path:
 		var target_pos := HexMath.hex_to_iso(step_cell, hex_radius)
 		var target_depth := HexMath.get_row_depth_scale(float(step_cell.y))
-		if absf(target_pos.x - position.x) > 2.0:
-			_set_facing_left(target_pos.x < position.x)
+		set_facing_toward(target_pos)
 		_spawn_dust_puff()
 		var tw := create_tween()
 		tw.set_parallel(true)
