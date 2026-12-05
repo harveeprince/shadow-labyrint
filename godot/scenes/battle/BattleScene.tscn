@@ -1,7 +1,8 @@
-[gd_scene load_steps=3 format=3]
+[gd_scene load_steps=4 format=3]
 
 [ext_resource type="Script" path="res://scripts/combat/BattleController.gd" id="1_ctrl"]
 [ext_resource type="Script" path="res://scripts/grid/IsoHexBoard.gd" id="2_board"]
+[ext_resource type="Texture2D" path="res://assets/environments/forest_ruins_arena.png" id="3_bg"]
 
 [node name="BattleScene" type="Node2D"]
 script = ExtResource("1_ctrl")
@@ -12,10 +13,15 @@ offset_top = -1200.0
 offset_right = 2000.0
 offset_bottom = 1200.0
 mouse_filter = 2
-color = Color(0.0509804, 0.0705882, 0.0980392, 1)
+color = Color(0.0392157, 0.054902, 0.0666667, 1)
+
+[node name="ArenaBg" type="Sprite2D" parent="."]
+modulate = Color(0.88, 0.9, 0.88, 1)
+scale = Vector2(0.95, 0.95)
+texture = ExtResource("3_bg")
 
 [node name="Camera2D" type="Camera2D" parent="."]
-zoom = Vector2(1.12, 1.12)
+zoom = Vector2(1.08, 1.08)
 
 [node name="IsoHexBoard" type="Node2D" parent="."]
 script = ExtResource("2_board")
@@ -31,7 +37,7 @@ anchors_preset = 10
 anchor_right = 1.0
 offset_bottom = 48.0
 grow_horizontal = 2
-color = Color(0.0784314, 0.0980392, 0.145098, 0.92)
+color = Color(0.0627451, 0.0784314, 0.117647, 0.9)
 
 [node name="StatusLabel" type="Label" parent="HUD/TopBar"]
 layout_mode = 1
@@ -54,7 +60,7 @@ anchor_bottom = 1.0
 offset_top = -62.0
 grow_horizontal = 2
 grow_vertical = 0
-color = Color(0.0784314, 0.0980392, 0.145098, 0.94)
+color = Color(0.0627451, 0.0784314, 0.117647, 0.92)
 
 [node name="BottomBar" type="HBoxContainer" parent="HUD"]
 anchors_preset = 12
@@ -72,7 +78,7 @@ theme_override_constants/separation = 10
 [node name="LogLabel" type="Label" parent="HUD/BottomBar"]
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_colors/font_color = Color(0.85, 0.89, 0.96, 1)
+theme_override_colors/font_color = Color(0.88, 0.91, 0.96, 1)
 theme_override_font_sizes/font_size = 14
 text = "⚔️ Ізометричний бій 3v3"
 vertical_alignment = 1
