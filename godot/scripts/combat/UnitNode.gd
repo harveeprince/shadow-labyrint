@@ -161,6 +161,12 @@ func _apply_depth_scale(row_f: float) -> void:
 	scale = Vector2(d, d)
 
 
+func place_at_cell(new_cell: Vector2i, hex_radius: float) -> void:
+	cell = new_cell
+	position = HexMath.hex_to_iso(cell, hex_radius)
+	_apply_depth_scale(float(cell.y))
+
+
 func _load_textures() -> void:
 	var idle_path := "res://assets/units/%s_idle.png" % unit_id
 	if ResourceLoader.exists(idle_path):

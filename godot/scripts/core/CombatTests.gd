@@ -137,5 +137,19 @@ static func run_all(hex_radius: float = 50.0, loader: DataLoader = null) -> bool
 		push_error("CombatTests FAILED: Resurrection math wrong: dead=%s cap=%s" % [rev_dead, rev_cap])
 		return false
 
+	# 10. 11x9 Arena dimensions & Smart AI tactical scoring (finish archer > suicide into tank)
+	total += 1
+	var ok_grid: bool = (HexMath.COLS == 11 and HexMath.ROWS == 9 and HexMath.in_bounds(Vector2i(10, 8)) and not HexMath.in_bounds(Vector2i(11, 0)))
+	var ai_atk: Dictionary = { "def": { "tier": 4, "attack": 12, "defense": 10, "minDmg": 10, "maxDmg": 12, "hp": 35, "isRanged": false }, "side": 1, "cell": Vector2i(5, 4), "count": 5, "top_hp": 35 }
+	var low_archer: Dictionary = { "def": { "tier": 3, "attack": 10, "defense": 6, "minDmg": 6, "maxDmg": 9, "hp": 15, "isRanged": true }, "side": 0, "cell": Vector2i(4, 4), "count": 3, "top_hp": 15, "retaliated": false }
+	var heavy_tank: Dictionary = { "def": { "tier": 6, "attack": 22, "defense": 22, "minDmg": 35, "maxDmg": 45, "hp": 150, "isRanged": false }, "side": 0, "cell": Vector2i(6, 4), "count": 5, "top_hp": 150, "retaliated": false }
+	var sc_archer: float = SimpleAI.score_attack(ai_atk, low_archer, false)
+	var sc_tank: float = SimpleAI.score_attack(ai_atk, heavy_tank, false)
+	if ok_grid and sc_archer > sc_tank:
+		passed += 1
+	else:
+		push_error("CombatTests FAILED: 11x9 or AI scoring failed (grid=%s, sc_archer=%s, sc_tank=%s)" % [ok_grid, sc_archer, sc_tank])
+		return false
+
 	print("✅ FATEHEX Automated Tests: %d/%d PASSED" % [passed, total])
 	return passed == total

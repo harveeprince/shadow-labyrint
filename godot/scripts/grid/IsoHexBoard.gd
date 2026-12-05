@@ -3,12 +3,13 @@ extends Node2D
 
 ## Draws the 9x9 Perspective Isometric hex overlay + movement path arrows + attack direction arrows.
 
-@export var hex_radius: float = 50.0
+@export var hex_radius: float = 43.0
 
 var obstacles: Dictionary = {}       # Vector2i -> true
 var reachable: Dictionary = {}       # Vector2i -> { dist, parent }
 var attackable: Dictionary = {}      # Vector2i -> "melee" | "ranged"
 var aoe_preview: Dictionary = {}     # Vector2i -> true (AoE radius preview)
+var deploy_cells: Dictionary = {}    # Vector2i -> true (Pre-battle deployment zone)
 var active_cell: Vector2i = Vector2i(-1, -1)
 var hover_cell: Vector2i = Vector2i(-1, -1)
 
@@ -40,6 +41,10 @@ func _draw() -> void:
 				fill_col = Color(0.98, 0.45, 0.10, 0.46)
 				line_col = Color(1.0, 0.85, 0.30, 0.98)
 				line_w = 2.8
+			elif deploy_cells.has(cell):
+				fill_col = Color(0.95, 0.78, 0.18, 0.36 if cell == hover_cell else 0.18)
+				line_col = Color(1.0, 0.88, 0.35, 0.88)
+				line_w = 2.4 if cell == hover_cell else 1.6
 			elif obstacles.has(cell):
 				fill_col = Color(0.06, 0.08, 0.09, 0.35)
 				line_col = Color(0.45, 0.50, 0.54, 0.35)

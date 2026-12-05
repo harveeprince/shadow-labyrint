@@ -11,7 +11,7 @@ func _init() -> void:
 		quit(1)
 		return
 
-	var ok: bool = CombatTests.run_all(50.0, loader)
+	var ok: bool = CombatTests.run_all(43.0, loader)
 	if ok:
 		print("RunTestsHeadless: ALL TESTS PASSED")
 		quit(0)

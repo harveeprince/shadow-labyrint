@@ -4,7 +4,7 @@ extends RefCounted
 ## Pure logical hex-grid math (odd-r offset, 9x9 arena) + True Perspective Isometric Projection (trapezoid depth).
 ## Combat rules depend ONLY on logical Vector2i(col, row).
 
-const COLS: int = 9
+const COLS: int = 11
 const ROWS: int = 9
 const ISO_Y_SCALE: float = 0.50
 const DEPTH_TOP_SCALE: float = 0.82     # Farther rows (row 0) look slightly narrower

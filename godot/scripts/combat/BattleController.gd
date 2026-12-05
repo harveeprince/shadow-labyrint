@@ -16,6 +16,17 @@ extends Node2D
 @onready var btn_cancel_attack: Button = $HUD/ConfirmBar/BtnCancelAttack
 @onready var spell_bar: HBoxContainer = $HUD/SpellBar
 
+@onready var deploy_bar: HBoxContainer = $HUD/DeployBar
+@onready var deploy_label: Label = $HUD/DeployBar/DeployLabel
+@onready var btn_start_battle: Button = $HUD/DeployBar/BtnStartBattle
+
+@onready var end_overlay: ColorRect = $HUD/EndOverlay
+@onready var end_title: Label = $HUD/EndOverlay/Center/Card/VBox/EndTitle
+@onready var end_stats: Label = $HUD/EndOverlay/Center/Card/VBox/EndStats
+@onready var btn_rematch: Button = $HUD/EndOverlay/Center/Card/VBox/BtnRematch
+@onready var btn_new_draft: Button = $HUD/EndOverlay/Center/Card/VBox/BtnNewDraft
+@onready var btn_end_menu: Button = $HUD/EndOverlay/Center/Card/VBox/BtnEndMenu
+
 var loader: DataLoader = DataLoader.new()
 var units: Array[UnitNode] = []
 var active_unit: UnitNode = null
@@ -24,6 +35,10 @@ var hero_right: Node2D = null
 var round_num: int = 1
 var is_busy: bool = false
 var winner: int = -1
+var is_deploying: bool = false
+var deploy_side: int = 0
+var deploy_selected_unit: UnitNode = null
+var spells_cast_count: int = 0
 
 # Per-side resolved build state (index 0 = P1, index 1 = P2)
 var side_stats: Array[Dictionary] = [{}, {}]
@@ -54,7 +69,7 @@ var _pending_attack: Dictionary = {}
 func _ready() -> void:
 	units_layer.y_sort_enabled = true
 	camera.position = Vector2(0, 8)
-	camera.zoom = Vector2(1.22, 1.22)
+	camera.zoom = Vector2(1.12, 1.12)
 
 	if not loader.load_all("res://data/game_data.json"):
 		status_label.text = "Помилка завантаження data/game_data.json"
@@ -68,6 +83,15 @@ func _ready() -> void:
 	$HUD/BottomBar/BtnZoomOut.pressed.connect(func() -> void: _zoom_step(0.87))
 	$HUD/BottomBar/BtnRestart.pressed.connect(_start_battle)
 	$HUD/BottomBar/BtnMenu.pressed.connect(func() -> void:
+		get_tree().change_scene_to_file("res://scenes/menus/MainMenu.tscn")
+	)
+
+	btn_start_battle.pressed.connect(_on_start_battle_pressed)
+	btn_rematch.pressed.connect(_start_battle)
+	btn_new_draft.pressed.connect(func() -> void:
+		get_tree().change_scene_to_file("res://scenes/menus/DraftScene.tscn")
+	)
+	btn_end_menu.pressed.connect(func() -> void:
 		get_tree().change_scene_to_file("res://scenes/menus/MainMenu.tscn")
 	)
 
@@ -129,21 +153,24 @@ func _start_battle() -> void:
 	is_busy = false
 	winner = -1
 	round_num = 1
+	spells_cast_count = 0
 	side_cast_this_round = [false, false]
 	pending_spell = ""
 	_spell_bar_owner = -1
+	end_overlay.visible = false
 	_clear_pending_attack()
 	board.aoe_preview.clear()
+	board.deploy_cells.clear()
 
 	for child in units_layer.get_children():
 		child.queue_free()
 	units.clear()
 
 	board.obstacles = {
-		Vector2i(4, 2): true,
-		Vector2i(4, 6): true,
-		Vector2i(3, 4): true,
-		Vector2i(5, 4): true
+		Vector2i(5, 2): true,
+		Vector2i(5, 6): true,
+		Vector2i(4, 4): true,
+		Vector2i(6, 4): true
 	}
 	for obs_cell in board.obstacles.keys():
 		_spawn_ruin_prop(obs_cell as Vector2i)
@@ -155,9 +182,50 @@ func _start_battle() -> void:
 		_setup_quick_3v3_battle()
 
 	_rebuild_spell_bar(0)
+	_enter_deploy_phase(0)
+
+
+func _enter_deploy_phase(side: int) -> void:
+	is_deploying = true
+	deploy_side = side
+	deploy_selected_unit = null
+	active_unit = null
+	board.reachable.clear()
+	board.attackable.clear()
+	board.clear_hover_arrows()
+	board.deploy_cells.clear()
+	board.active_cell = Vector2i(-1, -1)
+
+	var min_col: int = 0 if side == 0 else HexMath.COLS - 2
+	var max_col: int = 1 if side == 0 else HexMath.COLS - 1
+	for r in range(HexMath.ROWS):
+		for c in range(min_col, max_col + 1):
+			board.deploy_cells[Vector2i(c, r)] = true
+	board.queue_redraw()
+
+	spell_bar.visible = false
+	deploy_bar.visible = true
+	var p_label: String = hero_names[side]
+	deploy_label.text = "🛡️ Розстановка (%s): клікни юніта і перестав у жовту зону" % p_label
+	btn_start_battle.text = "✅ Готово → Г2" if (MatchState.mode == "hotseat" and side == 0) else "⚔️ Почати бій!"
+	status_label.text = "Арена 11×9 | ФАЗА РОЗСТАНОВКИ: %s (колонки %d–%d)" % [p_label, min_col + 1, max_col + 1]
+	_set_log("🛡️ Клікни по своєму стеку, потім по жовтому гексу (або іншому стеку, щоб поміняти місцями).")
+
+
+func _on_start_battle_pressed() -> void:
+	if not is_deploying:
+		return
+	if MatchState.mode == "hotseat" and deploy_side == 0:
+		_enter_deploy_phase(1)
+		return
+	is_deploying = false
+	deploy_selected_unit = null
+	board.deploy_cells.clear()
+	deploy_bar.visible = false
+	spell_bar.visible = true
 	var p1_s: Dictionary = side_stats[0]
 	var art_info: String = (" • %s" % str(p1_s.get("artifact_name", ""))) if str(p1_s.get("artifact_name", "")) != "" else ""
-	_set_log("⚔️ %s (ATK +%d / DEF +%d / SP %d%s) готовий до бою!" % [
+	_set_log("⚔️ %s (ATK +%d / DEF +%d / SP %d%s) — Бій почався!" % [
 		hero_names[0], int(p1_s.get("attack", 0)), int(p1_s.get("defense", 0)), int(p1_s.get("spell_power", 4)), art_info
 	])
 	_start_new_round(true)
@@ -179,16 +247,16 @@ func _setup_quick_3v3_battle() -> void:
 	_apply_resolved_side(0, b1)
 	_apply_resolved_side(1, b2)
 
-	hero_left = _spawn_hero_node("lyra", hero_names[0], 0, Vector2(-470, -55), "iron_sentinel")
-	hero_right = _spawn_hero_node("asmodeus", hero_names[1], 1, Vector2(470, -55), "bearded_devil")
+	hero_left = _spawn_hero_node("lyra", hero_names[0], 0, Vector2(-525, -55), "iron_sentinel")
+	hero_right = _spawn_hero_node("asmodeus", hero_names[1], 1, Vector2(525, -55), "bearded_devil")
 
 	_spawn_unit("iron_sentinel", 0, Vector2i(0, 4), 6)
 	_spawn_unit("storm_archer", 0, Vector2i(0, 2), 14)
 	_spawn_unit("fire_elemental", 0, Vector2i(0, 6), 5)
 
-	_spawn_unit("bearded_devil", 1, Vector2i(8, 4), 10)
-	_spawn_unit("erinyes", 1, Vector2i(8, 2), 5)
-	_spawn_unit("ice_devil", 1, Vector2i(8, 6), 3)
+	_spawn_unit("bearded_devil", 1, Vector2i(10, 4), 10)
+	_spawn_unit("erinyes", 1, Vector2i(10, 2), 5)
+	_spawn_unit("ice_devil", 1, Vector2i(10, 6), 3)
 
 
 func _setup_drafted_battle() -> void:
@@ -202,8 +270,8 @@ func _setup_drafted_battle() -> void:
 	var fb1: String = str((army1[0] as Dictionary).get("unitId", "iron_sentinel")) if not army1.is_empty() else "iron_sentinel"
 	var fb2: String = str((army2[0] as Dictionary).get("unitId", "bearded_devil")) if not army2.is_empty() else "bearded_devil"
 
-	hero_left = _spawn_hero_node(h1_id, hero_names[0], 0, Vector2(-470, -55), fb1)
-	hero_right = _spawn_hero_node(h2_id, hero_names[1], 1, Vector2(470, -55), fb2)
+	hero_left = _spawn_hero_node(h1_id, hero_names[0], 0, Vector2(-525, -55), fb1)
+	hero_right = _spawn_hero_node(h2_id, hero_names[1], 1, Vector2(525, -55), fb2)
 
 	var rows: Array[int] = [1, 2, 3, 4, 5, 6, 7]
 	for i in range(mini(army1.size(), rows.size())):
@@ -211,7 +279,7 @@ func _setup_drafted_battle() -> void:
 		_spawn_unit(str(slot.get("unitId", "")), 0, Vector2i(0, rows[i]), int(slot.get("count", 1)))
 	for i in range(mini(army2.size(), rows.size())):
 		var slot: Dictionary = army2[i]
-		_spawn_unit(str(slot.get("unitId", "")), 1, Vector2i(8, rows[i]), int(slot.get("count", 1)))
+		_spawn_unit(str(slot.get("unitId", "")), 1, Vector2i(10, rows[i]), int(slot.get("count", 1)))
 
 
 func _spawn_hero_node(hero_id: String, display_name: String, side: int, pos: Vector2, fallback_unit_id: String = "") -> Node2D:
@@ -438,6 +506,7 @@ func _check_winner() -> bool:
 		board.active_cell = Vector2i(-1, -1)
 		board.queue_redraw()
 		status_label.text = "🏆 ПЕРЕМОГА %s! (Раунд %d)" % [hero_names[0], round_num]
+		_show_end_overlay(0)
 		return true
 	if p1_alive == 0:
 		winner = 1
@@ -449,8 +518,37 @@ func _check_winner() -> bool:
 		board.queue_redraw()
 		var win_txt: String = hero_names[1] if MatchState.mode == "hotseat" else "ШІ (" + hero_names[1] + ")"
 		status_label.text = "💀 ПЕРЕМОГА %s (Раунд %d)" % [win_txt, round_num]
+		_show_end_overlay(1)
 		return true
 	return false
+
+
+func _show_end_overlay(win_side: int) -> void:
+	var p1_stacks: int = 0
+	var p1_units: int = 0
+	var p2_stacks: int = 0
+	var p2_units: int = 0
+	for u in units:
+		if u.count > 0:
+			if u.side == 0:
+				p1_stacks += 1
+				p1_units += u.count
+			else:
+				p2_stacks += 1
+				p2_units += u.count
+	if win_side == 0:
+		end_title.text = "🏆 ПЕРЕМОГА — %s!" % hero_names[0]
+		end_title.add_theme_color_override("font_color", Color(1.0, 0.92, 0.45))
+	else:
+		var lbl: String = hero_names[1] if MatchState.mode == "hotseat" else "ШІ (" + hero_names[1] + ")"
+		end_title.text = "💀 ПОРАЗКА — %s" % lbl
+		end_title.add_theme_color_override("font_color", Color(1.0, 0.45, 0.45))
+	end_stats.text = "Раундів зіграно: %d  •  Заклять використано: %d\n%s: %d стеків (%d бійців)\n%s: %d стеків (%d бійців)" % [
+		round_num, spells_cast_count,
+		hero_names[0], p1_stacks, p1_units,
+		hero_names[1], p2_stacks, p2_units
+	]
+	end_overlay.visible = true
 
 
 func _update_spell_buttons() -> void:
@@ -674,6 +772,9 @@ func _find_melee_approach_cell(from_cell: Vector2i, target_cell: Vector2i, is_ra
 
 
 func _handle_board_click() -> void:
+	if is_deploying:
+		_handle_deploy_click()
+		return
 	if is_busy or winner != -1 or not _is_human_turn():
 		return
 
@@ -700,6 +801,44 @@ func _handle_board_click() -> void:
 		_clear_pending_attack()
 		board.queue_redraw()
 		await _execute_move(active_unit, cell)
+
+
+func _handle_deploy_click() -> void:
+	var local_pos: Vector2 = board.to_local(get_global_mouse_position())
+	var cell: Vector2i = HexMath.iso_to_hex(local_pos, board.hex_radius)
+	if not board.deploy_cells.has(cell):
+		deploy_selected_unit = null
+		board.active_cell = Vector2i(-1, -1)
+		board.queue_redraw()
+		return
+
+	var clicked_u: UnitNode = _get_unit_at(cell)
+	if deploy_selected_unit == null:
+		if clicked_u != null and clicked_u.side == deploy_side:
+			deploy_selected_unit = clicked_u
+			board.active_cell = cell
+			board.queue_redraw()
+			_set_log("🛡️ Обрано %s — клікни на вільний жовтий гекс або інший стек для обміну." % str(clicked_u.def.get("name", "")))
+		return
+
+	if clicked_u == deploy_selected_unit:
+		deploy_selected_unit = null
+		board.active_cell = Vector2i(-1, -1)
+		board.queue_redraw()
+		return
+
+	if clicked_u == null:
+		deploy_selected_unit.place_at_cell(cell, board.hex_radius)
+		_set_log("🛡️ %s переставлено на (%d, %d)." % [str(deploy_selected_unit.def.get("name", "")), cell.x + 1, cell.y + 1])
+	elif clicked_u.side == deploy_side:
+		var old_cell: Vector2i = deploy_selected_unit.cell
+		deploy_selected_unit.place_at_cell(cell, board.hex_radius)
+		clicked_u.place_at_cell(old_cell, board.hex_radius)
+		_set_log("🔄 %s та %s помінялися місцями." % [str(deploy_selected_unit.def.get("name", "")), str(clicked_u.def.get("name", ""))])
+
+	deploy_selected_unit = null
+	board.active_cell = Vector2i(-1, -1)
+	board.queue_redraw()
 
 
 func _on_confirm_attack_pressed() -> void:
@@ -831,6 +970,7 @@ func _cast_pending_spell(cell: Vector2i) -> void:
 	board.aoe_preview.clear()
 	side_mana[caster_side] -= cost
 	side_cast_this_round[caster_side] = true
+	spells_cast_count += 1
 	_update_spell_buttons()
 
 	await _animate_hero_cast(caster_hero, col)

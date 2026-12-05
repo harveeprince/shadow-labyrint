@@ -22,11 +22,11 @@ texture = ExtResource("3_bg")
 
 [node name="Camera2D" type="Camera2D" parent="."]
 position = Vector2(0, 8)
-zoom = Vector2(1.22, 1.22)
+zoom = Vector2(1.12, 1.12)
 
 [node name="IsoHexBoard" type="Node2D" parent="."]
 script = ExtResource("2_board")
-hex_radius = 50.0
+hex_radius = 43.0
 
 [node name="UnitsLayer" type="Node2D" parent="."]
 y_sort_enabled = true
@@ -200,3 +200,91 @@ text = "🔄 Бій"
 custom_minimum_size = Vector2(96, 42)
 layout_mode = 2
 text = "🏠 Меню"
+
+[node name="DeployBar" type="HBoxContainer" parent="HUD"]
+visible = false
+anchors_preset = 7
+anchor_left = 0.5
+anchor_top = 1.0
+anchor_right = 0.5
+anchor_bottom = 1.0
+offset_left = -360.0
+offset_top = -114.0
+offset_right = 360.0
+offset_bottom = -68.0
+grow_horizontal = 2
+grow_vertical = 0
+theme_override_constants/separation = 14
+alignment = 1
+
+[node name="DeployLabel" type="Label" parent="HUD/DeployBar"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.94, 0.56, 1)
+theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
+theme_override_constants/outline_size = 4
+theme_override_font_sizes/font_size = 15
+text = "🛡️ Розстановка: клікни юніта і перестав у жовту зону (2 колонки)"
+
+[node name="BtnStartBattle" type="Button" parent="HUD/DeployBar"]
+custom_minimum_size = Vector2(180, 44)
+layout_mode = 2
+theme_override_font_sizes/font_size = 16
+text = "⚔️ Почати бій!"
+
+[node name="EndOverlay" type="ColorRect" parent="HUD"]
+visible = false
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.03, 0.04, 0.07, 0.78)
+
+[node name="Center" type="CenterContainer" parent="HUD/EndOverlay"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Card" type="PanelContainer" parent="HUD/EndOverlay/Center"]
+custom_minimum_size = Vector2(480, 340)
+layout_mode = 2
+
+[node name="VBox" type="VBoxContainer" parent="HUD/EndOverlay/Center/Card"]
+layout_mode = 2
+theme_override_constants/separation = 14
+alignment = 1
+
+[node name="EndTitle" type="Label" parent="HUD/EndOverlay/Center/Card/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.92, 0.54, 1)
+theme_override_font_sizes/font_size = 34
+text = "🏆 ПЕРЕМОГА!"
+horizontal_alignment = 1
+
+[node name="EndStats" type="Label" parent="HUD/EndOverlay/Center/Card/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.86, 0.90, 0.96, 1)
+theme_override_font_sizes/font_size = 16
+text = "Статистика бою"
+horizontal_alignment = 1
+
+[node name="BtnRematch" type="Button" parent="HUD/EndOverlay/Center/Card/VBox"]
+custom_minimum_size = Vector2(0, 48)
+layout_mode = 2
+theme_override_font_sizes/font_size = 17
+text = "🔄 Реванш (ті ж армії)"
+
+[node name="BtnNewDraft" type="Button" parent="HUD/EndOverlay/Center/Card/VBox"]
+custom_minimum_size = Vector2(0, 48)
+layout_mode = 2
+theme_override_font_sizes/font_size = 17
+text = "🎲 Новий Драфт"
+
+[node name="BtnEndMenu" type="Button" parent="HUD/EndOverlay/Center/Card/VBox"]
+custom_minimum_size = Vector2(0, 44)
+layout_mode = 2
+theme_override_font_sizes/font_size = 15
+text = "🏠 Головне Меню"
