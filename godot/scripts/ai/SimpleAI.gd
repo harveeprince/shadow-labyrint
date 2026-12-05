@@ -31,15 +31,15 @@ static func choose_action(active: UnitNode, units: Array[UnitNode], obstacles: D
 
 	# 1. Ranged unit with ammo and not blocked in melee -> shoot highest tier enemy!
 	if is_ranged and active.ammo > 0 and adj_enemies.is_empty():
-		enemies.sort_custom(func(a, b): return int(a.def.get("tier", 1)) > int(b.def.get("tier", 1)))
+		enemies.sort_custom(func(a: UnitNode, b: UnitNode) -> bool: return int(a.def.get("tier", 1)) > int(b.def.get("tier", 1)))
 		return { "type": "attack", "target": enemies[0], "move_cell": active.cell, "ranged": true }
 
 	# 2. Adjacent melee attack
 	if not adj_enemies.is_empty():
-		adj_enemies.sort_custom(func(a, b): return int(a.def.get("tier", 1)) > int(b.def.get("tier", 1)))
+		adj_enemies.sort_custom(func(a: UnitNode, b: UnitNode) -> bool: return int(a.def.get("tier", 1)) > int(b.def.get("tier", 1)))
 		return { "type": "attack", "target": adj_enemies[0], "move_cell": active.cell, "ranged": false }
 
-	var reachable := HexMath.get_reachable_hexes(active.cell, speed, is_flying, blocked)
+	var reachable: Dictionary = HexMath.get_reachable_hexes(active.cell, speed, is_flying, blocked)
 
 	# 3. Move and melee attack
 	for e in enemies:
@@ -48,21 +48,22 @@ static func choose_action(active: UnitNode, units: Array[UnitNode], obstacles: D
 				return { "type": "attack", "target": e, "move_cell": n, "ranged": false }
 
 	# 4. Otherwise advance toward nearest enemy
-	var nearest := enemies[0]
-	var best_d := HexMath.distance(active.cell, nearest.cell)
+	var nearest: UnitNode = enemies[0]
+	var best_d: int = HexMath.distance(active.cell, nearest.cell)
 	for e in enemies:
-		var d := HexMath.distance(active.cell, e.cell)
+		var d: int = HexMath.distance(active.cell, e.cell)
 		if d < best_d:
 			best_d = d
 			nearest = e
 
-	var best_move := active.cell
-	var best_move_d := best_d
+	var best_move: Vector2i = active.cell
+	var best_move_d: int = best_d
 	for cell in reachable.keys():
-		var d := HexMath.distance(cell, nearest.cell)
+		var c: Vector2i = cell as Vector2i
+		var d: int = HexMath.distance(c, nearest.cell)
 		if d < best_move_d:
 			best_move_d = d
-			best_move = cell
+			best_move = c
 
 	if best_move != active.cell:
 		return { "type": "move", "cell": best_move }
