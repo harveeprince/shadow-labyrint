@@ -71,8 +71,10 @@ func _ready() -> void:
 		get_tree().change_scene_to_file("res://scenes/menus/MainMenu.tscn")
 	)
 
-	btn_confirm_attack.pressed.connect(_on_confirm_attack_pressed)
-	btn_cancel_attack.pressed.connect(_clear_pending_attack)
+	btn_confirm_attack.visible = false
+	btn_cancel_attack.visible = false
+	confirm_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	confirm_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 	_start_battle()
 
@@ -88,6 +90,7 @@ func _zoom_step(factor: float) -> void:
 func _clear_pending_attack() -> void:
 	_pending_attack.clear()
 	confirm_bar.visible = false
+	board.clear_hover_arrows()
 
 
 func _apply_resolved_side(side: int, build: Dictionary) -> void:
@@ -618,13 +621,56 @@ func _unhandled_input(event: InputEvent) -> void:
 			if h != board.hover_cell:
 				board.hover_cell = h
 				board.aoe_preview.clear()
+				board.clear_hover_arrows()
+				confirm_bar.visible = false
+
 				if pending_spell != "" and HexMath.in_bounds(h):
 					var sp: Dictionary = loader.get_spell(pending_spell)
 					if str(sp.get("target", "")) == "hex_aoe":
 						board.aoe_preview[h] = true
 						for n in HexMath.get_neighbors(h):
 							board.aoe_preview[n] = true
+				elif not is_busy and winner == -1 and _is_human_turn() and HexMath.in_bounds(h):
+					var hovered_enemy: UnitNode = _get_unit_at(h)
+					if hovered_enemy != null and hovered_enemy.side != active_unit.side and board.attackable.has(h):
+						var atk_mode: String = str(board.attackable[h])
+						var is_ranged: bool = (atk_mode == "ranged")
+						var move_cell: Vector2i = _find_melee_approach_cell(active_unit.cell, h, is_ranged)
+						if not is_ranged and move_cell != active_unit.cell:
+							board.path_preview = HexMath.reconstruct_path(active_unit.cell, move_cell, board.reachable)
+						board.attack_arrow_from = move_cell
+						board.attack_arrow_to = h
+						board.attack_arrow_ranged = is_ranged
+						var est: Dictionary = CombatRules.estimate_attack(active_unit.to_rule_state(), hovered_enemy.to_rule_state(), is_ranged)
+						var icon_s: String = "🏹" if is_ranged else "⚔️"
+						var half_s: String = " (½ дальн.)" if bool(est.get("is_half_range", false)) else ""
+						var ret_s: String = " • ↩️ Відповідь!" if bool(est.get("retaliates", false)) else " • ✅ Без відповіді"
+						confirm_label.text = "%s %s: %d–%d ур. (☠ %d–%d)%s%s" % [
+							icon_s, str(hovered_enemy.def.get("name", "")),
+							int(est["min_dmg"]), int(est["max_dmg"]),
+							int(est["min_kills"]), int(est["max_kills"]),
+							half_s, ret_s
+						]
+						confirm_bar.visible = true
+					elif hovered_enemy == null and board.reachable.has(h):
+						board.path_preview = HexMath.reconstruct_path(active_unit.cell, h, board.reachable)
+
 				board.queue_redraw()
+
+
+func _find_melee_approach_cell(from_cell: Vector2i, target_cell: Vector2i, is_ranged: bool) -> Vector2i:
+	if is_ranged or HexMath.distance(from_cell, target_cell) <= 1:
+		return from_cell
+	var best_cell: Vector2i = from_cell
+	var best_d: int = 999
+	for n in HexMath.get_neighbors(target_cell):
+		if board.reachable.has(n):
+			var node_info: Dictionary = board.reachable[n]
+			var d_val: int = int(node_info["dist"])
+			if d_val < best_d:
+				best_d = d_val
+				best_cell = n
+	return best_cell
 
 
 func _handle_board_click() -> void:
@@ -634,7 +680,6 @@ func _handle_board_click() -> void:
 	var local_pos: Vector2 = board.to_local(get_global_mouse_position())
 	var cell: Vector2i = HexMath.iso_to_hex(local_pos, board.hex_radius)
 	if not HexMath.in_bounds(cell):
-		_clear_pending_attack()
 		return
 
 	if pending_spell != "":
@@ -645,47 +690,15 @@ func _handle_board_click() -> void:
 	if clicked_enemy != null and clicked_enemy.side != active_unit.side and board.attackable.has(cell):
 		var atk_mode: String = str(board.attackable[cell])
 		var is_ranged: bool = (atk_mode == "ranged")
-		var move_cell: Vector2i = active_unit.cell
-		if not is_ranged and HexMath.distance(active_unit.cell, cell) > 1:
-			var best_d: int = 999
-			for n in HexMath.get_neighbors(cell):
-				if board.reachable.has(n):
-					var node_info: Dictionary = board.reachable[n]
-					var d_val: int = int(node_info["dist"])
-					if d_val < best_d:
-						best_d = d_val
-						move_cell = n
-
-		if not _pending_attack.is_empty() and _pending_attack.get("target") == clicked_enemy:
-			_clear_pending_attack()
-			await _execute_attack(active_unit, clicked_enemy, move_cell, is_ranged)
-			return
-
-		var est: Dictionary = CombatRules.estimate_attack(active_unit.to_rule_state(), clicked_enemy.to_rule_state(), is_ranged)
-		_pending_attack = {
-			"target": clicked_enemy,
-			"move_cell": move_cell,
-			"is_ranged": is_ranged
-		}
-		var icon_s: String = "🏹" if is_ranged else "⚔️"
-		var half_s: String = " (½ дальн.)" if bool(est.get("is_half_range", false)) else ""
-		var ret_s: String = " • ↩️ Відповідь!" if bool(est.get("retaliates", false)) else " • ✅ Без відповіді"
-		confirm_label.text = "%s %s: %d–%d ур. (☠ %d–%d)%s%s" % [
-			icon_s,
-			str(clicked_enemy.def.get("name", "")),
-			int(est["min_dmg"]),
-			int(est["max_dmg"]),
-			int(est["min_kills"]),
-			int(est["max_kills"]),
-			half_s,
-			ret_s
-		]
-		confirm_bar.visible = true
-		_set_log("👆 Підтвердь атаку кнопкою «✅ Вдарити!» або натисни по ворогу ще раз.")
+		var move_cell: Vector2i = _find_melee_approach_cell(active_unit.cell, cell, is_ranged)
+		_clear_pending_attack()
+		board.queue_redraw()
+		await _execute_attack(active_unit, clicked_enemy, move_cell, is_ranged)
 		return
 
-	_clear_pending_attack()
 	if clicked_enemy == null and board.reachable.has(cell):
+		_clear_pending_attack()
+		board.queue_redraw()
 		await _execute_move(active_unit, cell)
 
 
