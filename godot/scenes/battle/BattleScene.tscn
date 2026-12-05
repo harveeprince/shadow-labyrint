@@ -172,32 +172,32 @@ vertical_alignment = 1
 text_overrun_behavior = 3
 
 [node name="BtnZoomOut" type="Button" parent="HUD/BottomBar"]
-custom_minimum_size = Vector2(44, 42)
+custom_minimum_size = Vector2(48, 46)
 layout_mode = 2
 text = "➖"
 
 [node name="BtnZoomIn" type="Button" parent="HUD/BottomBar"]
-custom_minimum_size = Vector2(44, 42)
+custom_minimum_size = Vector2(48, 46)
 layout_mode = 2
 text = "➕"
 
 [node name="BtnWait" type="Button" parent="HUD/BottomBar"]
-custom_minimum_size = Vector2(106, 42)
+custom_minimum_size = Vector2(110, 46)
 layout_mode = 2
 text = "⏳ Чекати"
 
 [node name="BtnDefend" type="Button" parent="HUD/BottomBar"]
-custom_minimum_size = Vector2(106, 42)
+custom_minimum_size = Vector2(110, 46)
 layout_mode = 2
 text = "🛡️ Захист"
 
 [node name="BtnRestart" type="Button" parent="HUD/BottomBar"]
-custom_minimum_size = Vector2(96, 42)
+custom_minimum_size = Vector2(96, 46)
 layout_mode = 2
 text = "🔄 Бій"
 
 [node name="BtnMenu" type="Button" parent="HUD/BottomBar"]
-custom_minimum_size = Vector2(96, 42)
+custom_minimum_size = Vector2(96, 46)
 layout_mode = 2
 text = "🏠 Меню"
 

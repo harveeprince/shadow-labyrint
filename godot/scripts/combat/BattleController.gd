@@ -100,7 +100,30 @@ func _ready() -> void:
 	confirm_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	confirm_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
+	_apply_mobile_safe_area()
+	get_viewport().size_changed.connect(_apply_mobile_safe_area)
+
 	_start_battle()
+
+
+func _apply_mobile_safe_area() -> void:
+	if not OS.has_feature("mobile"):
+		return
+	var safe: Rect2i = DisplayServer.get_display_safe_area()
+	var win: Vector2i = DisplayServer.window_get_size()
+	if win.x <= 0 or win.y <= 0:
+		return
+	var vp_size: Vector2 = get_viewport_rect().size
+	var scale_x: float = vp_size.x / float(win.x)
+	var left_pad: float = maxf(14.0, float(safe.position.x) * scale_x + 8.0)
+	var right_pad: float = maxf(14.0, float(win.x - (safe.position.x + safe.size.x)) * scale_x + 8.0)
+	var bottom_bar: HBoxContainer = $HUD/BottomBar
+	bottom_bar.offset_left = left_pad
+	bottom_bar.offset_right = -right_pad
+	var status_lbl: Label = $HUD/TopBar/StatusLabel
+	status_lbl.offset_left = left_pad
+	var mana_lbl: Label = $HUD/TopBar/ManaLabel
+	mana_lbl.offset_right = -right_pad
 
 
 func _is_human_turn() -> bool:
@@ -141,7 +164,7 @@ func _rebuild_spell_bar(owner_side: int) -> void:
 		if sp.is_empty():
 			continue
 		var btn: Button = Button.new()
-		btn.custom_minimum_size = Vector2(138, 38)
+		btn.custom_minimum_size = Vector2(146, 46)
 		btn.text = "%s %s (%d)" % [str(sp.get("icon", "🔮")), str(sp.get("name", sid)), int(sp.get("mana", 10))]
 		btn.tooltip_text = str(sp.get("desc", ""))
 		btn.pressed.connect(func() -> void: _select_spell(sid))
