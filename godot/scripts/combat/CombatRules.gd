@@ -97,9 +97,9 @@ static func estimate_attack(attacker: Dictionary, defender: Dictionary, is_range
 	var min_dmg := maxi(1, int(round(float(cnt * int(atk_def.get("minDmg", 3))) * mod)))
 	var max_dmg := maxi(1, int(round(float(cnt * int(atk_def.get("maxDmg", 6))) * mod)))
 
-	var max_hp := int(def_def.get("hp", 10))
-	var k_min := calculate_stack_kills(int(defender["count"]), int(defender["top_hp"]), max_hp, min_dmg)["killed"]
-	var k_max := calculate_stack_kills(int(defender["count"]), int(defender["top_hp"]), max_hp, max_dmg)["killed"]
+	var max_hp: int = int(def_def.get("hp", 10))
+	var k_min: int = int(calculate_stack_kills(int(defender["count"]), int(defender["top_hp"]), max_hp, min_dmg)["killed"])
+	var k_max: int = int(calculate_stack_kills(int(defender["count"]), int(defender["top_hp"]), max_hp, max_dmg)["killed"])
 
 	return {
 		"min_dmg": min_dmg,
