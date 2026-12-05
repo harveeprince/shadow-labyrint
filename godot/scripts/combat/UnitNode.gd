@@ -20,6 +20,42 @@ void fragment() {
 """
 
 static var _circle_shader: Shader = null
+static var _walk_shader: Shader = null
+
+const WALK_SHADER_CODE := """
+shader_type canvas_item;
+uniform float walk_active = 0.0;
+uniform float walk_phase = 0.0;
+uniform float move_dir = 1.0;
+
+void fragment() {
+	vec2 uv = UV;
+	if (walk_active > 0.01) {
+		float leg_mask = smoothstep(0.58, 0.70, uv.y);
+		float side_blend = smoothstep(0.42, 0.58, uv.x);
+		float left_w = 1.0 - side_blend;
+		float right_w = side_blend;
+
+		float stride_l = sin(walk_phase);
+		float stride_r = -stride_l;
+		float foot_t = clamp((uv.y - 0.58) / 0.42, 0.0, 1.0);
+
+		float shear_x = (left_w * stride_l + right_w * stride_r) * 0.072 * foot_t * leg_mask;
+		float lift_l = max(0.0, stride_l) * 0.036;
+		float lift_r = max(0.0, stride_r) * 0.036;
+		float lift_y = (left_w * lift_l + right_w * lift_r) * foot_t * leg_mask;
+		float torso_lean = (1.0 - uv.y) * 0.042 * move_dir;
+
+		uv.x -= (shear_x + torso_lean) * walk_active;
+		uv.y += lift_y * walk_active;
+	}
+	if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) {
+		COLOR = vec4(0.0);
+	} else {
+		COLOR = texture(TEXTURE, uv);
+	}
+}
+"""
 
 enum FacingDir { RIGHT, LEFT, BACK_RIGHT, BACK_LEFT }
 
@@ -131,6 +167,7 @@ var _tex_walk: Array[Texture2D] = []
 var _visual_root: Node2D
 var _sprite: Sprite2D = null
 var _anim_sprite: AnimatedSprite2D = null
+var _walk_mat: ShaderMaterial = null
 var _count_label: Label
 var _hp_fill: ColorRect
 var _idle_phase: float = 0.0
@@ -244,6 +281,13 @@ func _build_visuals() -> void:
 		_anim_sprite = AnimatedSprite2D.new()
 		_anim_sprite.sprite_frames = sf
 		_anim_sprite.play("idle")
+		if _tex_walk.is_empty():
+			if _walk_shader == null:
+				_walk_shader = Shader.new()
+				_walk_shader.code = WALK_SHADER_CODE
+			_walk_mat = ShaderMaterial.new()
+			_walk_mat.shader = _walk_shader
+			_anim_sprite.material = _walk_mat
 		if _tex_idle:
 			var tier := int(def.get("tier", 3))
 			var target_h := 130.0 if tier >= 6 else (116.0 if tier >= 4 else 102.0)
@@ -368,25 +412,36 @@ func _play_anim(anim_name: String) -> void:
 
 func _process(delta: float) -> void:
 	if count <= 0:
+		if _walk_mat:
+			_walk_mat.set_shader_parameter("walk_active", 0.0)
 		return
-	var is_flying := bool(def.get("isFlying", false))
+	var is_flying: bool = bool(def.get("isFlying", false))
 	if _is_walking:
-		_walk_timer += delta * 10.0
+		_walk_timer += delta * 15.0
 		if is_flying:
-			var hover := -14.0 + sin(_walk_timer * 0.9) * 4.0
+			var hover: float = -14.0 + sin(_walk_timer * 0.6) * 3.5
 			_visual_root.position.y = hover if _is_full_body else (-38.0 + hover * 0.4)
 			_visual_root.rotation = -0.10 if _is_facing_left() else 0.10
+			if _walk_mat:
+				_walk_mat.set_shader_parameter("walk_active", 0.0)
 		else:
 			_play_anim("walk")
-			var bob := absf(sin(_walk_timer * 1.4)) * -6.0
-			_visual_root.position.y = bob if _is_full_body else (-32.0 + bob)
-			_visual_root.rotation = sin(_walk_timer * 1.4) * 0.045
+			# Smooth ground stride: no bunny-hopping! Tiny 1.8px cadence + procedural leg scissor shader
+			var stride_bob: float = absf(sin(_walk_timer)) * -1.8
+			_visual_root.position.y = stride_bob if _is_full_body else (-32.0 + stride_bob)
+			_visual_root.rotation = (-0.045 if _is_facing_left() else 0.045) + sin(_walk_timer) * 0.018
+			if _walk_mat:
+				_walk_mat.set_shader_parameter("walk_active", 1.0)
+				_walk_mat.set_shader_parameter("walk_phase", _walk_timer)
+				_walk_mat.set_shader_parameter("move_dir", 1.0)
 	else:
+		if _walk_mat:
+			_walk_mat.set_shader_parameter("walk_active", 0.0)
 		_idle_phase += delta * (3.0 if is_flying else 2.5)
-		var breath := 1.0 + sin(_idle_phase) * 0.026
+		var breath: float = 1.0 + sin(_idle_phase) * 0.024
 		_visual_root.scale = Vector2(1.0 / breath, breath)
 		if is_flying:
-			var float_y := -10.0 + sin(_idle_phase) * 5.0
+			var float_y: float = -10.0 + sin(_idle_phase) * 5.0
 			_visual_root.position.y = float_y if _is_full_body else (-36.0 + sin(_idle_phase) * 4.0)
 		else:
 			_visual_root.position.y = 0.0 if _is_full_body else -32.0
@@ -467,24 +522,33 @@ func spawn_impact_sparks(spark_color: Color = Color(1.0, 0.78, 0.25)) -> void:
 	get_tree().create_timer(0.6).timeout.connect(p.queue_free)
 
 
-## Walk step-by-step along a hex path with real leg frames, dust puffs, and perspective depth scaling!
+## Smooth continuous running across hexes (linear flow without stop-and-hop per hex!)
 func animate_walk_path(path: Array[Vector2i], hex_radius: float) -> void:
 	if path.is_empty():
 		return
 	_is_walking = true
 	_walk_timer = 0.0
-	for step_cell in path:
-		var target_pos := HexMath.hex_to_iso(step_cell, hex_radius)
-		var target_depth := HexMath.get_row_depth_scale(float(step_cell.y))
+	var total_steps: int = path.size()
+	for i in range(total_steps):
+		var step_cell: Vector2i = path[i]
+		var target_pos: Vector2 = HexMath.hex_to_iso(step_cell, hex_radius)
+		var target_depth: float = HexMath.get_row_depth_scale(float(step_cell.y))
 		set_facing_toward(target_pos)
-		_spawn_dust_puff()
-		var tw := create_tween()
+		if i % 2 == 0:
+			_spawn_dust_puff()
+		var tw: Tween = create_tween()
 		tw.set_parallel(true)
-		tw.tween_property(self, "position", target_pos, 0.22).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-		tw.tween_property(self, "scale", Vector2(target_depth, target_depth), 0.22)
+		var dur: float = 0.165
+		if i == 0 and total_steps == 1:
+			tw.tween_property(self, "position", target_pos, 0.20).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+		else:
+			tw.tween_property(self, "position", target_pos, dur).set_trans(Tween.TRANS_LINEAR)
+		tw.tween_property(self, "scale", Vector2(target_depth, target_depth), dur).set_trans(Tween.TRANS_LINEAR)
 		await tw.finished
 		cell = step_cell
 	_is_walking = false
+	if _walk_mat:
+		_walk_mat.set_shader_parameter("walk_active", 0.0)
 	if count > 0:
 		_play_anim("idle")
 
