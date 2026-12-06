@@ -1538,6 +1538,7 @@ func _refresh_turn_order_bar() -> void:
 		var u: UnitNode = ordered[i]
 		var slot: PanelContainer = PanelContainer.new()
 		slot.custom_minimum_size = Vector2(48, 48)
+		slot.clip_contents = true
 		slot.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		var sb: StyleBoxFlat = StyleBoxFlat.new()
 		var is_cur: bool = (u == active_unit)
@@ -1550,6 +1551,7 @@ func _refresh_turn_order_bar() -> void:
 
 		var box: Control = Control.new()
 		box.custom_minimum_size = Vector2(42, 42)
+		box.clip_contents = true
 		box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		slot.add_child(box)
 
@@ -1558,11 +1560,11 @@ func _refresh_turn_order_bar() -> void:
 			p_path = "res://assets/units/%s.png" % u.unit_id
 		if ResourceLoader.exists(p_path):
 			var tr: TextureRect = TextureRect.new()
-			tr.texture = load(p_path) as Texture2D
-			tr.position = Vector2(1, 1)
-			tr.size = Vector2(40, 40)
 			tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 			tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			tr.custom_minimum_size = Vector2(40, 40)
+			tr.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+			tr.texture = load(p_path) as Texture2D
 			tr.flip_h = (u.side == 1)
 			tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			box.add_child(tr)
