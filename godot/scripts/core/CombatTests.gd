@@ -226,5 +226,27 @@ static func run_all(hex_radius: float = 50.0, loader: DataLoader = null) -> bool
 			push_error("CombatTests FAILED: Hero passives mismatch!")
 			return false
 
+	# 14. Headless BattleEngine: Full Deterministic 7v7 Match Simulation + Morale & Seed Parity
+	if loader != null and not loader.raw_data.is_empty():
+		total += 1
+		var b1: Dictionary = MatchState.create_auto_build(loader)
+		var b2: Dictionary = MatchState.create_auto_build(loader)
+		var sim_a: Dictionary = BattleEngine.simulate_ai_match(b1, b2, loader, 777)
+		var sim_b: Dictionary = BattleEngine.simulate_ai_match(b1, b2, loader, 777)
+		var ok_sim: bool = (
+			int(sim_a["winner"]) in [0, 1, 2]
+			and int(sim_a["winner"]) == int(sim_b["winner"])
+			and int(sim_a["rounds"]) == int(sim_b["rounds"])
+			and int(sim_a["turns"]) == int(sim_b["turns"])
+			and int(sim_a["turns"]) > 0
+			and BattleEngine.is_morale_immune({ "id": "iron_sentinel" })
+			and not BattleEngine.is_morale_immune({ "id": "storm_archer" })
+		)
+		if ok_sim:
+			passed += 1
+		else:
+			push_error("CombatTests FAILED: BattleEngine deterministic sim mismatch: A=%s B=%s" % [sim_a, sim_b])
+			return false
+
 	print("✅ FATEHEX Automated Tests: %d/%d PASSED" % [passed, total])
 	return passed == total

@@ -5,5 +5,7 @@ desktop.ini
 .vscode/
 .env*
 builds/
+*.exe
+*.pck
 godot/.godot/
 *.import

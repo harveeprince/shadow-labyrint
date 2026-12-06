@@ -56,6 +56,7 @@ var side_mana: Array[int] = [100, 100]
 var side_max_mana: Array[int] = [100, 100]
 var side_spell_power: Array[int] = [5, 5]
 var side_spell_dmg_pct: Array[int] = [0, 0]
+var side_morale: Array[int] = [10, 10]
 var side_cast_this_round: Array[bool] = [false, false]
 var side_spell_ids: Array = [[], []]
 var pending_spell: String = ""
@@ -252,6 +253,7 @@ func _apply_resolved_side(side: int, build: Dictionary) -> void:
 	side_mana[side] = side_max_mana[side]
 	side_spell_power[side] = int(resolved.get("spell_power", 4))
 	side_spell_dmg_pct[side] = int(resolved.get("spell_dmg_pct", 0))
+	side_morale[side] = BattleEngine.compute_army_morale(build.get("army", []), loader)
 	side_spell_ids[side] = resolved.get("spell_ids", [])
 
 
@@ -648,6 +650,7 @@ func _start_new_round(is_first: bool) -> void:
 		u.waited = false
 		u.defending = false
 		u.retaliated_this_round = false
+		u.morale_used_this_round = false
 		if not is_first:
 			u.tick_round_effects()
 			u.refresh_badges()
@@ -1640,6 +1643,19 @@ func _execute_attack(attacker: UnitNode, defender: UnitNode, move_cell: Vector2i
 		var ret_killed: int = int(ret_res["killed"])
 		await attacker.animate_hit_flash("-%d" % ret_dmg, Color(1.0, 0.6, 0.2))
 		_set_log("↩️ %s відповів: %d урону (вбито %d)" % [str(defender.def.get("name", "")), ret_dmg, ret_killed])
+
+	# HoMM3 Morale check: extra turn once per round (constructs/elementals immune)
+	if attacker.count > 0 and not attacker.morale_used_this_round and not BattleEngine.is_morale_immune(attacker.def):
+		if randf() * 100.0 < float(side_morale[attacker.side]):
+			attacker.morale_used_this_round = true
+			attacker.acted = false
+			SoundFX.play(self, "buff", -3.0)
+			attacker.spawn_impact_sparks(Color(1.0, 0.92, 0.35))
+			await attacker.animate_hit_flash("🦅 МОРАЛЬ!", Color(1.0, 0.94, 0.38))
+			_set_log("🦅 Висока мораль! %s отримує додатковий хід!" % str(attacker.def.get("name", "")))
+			is_busy = false
+			_advance_turn()
+			return
 
 	attacker.acted = true
 	is_busy = false

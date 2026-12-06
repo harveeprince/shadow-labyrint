@@ -73,6 +73,7 @@ var acted: bool = false
 var waited: bool = false
 var defending: bool = false
 var retaliated_this_round: bool = false
+var morale_used_this_round: bool = false
 var haste_turns: int = 0
 var chill_turns: int = 0
 
