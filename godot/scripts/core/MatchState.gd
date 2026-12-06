@@ -86,7 +86,42 @@ static func resolve_build_stats(build: Dictionary, loader: DataLoader) -> Dictio
 	var ranged_dmg_pct: int = 0
 	var dmg_taken_pct: int = 0
 	var spell_dmg_pct: int = 0
+	var heal_pct: int = 0
+	var school_bonus_school: String = ""
+	var school_bonus_pct: int = 0
 	var bonus_mana: int = 0
+
+	# Hero unique passive bonuses (all 20 heroes from data/gameData.json!)
+	match hero_id:
+		"xavian", "brinn":
+			total_def += 2
+		"zarok":
+			total_atk += 2
+		"draken", "celesta":
+			total_speed += 1
+		"torgar", "flori":
+			total_resist += 15
+		"vira", "talorin":
+			total_luck += 15
+		"eldrin":
+			ranged_dmg_pct += 20
+		"ragnar", "virian":
+			melee_dmg_pct += 10
+		"krag":
+			melee_dmg_pct += 12
+		"zinda":
+			dmg_taken_pct -= 10
+		"celine", "liriel":
+			heal_pct += 25
+		"lyra":
+			school_bonus_school = "air"
+			school_bonus_pct = 20
+		"asmodeus", "durgan":
+			school_bonus_school = "fire"
+			school_bonus_pct = 20
+		"lilith":
+			school_bonus_school = "water"
+			school_bonus_pct = 20
 
 	# Artifact Set bonuses
 	var art_id: String = str(build.get("artifactSetId", ""))
@@ -152,6 +187,9 @@ static func resolve_build_stats(build: Dictionary, loader: DataLoader) -> Dictio
 		"ranged_dmg_pct": ranged_dmg_pct,
 		"dmg_taken_pct": dmg_taken_pct,
 		"spell_dmg_pct": spell_dmg_pct,
+		"heal_pct": heal_pct,
+		"school_bonus_school": school_bonus_school,
+		"school_bonus_pct": school_bonus_pct,
 		"spell_ids": spell_ids,
 		"artifact_name": art_name,
 		"talent_names": talent_names

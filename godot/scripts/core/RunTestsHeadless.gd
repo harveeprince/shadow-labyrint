@@ -83,5 +83,33 @@ func _run_suite() -> void:
 	await process_frame
 	print("✅ Scene Smoke-Test PASSED: BattleScene.tscn (11x9 Deployment -> Round 1)")
 
+	# 5. Scene smoke-test: Hot-Seat 1v1 End-to-End (Auto-Draft P1+P2 -> Deploy P1 -> Deploy P2 -> Round 1)
+	MatchState.reset()
+	MatchState.mode = "hotseat"
+	MatchState.p1_build = MatchState.create_auto_build(loader)
+	MatchState.p2_build = MatchState.create_auto_build(loader)
+	var hs_node: Node = battle_packed.instantiate()
+	root.add_child(hs_node)
+	await process_frame
+	if not bool(hs_node.get("is_deploying")) or int(hs_node.get("deploy_side")) != 0:
+		push_error("RunTestsHeadless: Hot-Seat failed to start P1 deployment")
+		quit(1)
+		return
+	hs_node.call("_on_start_battle_pressed") # P1 done -> P2 deploy
+	await process_frame
+	if not bool(hs_node.get("is_deploying")) or int(hs_node.get("deploy_side")) != 1:
+		push_error("RunTestsHeadless: Hot-Seat failed to transition to P2 deployment")
+		quit(1)
+		return
+	hs_node.call("_on_start_battle_pressed") # P2 done -> Round 1
+	await process_frame
+	if bool(hs_node.get("is_deploying")) or hs_node.get("active_unit") == null or (hs_node.get("units") as Array).size() < 14:
+		push_error("RunTestsHeadless: Hot-Seat failed to start Round 1 with full 7v7 drafted armies")
+		quit(1)
+		return
+	hs_node.queue_free()
+	await process_frame
+	print("✅ Scene Smoke-Test PASSED: Hot-Seat 7v7 (P1 Deploy -> P2 Deploy -> Round 1)")
+
 	print("🎉 RunTestsHeadless: ALL LOGIC + SCENE SMOKE TESTS PASSED")
 	quit(0)

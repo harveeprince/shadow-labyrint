@@ -191,7 +191,7 @@ func revive(new_count: int, new_top_hp: int) -> void:
 	count = new_count
 	top_hp = new_top_hp
 	visible = true
-	z_index = 0
+	z_index = 5
 	modulate = Color.WHITE
 	if _visual_root:
 		_visual_root.scale = Vector2.ONE
@@ -241,7 +241,7 @@ func set_hovered(val: bool) -> void:
 		return
 	_is_hovered = val
 	if count > 0:
-		z_index = 25 if val else 0
+		z_index = 25 if val else 5
 	if _hover_tag:
 		_hover_tag.visible = val and count > 0
 	if _anim_sprite and count > 0:
@@ -652,20 +652,20 @@ func refresh_badges() -> void:
 		if _hover_tag: _hover_tag.visible = false
 		set_active_turn(false)
 		clear_all_effects()
-		z_index = -5 # Keep corpses flat on the ground BEHIND all walking/standing alive units!
+		z_index = 1 # Above ArenaBg/HexBoard (0), cleanly BEHIND all alive units & obstacles (5)!
 		if _status_bg: _status_bg.visible = false
 		if _is_full_body and _anim_sprite:
 			_play_anim("death")
 			_visual_root.scale = Vector2(0.86, 0.72)
 			_visual_root.position = Vector2(0, 12)
 			_visual_root.rotation = 0.0
-			modulate = Color(0.55, 0.55, 0.60, 0.62)
+			modulate = Color(0.62, 0.62, 0.68, 0.78)
 		else:
-			modulate = Color(0.42, 0.42, 0.48, 0.42)
+			modulate = Color(0.45, 0.45, 0.52, 0.55)
 			_visual_root.scale = Vector2(0.75, 0.60)
 			_visual_root.position = Vector2(0, -6)
 	else:
-		z_index = 25 if _is_hovered else 0
+		z_index = 25 if _is_hovered else 5
 
 
 func apply_damage(dmg: int) -> Dictionary:

@@ -207,5 +207,24 @@ static func run_all(hex_radius: float = 50.0, loader: DataLoader = null) -> bool
 		push_error("CombatTests FAILED: P0 regression check failed (summon=%s, blind=%s, net_atk=%d)" % [ok_summon, ok_blind, net_atk])
 		return false
 
+	# 13. Hero Passives & School Affinity integration (all 20 heroes wired in MatchState.resolve_build_stats)
+	if loader != null and not loader.raw_data.is_empty():
+		total += 1
+		var r_lyra: Dictionary = MatchState.resolve_build_stats({ "heroId": "lyra" }, loader)
+		var r_xavian: Dictionary = MatchState.resolve_build_stats({ "heroId": "xavian" }, loader)
+		var r_eldrin: Dictionary = MatchState.resolve_build_stats({ "heroId": "eldrin" }, loader)
+		var r_celine: Dictionary = MatchState.resolve_build_stats({ "heroId": "celine" }, loader)
+		var ok_passives: bool = (
+			str(r_lyra["school_bonus_school"]) == "air" and int(r_lyra["school_bonus_pct"]) == 20
+			and int(r_xavian["defense"]) == 8 # base 6 + passive 2
+			and int(r_eldrin["ranged_dmg_pct"]) == 20
+			and int(r_celine["heal_pct"]) == 25
+		)
+		if ok_passives:
+			passed += 1
+		else:
+			push_error("CombatTests FAILED: Hero passives mismatch!")
+			return false
+
 	print("✅ FATEHEX Automated Tests: %d/%d PASSED" % [passed, total])
 	return passed == total

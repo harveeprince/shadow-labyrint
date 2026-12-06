@@ -504,6 +504,7 @@ func _animate_hero_cast(hero_node: Node2D, aura_color: Color) -> void:
 func _spawn_ruin_prop(cell: Vector2i, prop_idx: int = 0) -> void:
 	var prop: Node2D = Node2D.new()
 	prop.position = HexMath.hex_to_iso(cell, board.hex_radius)
+	prop.z_index = 5
 	var d: float = HexMath.get_row_depth_scale(float(cell.y))
 	prop.scale = Vector2(d, d)
 
@@ -566,9 +567,20 @@ func _spawn_unit(unit_id: String, side: int, cell: Vector2i, count: int) -> Unit
 	return node
 
 
+const MAX_ROUNDS: int = 50
+
+
 func _start_new_round(is_first: bool) -> void:
 	if not is_first:
 		round_num += 1
+		if round_num > MAX_ROUNDS:
+			winner = 2 # Draw / Stalemate cap
+			active_unit = null
+			status_label.text = "⚖️ НІЧИЯ! Досягнуто ліміт %d раундів." % MAX_ROUNDS
+			end_title.text = "⚖️ НІЧИЯ (Ліміт раундів)"
+			end_stats.text = "Бій досяг максимального ліміту (%d раундів)." % MAX_ROUNDS
+			end_overlay.visible = true
+			return
 	side_cast_this_round = [false, false]
 	for u in units:
 		if u.count <= 0:
@@ -1086,6 +1098,14 @@ func _compute_spell_power_value(sp: Dictionary, caster_side: int) -> int:
 	var mult: float = float(sp.get("spMult", 18))
 	var raw: float = base_p + float(side_spell_power[caster_side]) * mult
 	var pct: int = side_spell_dmg_pct[caster_side]
+	var sp_type: String = str(sp.get("type", "damage"))
+	var st: Dictionary = side_stats[caster_side]
+	if sp_type == "heal" or sp_type == "resurrect":
+		pct += int(st.get("heal_pct", 0))
+	else:
+		var bonus_school: String = str(st.get("school_bonus_school", ""))
+		if bonus_school != "" and str(sp.get("school", "")) == bonus_school:
+			pct += int(st.get("school_bonus_pct", 0))
 	return maxi(1, int(round(raw * (1.0 + float(pct) / 100.0))))
 
 
@@ -1238,7 +1258,7 @@ func _cast_pending_spell(cell: Vector2i) -> void:
 			var next_u: UnitNode = null
 			var best_d: int = 999
 			for u in units:
-				if u.count > 0 and not hit_list.has(u):
+				if u.count > 0 and u.side != caster_side and not hit_list.has(u):
 					var d: int = HexMath.distance(cur_target.cell, u.cell)
 					if d < best_d:
 						best_d = d
