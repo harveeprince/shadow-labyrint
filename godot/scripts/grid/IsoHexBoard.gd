@@ -56,6 +56,10 @@ func _draw() -> void:
 				fill_col = Color(0.55, 0.28, 0.96, 0.36 + pulse * 0.16)
 				line_col = Color(0.84, 0.65, 1.0, 0.95)
 				line_w = 2.6
+			elif cell == active_cell:
+				fill_col = Color(1.0, 0.90, 0.12, 0.36 + pulse * 0.34)
+				line_col = Color(1.0, 0.98, 0.36, 1.0)
+				line_w = 4.6
 			elif deploy_cells.has(cell):
 				fill_col = Color(0.95, 0.78, 0.18, 0.46 if cell == hover_cell else (0.24 + pulse * 0.12))
 				line_col = Color(1.0, 0.92, 0.42, 0.96)
@@ -63,10 +67,6 @@ func _draw() -> void:
 			elif obstacles.has(cell):
 				fill_col = Color(0.05, 0.05, 0.04, 0.28)
 				line_col = Color(0.42, 0.38, 0.32, 0.28)
-			elif cell == active_cell:
-				fill_col = Color(1.0, 0.90, 0.12, 0.36 + pulse * 0.34)
-				line_col = Color(1.0, 0.98, 0.36, 1.0)
-				line_w = 4.6
 			elif attackable.has(cell):
 				fill_col = Color(0.84, 0.14, 0.12, 0.46 if cell == hover_cell else 0.26)
 				line_col = Color(1.0, 0.40, 0.32, 0.96)

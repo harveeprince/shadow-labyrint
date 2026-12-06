@@ -1950,6 +1950,8 @@ func _handle_deploy_click_at_world(world_pos: Vector2) -> void:
 	var cell: Vector2i = HexMath.iso_to_hex(local_pos, board.hex_radius)
 	if not board.deploy_cells.has(cell):
 		deploy_selected_unit = null
+		for u in units:
+			u.set_active_turn(false)
 		board.active_cell = Vector2i(-1, -1)
 		board.queue_redraw()
 		return
@@ -1958,6 +1960,8 @@ func _handle_deploy_click_at_world(world_pos: Vector2) -> void:
 	if deploy_selected_unit == null:
 		if clicked_u != null and clicked_u.side == deploy_side:
 			deploy_selected_unit = clicked_u
+			for u in units:
+				u.set_active_turn(u == deploy_selected_unit)
 			board.active_cell = cell
 			board.queue_redraw()
 			_set_log("🛡️ Обрано %s — клікни на вільний жовтий гекс або інший стек для обміну." % str(clicked_u.def.get("name", "")))
@@ -1965,6 +1969,8 @@ func _handle_deploy_click_at_world(world_pos: Vector2) -> void:
 
 	if clicked_u == deploy_selected_unit:
 		deploy_selected_unit = null
+		for u in units:
+			u.set_active_turn(false)
 		board.active_cell = Vector2i(-1, -1)
 		board.queue_redraw()
 		return
@@ -1979,6 +1985,8 @@ func _handle_deploy_click_at_world(world_pos: Vector2) -> void:
 		_set_log("🔄 %s та %s помінялися місцями." % [str(deploy_selected_unit.def.get("name", "")), str(clicked_u.def.get("name", ""))])
 
 	deploy_selected_unit = null
+	for u in units:
+		u.set_active_turn(false)
 	board.active_cell = Vector2i(-1, -1)
 	board.queue_redraw()
 
