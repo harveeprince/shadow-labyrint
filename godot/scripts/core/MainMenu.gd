@@ -8,6 +8,7 @@ extends Control
 
 
 func _ready() -> void:
+	theme = ThemeBuilder.get_theme()
 	btn_draft_ai.pressed.connect(_on_draft_ai_pressed)
 	btn_hotseat.pressed.connect(_on_hotseat_pressed)
 	btn_quick_3v3.pressed.connect(_on_quick_3v3_pressed)
@@ -15,6 +16,7 @@ func _ready() -> void:
 
 
 func _on_draft_ai_pressed() -> void:
+	SoundFX.play(self, "click")
 	MatchState.reset()
 	MatchState.mode = "ai"
 	var err: Error = get_tree().change_scene_to_file("res://scenes/menus/DraftScene.tscn")

@@ -103,7 +103,35 @@ func _ready() -> void:
 	_apply_mobile_safe_area()
 	get_viewport().size_changed.connect(_apply_mobile_safe_area)
 
+	# Apply classic HoMM3 / Arcanum dark-fantasy bronze-and-stone UI theme to HUD
+	var ui_theme: Theme = ThemeBuilder.get_theme()
+	for hud_child in $HUD.get_children():
+		if hud_child is Control:
+			(hud_child as Control).theme = ui_theme
+
+	_spawn_arena_atmosphere()
 	_start_battle()
+
+
+func _spawn_arena_atmosphere() -> void:
+	# Subtle drifting warm forest motes / fireflies (Arcanum / HoMM3 Rampart feel)
+	var motes: CPUParticles2D = CPUParticles2D.new()
+	motes.position = Vector2(0, -40)
+	motes.z_index = 20
+	motes.amount = 26
+	motes.lifetime = 6.5
+	motes.preprocess = 3.0
+	motes.emission_shape = CPUParticles2D.EMISSION_SHAPE_RECTANGLE
+	motes.emission_rect_extents = Vector2(560, 260)
+	motes.direction = Vector2(0.4, -0.3)
+	motes.spread = 45.0
+	motes.gravity = Vector2(0, -2.0)
+	motes.initial_velocity_min = 6.0
+	motes.initial_velocity_max = 16.0
+	motes.scale_amount_min = 2.0
+	motes.scale_amount_max = 4.2
+	motes.color = Color(1.0, 0.92, 0.62, 0.34)
+	add_child(motes)
 
 
 func _apply_mobile_safe_area() -> void:
@@ -195,8 +223,10 @@ func _start_battle() -> void:
 		Vector2i(4, 4): true,
 		Vector2i(6, 4): true
 	}
+	var obs_idx: int = 0
 	for obs_cell in board.obstacles.keys():
-		_spawn_ruin_prop(obs_cell as Vector2i)
+		_spawn_ruin_prop(obs_cell as Vector2i, obs_idx)
+		obs_idx += 1
 
 	var use_draft: bool = (MatchState.mode != "quick3v3") and (not MatchState.p1_build.is_empty()) and (not MatchState.p2_build.is_empty())
 	if use_draft:
@@ -393,7 +423,7 @@ func _animate_hero_cast(hero_node: Node2D, aura_color: Color) -> void:
 	await tw2.finished
 
 
-func _spawn_ruin_prop(cell: Vector2i) -> void:
+func _spawn_ruin_prop(cell: Vector2i, prop_idx: int = 0) -> void:
 	var prop: Node2D = Node2D.new()
 	prop.position = HexMath.hex_to_iso(cell, board.hex_radius)
 	var d: float = HexMath.get_row_depth_scale(float(cell.y))
@@ -401,12 +431,25 @@ func _spawn_ruin_prop(cell: Vector2i) -> void:
 
 	var sh: Polygon2D = Polygon2D.new()
 	var spts: PackedVector2Array = PackedVector2Array()
-	for i in range(14):
-		var a: float = float(i) / 14.0 * TAU
-		spts.append(Vector2(cos(a) * 32.0 + 8.0, sin(a) * 14.0 + 4.0))
+	for i in range(16):
+		var a: float = float(i) / 16.0 * TAU
+		spts.append(Vector2(cos(a) * 34.0 + 6.0, sin(a) * 14.0 + 4.0))
 	sh.polygon = spts
-	sh.color = Color(0.0, 0.0, 0.0, 0.52)
+	sh.color = Color(0.0, 0.0, 0.0, 0.54)
 	prop.add_child(sh)
+
+	var tex_path: String = "res://assets/environments/prop_%d.png" % (prop_idx % 4)
+	if ResourceLoader.exists(tex_path):
+		var tex: Texture2D = load(tex_path)
+		if tex:
+			var spr: Sprite2D = Sprite2D.new()
+			spr.texture = tex
+			var s: float = 96.0 / maxf(1.0, float(tex.get_height()))
+			spr.scale = Vector2(s, s)
+			spr.offset = Vector2(0, -float(tex.get_height()) * 0.42)
+			prop.add_child(spr)
+			units_layer.add_child(prop)
+			return
 
 	var base: Polygon2D = Polygon2D.new()
 	base.polygon = PackedVector2Array([
@@ -560,6 +603,7 @@ func _show_end_overlay(win_side: int) -> void:
 				p2_stacks += 1
 				p2_units += u.count
 	if win_side == 0:
+		SoundFX.play(self, "victory", -3.0, 0.0)
 		end_title.text = "🏆 ПЕРЕМОГА — %s!" % hero_names[0]
 		end_title.add_theme_color_override("font_color", Color(1.0, 0.92, 0.45))
 	else:
@@ -1126,7 +1170,28 @@ func _cast_pending_spell(cell: Vector2i) -> void:
 	_update_spell_buttons()
 
 
+func _spawn_slash_vfx(target_pos: Vector2, from_left: bool) -> void:
+	var arc: Line2D = Line2D.new()
+	arc.position = target_pos + Vector2(0, -44)
+	arc.width = 7.0
+	arc.default_color = Color(1.0, 0.94, 0.72, 0.95)
+	var pts: PackedVector2Array = PackedVector2Array()
+	var dir: float = 1.0 if from_left else -1.0
+	for i in range(9):
+		var t: float = float(i) / 8.0
+		var ang: float = lerpf(-1.1, 1.1, t)
+		pts.append(Vector2(cos(ang) * 32.0 * dir, sin(ang) * 38.0))
+	arc.points = pts
+	add_child(arc)
+	var tw: Tween = create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(arc, "modulate:a", 0.0, 0.22)
+	tw.tween_property(arc, "scale", Vector2(1.25, 1.25), 0.22)
+	tw.chain().tween_callback(arc.queue_free)
+
+
 func _spawn_fireball_vfx(pos: Vector2, col: Color = Color(1.0, 0.52, 0.12, 0.95)) -> void:
+	SoundFX.play(self, "fireball", -3.0)
 	var p: CPUParticles2D = CPUParticles2D.new()
 	p.position = pos + Vector2(0, -18)
 	p.emitting = true
@@ -1146,6 +1211,7 @@ func _spawn_fireball_vfx(pos: Vector2, col: Color = Color(1.0, 0.52, 0.12, 0.95)
 
 
 func _spawn_lightning_vfx(target_pos: Vector2) -> void:
+	SoundFX.play(self, "lightning", -3.5)
 	var line: Line2D = Line2D.new()
 	line.width = 5.0
 	line.default_color = Color(0.65, 0.92, 1.0, 1.0)
@@ -1245,11 +1311,14 @@ func _execute_attack(attacker: UnitNode, defender: UnitNode, move_cell: Vector2i
 
 	if is_ranged:
 		attacker.ammo = maxi(0, attacker.ammo - 1)
+		SoundFX.play(self, "ranged", -4.0)
 		await attacker.animate_ranged_attack(defender.position)
 		var p_col: Color = Color(0.45, 0.85, 1.0) if attacker.side == 0 else Color(1.0, 0.45, 0.25)
 		await _animate_projectile(attacker.position, defender.position, p_col)
 	else:
 		await attacker.animate_attack_lunge(defender.position)
+		_spawn_slash_vfx(defender.position, attacker.position.x < defender.position.x)
+		SoundFX.play(self, "melee", -3.5)
 
 	_shake_camera(5.5)
 	var roll: Dictionary = _compute_damage(attacker, defender, is_ranged)

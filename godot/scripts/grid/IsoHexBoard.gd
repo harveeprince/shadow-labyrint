@@ -33,37 +33,38 @@ func _draw() -> void:
 			var cell: Vector2i = Vector2i(c, r)
 			var poly: PackedVector2Array = HexMath.get_iso_hex_polygon(cell, hex_radius)
 
-			var fill_col: Color = Color(0.04, 0.08, 0.06, 0.10) if ((c + r) % 2 == 0) else Color(0.06, 0.11, 0.08, 0.16)
-			var line_col: Color = Color(0.75, 0.88, 0.74, 0.19)
-			var line_w: float = 1.1
+			var fill_col: Color = Color(0.05, 0.05, 0.04, 0.07) if ((c + r) % 2 == 0) else Color(0.08, 0.07, 0.05, 0.12)
+			var line_col: Color = Color(0.76, 0.68, 0.48, 0.20)
+			var line_w: float = 1.0
 
 			if aoe_preview.has(cell):
-				fill_col = Color(0.98, 0.45, 0.10, 0.46)
-				line_col = Color(1.0, 0.85, 0.30, 0.98)
-				line_w = 2.8
+				fill_col = Color(0.95, 0.38, 0.08, 0.44)
+				line_col = Color(1.0, 0.82, 0.28, 0.96)
+				line_w = 2.6
 			elif deploy_cells.has(cell):
-				fill_col = Color(0.95, 0.78, 0.18, 0.36 if cell == hover_cell else 0.18)
-				line_col = Color(1.0, 0.88, 0.35, 0.88)
-				line_w = 2.4 if cell == hover_cell else 1.6
+				fill_col = Color(0.88, 0.72, 0.22, 0.34 if cell == hover_cell else 0.16)
+				line_col = Color(0.98, 0.84, 0.36, 0.86)
+				line_w = 2.4 if cell == hover_cell else 1.5
 			elif obstacles.has(cell):
-				fill_col = Color(0.06, 0.08, 0.09, 0.35)
-				line_col = Color(0.45, 0.50, 0.54, 0.35)
+				fill_col = Color(0.05, 0.05, 0.04, 0.28)
+				line_col = Color(0.42, 0.38, 0.32, 0.28)
 			elif cell == active_cell:
-				fill_col = Color(0.95, 0.78, 0.18, 0.38)
-				line_col = Color(1.0, 0.94, 0.52, 0.98)
+				fill_col = Color(0.95, 0.76, 0.20, 0.34)
+				line_col = Color(1.0, 0.92, 0.50, 0.98)
 				line_w = 2.8
 			elif attackable.has(cell):
-				fill_col = Color(0.92, 0.18, 0.18, 0.48 if cell == hover_cell else 0.30)
-				line_col = Color(1.0, 0.45, 0.45, 0.98)
-				line_w = 2.8 if cell == hover_cell else 2.2
+				fill_col = Color(0.84, 0.14, 0.12, 0.46 if cell == hover_cell else 0.26)
+				line_col = Color(1.0, 0.40, 0.32, 0.96)
+				line_w = 2.8 if cell == hover_cell else 2.0
 			elif reachable.has(cell):
-				fill_col = Color(0.10, 0.82, 0.74, 0.38 if cell == hover_cell else 0.19)
-				line_col = Color(0.40, 0.96, 0.88, 0.82)
-				line_w = 2.4 if cell == hover_cell else 1.5
+				# Classic HoMM3 warm parchment-olive reachable hex highlight
+				fill_col = Color(0.68, 0.62, 0.36, 0.36 if cell == hover_cell else 0.17)
+				line_col = Color(0.92, 0.84, 0.52, 0.76)
+				line_w = 2.2 if cell == hover_cell else 1.4
 			elif cell == hover_cell:
-				fill_col = Color(1.0, 0.9, 0.4, 0.16)
-				line_col = Color(1.0, 0.9, 0.45, 0.85)
-				line_w = 2.0
+				fill_col = Color(0.95, 0.86, 0.50, 0.15)
+				line_col = Color(0.98, 0.88, 0.52, 0.78)
+				line_w = 1.8
 
 			draw_colored_polygon(poly, fill_col)
 			var outline: PackedVector2Array = PackedVector2Array(poly)

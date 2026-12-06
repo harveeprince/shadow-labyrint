@@ -33,6 +33,7 @@ var picked_talents: Array = []
 
 
 func _ready() -> void:
+	theme = ThemeBuilder.get_theme()
 	loader.load_all("res://data/game_data.json")
 	$Margin/VBox/TopBar/BtnHome.pressed.connect(func() -> void:
 		get_tree().change_scene_to_file("res://scenes/menus/MainMenu.tscn")

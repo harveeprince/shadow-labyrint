@@ -536,6 +536,7 @@ func animate_walk_path(path: Array[Vector2i], hex_radius: float) -> void:
 		set_facing_toward(target_pos)
 		if i % 2 == 0:
 			_spawn_dust_puff()
+			SoundFX.play(self, "step", -11.0, 0.14)
 		var tw: Tween = create_tween()
 		tw.set_parallel(true)
 		var dur: float = 0.165
