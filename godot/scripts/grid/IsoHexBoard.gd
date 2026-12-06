@@ -64,9 +64,9 @@ func _draw() -> void:
 				fill_col = Color(0.05, 0.05, 0.04, 0.28)
 				line_col = Color(0.42, 0.38, 0.32, 0.28)
 			elif cell == active_cell:
-				fill_col = Color(1.0, 0.84, 0.20, 0.30 + pulse * 0.26)
-				line_col = Color(1.0, 0.96, 0.58, 1.0)
-				line_w = 3.4
+				fill_col = Color(1.0, 0.90, 0.12, 0.36 + pulse * 0.34)
+				line_col = Color(1.0, 0.98, 0.36, 1.0)
+				line_w = 4.6
 			elif attackable.has(cell):
 				fill_col = Color(0.84, 0.14, 0.12, 0.46 if cell == hover_cell else 0.26)
 				line_col = Color(1.0, 0.40, 0.32, 0.96)

@@ -503,16 +503,17 @@ func _build_visuals() -> void:
 	_status_label.add_theme_constant_override("outline_size", 2)
 	add_child(_status_label)
 
-	# Floating bouncing pointer above active unit's head
+	# Floating bouncing pointer above active unit's head (bold bright yellow so you ALWAYS spot whose turn it is!)
 	_active_arrow = Label.new()
 	_active_arrow.text = "▼"
-	_active_arrow.position = Vector2(-18, -104 if _is_full_body else -84)
-	_active_arrow.size = Vector2(36, 28)
+	_active_arrow.position = Vector2(-22, -110 if _is_full_body else -88)
+	_active_arrow.size = Vector2(44, 34)
 	_active_arrow.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_active_arrow.add_theme_font_size_override("font_size", 22)
-	_active_arrow.add_theme_color_override("font_color", Color(1.0, 0.94, 0.30) if side == 0 else Color(1.0, 0.42, 0.32))
+	_active_arrow.z_index = 30
+	_active_arrow.add_theme_font_size_override("font_size", 28)
+	_active_arrow.add_theme_color_override("font_color", Color(1.0, 0.96, 0.16) if side == 0 else Color(1.0, 0.38, 0.24))
 	_active_arrow.add_theme_color_override("font_outline_color", Color.BLACK)
-	_active_arrow.add_theme_constant_override("outline_size", 4)
+	_active_arrow.add_theme_constant_override("outline_size", 5)
 	_active_arrow.visible = false
 	add_child(_active_arrow)
 
@@ -623,21 +624,33 @@ func _process(delta: float) -> void:
 			_walk_mat.set_shader_parameter("walk_active", 0.0)
 		return
 	if is_active_turn and count > 0:
-		_active_pulse += delta * 6.5
+		_active_pulse += delta * 7.5
 		var p_val: float = 0.5 + 0.5 * sin(_active_pulse)
 		if _active_ring:
 			_active_ring.visible = true
-			_active_ring.scale = Vector2(0.92 + p_val * 0.16, 0.92 + p_val * 0.16)
-			_active_ring.modulate.a = 0.45 + p_val * 0.55
+			_active_ring.scale = Vector2(0.94 + p_val * 0.24, 0.94 + p_val * 0.24)
+			_active_ring.modulate = Color(1.0, 0.96, 0.25, 0.65 + p_val * 0.35) if side == 0 else Color(1.0, 0.38, 0.22, 0.65 + p_val * 0.35)
 		if _active_arrow:
 			_active_arrow.visible = true
-			var base_ay: float = -104.0 if _is_full_body else -84.0
-			_active_arrow.position.y = base_ay - p_val * 9.0
+			var base_ay: float = -110.0 if _is_full_body else -88.0
+			_active_arrow.position.y = base_ay - p_val * 12.0
+		# Clear blinking warm-gold highlight on the active unit's sprite itself!
+		if not _is_hovered:
+			var glow_c: Color = Color(1.0 + p_val * 0.48, 1.0 + p_val * 0.40, 1.0 - p_val * 0.12, 1.0)
+			if _anim_sprite:
+				_anim_sprite.modulate = glow_c
+			elif _sprite:
+				_sprite.modulate = glow_c
 	else:
 		if _active_ring:
 			_active_ring.visible = false
 		if _active_arrow:
 			_active_arrow.visible = false
+		if not _is_hovered:
+			if _anim_sprite:
+				_anim_sprite.modulate = Color.WHITE
+			elif _sprite:
+				_sprite.modulate = Color.WHITE
 
 	var is_flying: bool = bool(def.get("isFlying", false))
 	if _is_walking:

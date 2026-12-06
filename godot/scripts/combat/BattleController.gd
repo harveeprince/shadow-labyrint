@@ -1270,27 +1270,44 @@ func _auto_return_to_menu_after_tutorial() -> void:
 
 func _play_tutorial_intro_banner() -> void:
 	var veil: ColorRect = ColorRect.new()
-	veil.anchors_preset = Control.PRESET_FULL_RECT
+	veil.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	veil.color = Color(0.02, 0.02, 0.03, 0.72)
 	veil.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	veil.modulate.a = 0.0
 	$HUD.add_child(veil)
 
 	var center: CenterContainer = CenterContainer.new()
-	center.anchors_preset = Control.PRESET_FULL_RECT
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	veil.add_child(center)
 
+	var card: PanelContainer = PanelContainer.new()
+	card.custom_minimum_size = Vector2(600, 225)
+	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var sb: StyleBoxFlat = StyleBoxFlat.new()
+	sb.bg_color = Color(0.075, 0.060, 0.048, 0.96)
+	sb.border_color = Color(0.96, 0.78, 0.30, 1.0)
+	sb.set_border_width_all(3)
+	sb.set_corner_radius_all(10)
+	sb.content_margin_left = 36
+	sb.content_margin_right = 36
+	sb.content_margin_top = 24
+	sb.content_margin_bottom = 24
+	sb.shadow_color = Color(0.0, 0.0, 0.0, 0.85)
+	sb.shadow_size = 24
+	card.add_theme_stylebox_override("panel", sb)
+	center.add_child(card)
+
 	var box: VBoxContainer = VBoxContainer.new()
 	box.alignment = BoxContainer.ALIGNMENT_CENTER
-	box.add_theme_constant_override("separation", 10)
+	box.add_theme_constant_override("separation", 8)
 	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	center.add_child(box)
+	card.add_child(box)
 
 	var top_tag: Label = Label.new()
-	top_tag.text = "✦  F A T E H E X  ✦"
+	top_tag.text = "✦   F A T E H E X   ✦"
 	top_tag.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	top_tag.add_theme_font_size_override("font_size", 18)
+	top_tag.add_theme_font_size_override("font_size", 16)
 	top_tag.add_theme_color_override("font_color", Color(0.92, 0.76, 0.34, 0.95))
 	top_tag.add_theme_color_override("font_outline_color", Color.BLACK)
 	top_tag.add_theme_constant_override("outline_size", 4)
@@ -1298,39 +1315,39 @@ func _play_tutorial_intro_banner() -> void:
 	box.add_child(top_tag)
 
 	var big_title: Label = Label.new()
-	big_title.text = "НАВЧАННЯ"
+	big_title.text = "⚔️  НАВЧАННЯ  ⚔️"
 	big_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	big_title.add_theme_font_size_override("font_size", 68)
-	big_title.add_theme_color_override("font_color", Color(1.0, 0.92, 0.50, 1.0))
+	big_title.add_theme_font_size_override("font_size", 54)
+	big_title.add_theme_color_override("font_color", Color(1.0, 0.93, 0.48, 1.0))
 	big_title.add_theme_color_override("font_outline_color", Color(0.10, 0.06, 0.02, 1.0))
-	big_title.add_theme_constant_override("outline_size", 8)
+	big_title.add_theme_constant_override("outline_size", 7)
 	big_title.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	box.add_child(big_title)
 
 	var line_lbl: Label = Label.new()
 	line_lbl.text = "━━━━━━━━━━  ❖  ━━━━━━━━━━"
 	line_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	line_lbl.add_theme_font_size_override("font_size", 16)
-	line_lbl.add_theme_color_override("font_color", Color(0.84, 0.66, 0.28, 0.90))
+	line_lbl.add_theme_font_size_override("font_size", 14)
+	line_lbl.add_theme_color_override("font_color", Color(0.88, 0.70, 0.30, 0.92))
 	line_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	box.add_child(line_lbl)
 
 	var sub_lbl: Label = Label.new()
 	sub_lbl.text = "6 швидких кроків — і ти готовий до дуелі!"
 	sub_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	sub_lbl.add_theme_font_size_override("font_size", 18)
-	sub_lbl.add_theme_color_override("font_color", Color(0.92, 0.90, 0.82, 0.96))
+	sub_lbl.add_theme_font_size_override("font_size", 17)
+	sub_lbl.add_theme_color_override("font_color", Color(0.94, 0.91, 0.82, 0.96))
 	sub_lbl.add_theme_color_override("font_outline_color", Color.BLACK)
 	sub_lbl.add_theme_constant_override("outline_size", 4)
 	sub_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	box.add_child(sub_lbl)
 
-	box.pivot_offset = Vector2(280, 90)
-	box.scale = Vector2(0.86, 0.86)
+	card.pivot_offset = Vector2(300, 112)
+	card.scale = Vector2(0.86, 0.86)
 	var tw: Tween = create_tween()
 	tw.set_parallel(true)
 	tw.tween_property(veil, "modulate:a", 1.0, 0.35).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	tw.tween_property(box, "scale", Vector2.ONE, 0.42).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_property(card, "scale", Vector2.ONE, 0.42).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	tw.chain().tween_interval(1.35)
 	tw.chain().tween_property(veil, "modulate:a", 0.0, 0.45).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	tw.chain().tween_callback(veil.queue_free)
