@@ -57,6 +57,7 @@ var _long_press_active: bool = false
 var _long_press_pos: Vector2 = Vector2.ZERO
 
 # Per-side resolved build state (index 0 = P1, index 1 = P2)
+var side_builds: Array[Dictionary] = [{}, {}]
 var side_stats: Array[Dictionary] = [{}, {}]
 var hero_names: Array[String] = ["Ліра Небесна", "Асмодей"]
 var side_mana: Array[int] = [100, 100]
@@ -250,6 +251,7 @@ func _cancel_pending_spell() -> void:
 
 
 var _hero_idle_t: float = 0.0
+var _tab_order_shown: bool = false
 
 
 func _process(delta: float) -> void:
@@ -271,8 +273,67 @@ func _process(delta: float) -> void:
 			_show_inspector_at_screen_pos(_long_press_pos)
 
 
+func _get_flank_hero_side_at_world(world_pos: Vector2) -> int:
+	if hero_left != null and world_pos.distance_to(hero_left.position) < 82.0:
+		return 0
+	if hero_right != null and world_pos.distance_to(hero_right.position) < 82.0:
+		return 1
+	return -1
+
+
+func _show_hero_inspector(side: int) -> void:
+	if side < 0 or side > 1:
+		return
+	var st: Dictionary = side_stats[side]
+	var bld: Dictionary = side_builds[side]
+	var hero_id: String = str(st.get("hero_id", "lyra"))
+	var h_def: Dictionary = loader.get_hero(hero_id)
+	var faction_ua: Dictionary = { "humans": "Люди", "tieflings": "Тіфлінги", "elves": "Ельфи", "dwarves": "Гноми" }
+	var fac_txt: String = str(faction_ua.get(str(h_def.get("faction", "")), "Фракція"))
+	var h_title: String = str(h_def.get("title", "Герой"))
+	var passive_txt: String = str(h_def.get("passive", "—"))
+
+	var art_id: String = str(bld.get("artifactSetId", ""))
+	var art_txt: String = "немає"
+	if art_id != "":
+		for aset in loader.raw_data.get("artifactSets", []):
+			if str((aset as Dictionary).get("id", "")) == art_id:
+				art_txt = str((aset as Dictionary).get("name", art_id))
+				break
+
+	var tal_names: Array[String] = []
+	for tid_v in bld.get("talentIds", []):
+		var tid: String = str(tid_v)
+		for t_obj in loader.raw_data.get("talents", []):
+			if str((t_obj as Dictionary).get("id", "")) == tid:
+				tal_names.append(str((t_obj as Dictionary).get("name", tid)))
+				break
+	var tal_txt: String = ", ".join(tal_names) if not tal_names.is_empty() else "немає"
+
+	var sp_names: Array[String] = []
+	for sid_v in side_spell_ids[side]:
+		var sp_d: Dictionary = loader.get_spell(str(sid_v))
+		if not sp_d.is_empty():
+			sp_names.append(str(sp_d.get("name", str(sid_v))))
+	var sp_txt: String = ", ".join(sp_names) if not sp_names.is_empty() else "немає"
+
+	insp_title.text = "👑 %s (%s • %s)" % [hero_names[side], h_title, fac_txt]
+	insp_body.text = "⚔️ Атака: +%d  •  🛡️ Захист: +%d  •  🔮 Сила магії: %d\n💧 Мана: %d / %d  •  🦅 Мораль: %d%%  •  🍀 Удача: +%d%%\n✨ Опір магії: +%d%%  •  👟 Швидкість: +%d\n\n📜 Пасивка: %s\n🧰 Артефакти: %s\n⭐ Таланти: %s\n📖 Закляття: %s" % [
+		int(st.get("attack", 0)), int(st.get("defense", 0)), int(st.get("spell_power", 4)),
+		side_mana[side], side_max_mana[side], side_morale[side], int(st.get("luck", 0)),
+		int(st.get("magic_resist", 0)), int(st.get("speed", 0)),
+		passive_txt, art_txt, tal_txt, sp_txt
+	]
+	inspector_card.visible = true
+	_mark_tutorial_step("inspect")
+
+
 func _show_inspector_at_screen_pos(screen_pos: Vector2) -> void:
 	var world_pos: Vector2 = get_canvas_transform().affine_inverse() * screen_pos
+	var h_side: int = _get_flank_hero_side_at_world(world_pos)
+	if h_side != -1:
+		_show_hero_inspector(h_side)
+		return
 	var local_pos: Vector2 = board.to_local(world_pos)
 	var cell: Vector2i = HexMath.iso_to_hex(local_pos, board.hex_radius)
 	var u: UnitNode = _get_unit_at(cell, true)
@@ -321,6 +382,7 @@ func _hide_inspector() -> void:
 
 
 func _apply_resolved_side(side: int, build: Dictionary) -> void:
+	side_builds[side] = build.duplicate(true)
 	var resolved: Dictionary = MatchState.resolve_build_stats(build, loader)
 	side_stats[side] = resolved
 	hero_names[side] = str(resolved.get("hero_name", "Герой"))
@@ -1209,10 +1271,76 @@ func _refresh_highlights() -> void:
 	]
 
 
+func _compute_round_turn_order() -> Array[UnitNode]:
+	var unacted: Array[UnitNode] = []
+	var waited: Array[UnitNode] = []
+	for u in units:
+		if u.count <= 0 or u.acted:
+			continue
+		if u.waited:
+			waited.append(u)
+		else:
+			unacted.append(u)
+	unacted.sort_custom(func(a: UnitNode, b: UnitNode) -> bool:
+		var sa: int = a.get_effective_speed()
+		var sb: int = b.get_effective_speed()
+		if sa != sb:
+			return sa > sb
+		var ta: int = int(a.def.get("tier", 1))
+		var tb: int = int(b.def.get("tier", 1))
+		if ta != tb:
+			return ta > tb
+		return a.side < b.side
+	)
+	waited.sort_custom(func(a: UnitNode, b: UnitNode) -> bool:
+		var sa: int = a.get_effective_speed()
+		var sb: int = b.get_effective_speed()
+		if sa != sb:
+			return sa < sb
+		var ta: int = int(a.def.get("tier", 1))
+		var tb: int = int(b.def.get("tier", 1))
+		if ta != tb:
+			return ta < tb
+		return a.side < b.side
+	)
+	var ordered: Array[UnitNode] = []
+	ordered.append_array(unacted)
+	ordered.append_array(waited)
+	return ordered
+
+
+func _set_turn_order_overlay(show: bool) -> void:
+	_tab_order_shown = show
+	if not show:
+		for u in units:
+			u.set_turn_order_badge(0)
+		if pending_spell == "":
+			confirm_bar.visible = false
+		return
+	var ordered: Array[UnitNode] = _compute_round_turn_order()
+	var idx_map: Dictionary = {}
+	var names: Array[String] = []
+	for i in range(ordered.size()):
+		var u: UnitNode = ordered[i]
+		idx_map[u] = i + 1
+		if i < 6:
+			var tag: String = "🟡" if u.side == 0 else "🔴"
+			names.append("%d.%s%s" % [i + 1, tag, str(u.def.get("name", ""))])
+	for u in units:
+		u.set_turn_order_badge(int(idx_map.get(u, 0)))
+	if not names.is_empty():
+		confirm_label.text = "📋 Черга раунду %d: %s" % [round_num, " → ".join(names)]
+		confirm_bar.visible = true
+
+
 func _unhandled_input(event: InputEvent) -> void:
-	# HoMM3 Keyboard Hotkeys: W (Wait), D (Defend), Esc (Cancel), Space/Enter (Start Battle), 1-4 (Spells)
+	# HoMM3 Keyboard Hotkeys: W (Wait), D (Defend), Esc (Cancel), Space/Enter (Start Battle), 1-4 (Spells), Tab (Turn Order)
 	if event is InputEventKey:
 		var ke: InputEventKey = event as InputEventKey
+		if ke.keycode == KEY_TAB and not ke.echo:
+			_set_turn_order_overlay(ke.pressed)
+			get_viewport().set_input_as_handled()
+			return
 		if ke.pressed and not ke.echo:
 			match ke.keycode:
 				KEY_W:
@@ -1335,8 +1463,13 @@ func _unhandled_input(event: InputEvent) -> void:
 						u.set_hovered(u == hov_u)
 				board.aoe_preview.clear()
 				board.clear_hover_arrows()
-				if pending_spell == "":
-					confirm_bar.visible = false
+				if pending_spell == "" and not _tab_order_shown:
+					var hov_hero: int = _get_flank_hero_side_at_world(get_global_mouse_position())
+					if hov_hero != -1:
+						confirm_label.text = "👑 %s — клікни (або ПКМ), щоб відкрити картку героя" % hero_names[hov_hero]
+						confirm_bar.visible = true
+					else:
+						confirm_bar.visible = false
 
 				if pending_spell != "" and HexMath.in_bounds(h):
 					var sp: Dictionary = loader.get_spell(pending_spell)
@@ -1420,6 +1553,15 @@ func _handle_board_click() -> void:
 
 
 func _handle_board_click_at_world(world_pos: Vector2) -> void:
+	var h_side: int = _get_flank_hero_side_at_world(world_pos)
+	if h_side != -1:
+		if inspector_card.visible:
+			_hide_inspector()
+		else:
+			_show_hero_inspector(h_side)
+		return
+	if inspector_card.visible:
+		_hide_inspector()
 	if is_deploying:
 		_handle_deploy_click_at_world(world_pos)
 		return
@@ -1988,6 +2130,7 @@ func _execute_attack(attacker: UnitNode, defender: UnitNode, move_cell: Vector2i
 	# Retaliation in melee (evaluated before Blind was cleared!)
 	if not destroyed and attacker.count > 0 and can_retaliate:
 		defender.retaliated_this_round = true
+		defender.refresh_badges()
 		await get_tree().create_timer(0.24).timeout
 		await defender.animate_attack_lunge(attacker.position)
 		var ret_roll: Dictionary = _compute_damage(defender, attacker, false, true)

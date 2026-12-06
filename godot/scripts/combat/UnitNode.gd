@@ -239,6 +239,8 @@ var _active_ring: Polygon2D
 var _team_ring: Line2D
 var _active_arrow: Label
 var _hover_tag: Label
+var _no_retal_tag: Label
+var _turn_order_badge: Label
 var _hp_fill: ColorRect
 var _idle_phase: float = 0.0
 var _active_pulse: float = 0.0
@@ -261,6 +263,16 @@ func set_hovered(val: bool) -> void:
 		_anim_sprite.modulate = Color(1.22, 1.22, 1.28, 1.0) if val else Color.WHITE
 	elif _sprite and count > 0:
 		_sprite.modulate = Color(1.22, 1.22, 1.28, 1.0) if val else Color.WHITE
+
+
+func set_turn_order_badge(order_num: int) -> void:
+	if _turn_order_badge == null:
+		return
+	if order_num > 0 and count > 0:
+		_turn_order_badge.text = "#%d" % order_num
+		_turn_order_badge.visible = true
+	else:
+		_turn_order_badge.visible = false
 
 
 func set_active_turn(val: bool) -> void:
@@ -516,6 +528,32 @@ func _build_visuals() -> void:
 	_hover_tag.visible = false
 	add_child(_hover_tag)
 
+	# Tactical marker: unit has already used its retaliation this round (safe to melee!)
+	_no_retal_tag = Label.new()
+	_no_retal_tag.text = "↩✕"
+	_no_retal_tag.position = Vector2(18, -32)
+	_no_retal_tag.size = Vector2(30, 18)
+	_no_retal_tag.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_no_retal_tag.add_theme_font_size_override("font_size", 11)
+	_no_retal_tag.add_theme_color_override("font_color", Color(1.0, 0.56, 0.46, 0.95))
+	_no_retal_tag.add_theme_color_override("font_outline_color", Color.BLACK)
+	_no_retal_tag.add_theme_constant_override("outline_size", 3)
+	_no_retal_tag.visible = false
+	add_child(_no_retal_tag)
+
+	# Tab-hold Turn Order badge (#1, #2, #3...)
+	_turn_order_badge = Label.new()
+	_turn_order_badge.position = Vector2(-26, -126 if _is_full_body else -100)
+	_turn_order_badge.size = Vector2(52, 24)
+	_turn_order_badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_turn_order_badge.z_index = 40
+	_turn_order_badge.add_theme_font_size_override("font_size", 15)
+	_turn_order_badge.add_theme_color_override("font_color", Color(1.0, 0.95, 0.42) if side == 0 else Color(1.0, 0.55, 0.45))
+	_turn_order_badge.add_theme_color_override("font_outline_color", Color.BLACK)
+	_turn_order_badge.add_theme_constant_override("outline_size", 4)
+	_turn_order_badge.visible = false
+	add_child(_turn_order_badge)
+
 
 func set_facing_toward(target_pos: Vector2) -> void:
 	var dx := target_pos.x - position.x
@@ -679,6 +717,10 @@ func refresh_badges() -> void:
 	if _ranged_badge:
 		_ranged_badge.visible = is_alive
 		_ranged_badge.modulate = Color(1.0, 0.96, 0.80, 1.0) if ammo > 0 else Color(0.45, 0.45, 0.45, 0.55)
+	if _no_retal_tag:
+		_no_retal_tag.visible = is_alive and retaliated_this_round and not bool(def.get("infiniteRetaliation", false))
+	if not is_alive and _turn_order_badge:
+		_turn_order_badge.visible = false
 	if not is_alive:
 		_is_walking = false
 		_is_hovered = false

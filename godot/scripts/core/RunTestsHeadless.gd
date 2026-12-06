@@ -164,10 +164,38 @@ func _run_suite() -> void:
 			quit(1)
 			return
 	UnitNode.anim_speed = prev_speed
+	# Verify Feature #6 (Hero Card inspector) & Feature #7 (Tab turn-order overlay + No-Retaliation marker)
+	altar_node.call("_show_hero_inspector", 0)
+	var insp_c: Control = altar_node.get_node("HUD/InspectorCard") as Control
+	var insp_t: Label = altar_node.get_node("HUD/InspectorCard/VBox/InspTitle") as Label
+	if not insp_c.visible or not insp_t.text.contains("👑"):
+		push_error("RunTestsHeadless: Hero Card inspector failed to open")
+		quit(1)
+		return
+	altar_node.call("_hide_inspector")
+	altar_node.call("_set_turn_order_overlay", true)
+	var u_list: Array = altar_node.get("units") as Array
+	var shown_orders: int = 0
+	for u_v in u_list:
+		var u_n: UnitNode = u_v as UnitNode
+		if u_n.get("_turn_order_badge") != null and (u_n.get("_turn_order_badge") as Label).visible:
+			shown_orders += 1
+	if shown_orders == 0:
+		push_error("RunTestsHeadless: Tab turn-order overlay did not show any badges")
+		quit(1)
+		return
+	altar_node.call("_set_turn_order_overlay", false)
+	var first_u: UnitNode = u_list[0] as UnitNode
+	first_u.retaliated_this_round = true
+	first_u.refresh_badges()
+	if not (first_u.get("_no_retal_tag") as Label).visible:
+		push_error("RunTestsHeadless: No-Retaliation tactical marker did not show after retaliation")
+		quit(1)
+		return
 	MatchState.arena_scenario = "ruins"
 	altar_node.queue_free()
 	await process_frame
-	print("✅ Scene Smoke-Test PASSED: Altar 3 Runes + 4-Faction Hero Caster Pose Switching (idle -> cast -> idle)")
+	print("✅ Scene Smoke-Test PASSED: Altar 3 Runes + 4-Faction Hero Casters + Hero Card + Tab Order + No-Retal Marker")
 
 	print("🎉 RunTestsHeadless: ALL LOGIC + SCENE SMOKE TESTS PASSED")
 	quit(0)
