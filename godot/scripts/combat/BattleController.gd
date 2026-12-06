@@ -268,12 +268,71 @@ func _rebuild_spell_bar(owner_side: int) -> void:
 		if sp.is_empty():
 			continue
 		var btn: Button = Button.new()
-		btn.custom_minimum_size = Vector2(146, 46)
-		btn.text = "%s %s (%d)" % [str(sp.get("icon", "🔮")), str(sp.get("name", sid)), int(sp.get("mana", 10))]
-		btn.tooltip_text = str(sp.get("desc", ""))
+		btn.custom_minimum_size = Vector2(60, 60)
+		btn.icon = CardArt.get_spell_emblem(str(sp.get("school", "fire")))
+		btn.expand_icon = true
+		btn.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		btn.text = ""
+		btn.tooltip_text = "%s %s (%d мани)\n%s\n(ПКМ — деталі)" % [
+			str(sp.get("icon", "🔮")), str(sp.get("name", sid)), int(sp.get("mana", 10)), str(sp.get("desc", ""))
+		]
+
+		# Small emoji glyph in center + mana cost badge in bottom-right corner
+		var glyph: Label = Label.new()
+		glyph.text = str(sp.get("icon", "🔮"))
+		glyph.anchors_preset = Control.PRESET_FULL_RECT
+		glyph.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		glyph.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		glyph.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		glyph.add_theme_font_size_override("font_size", 22)
+		glyph.add_theme_color_override("font_outline_color", Color.BLACK)
+		glyph.add_theme_constant_override("outline_size", 3)
+		btn.add_child(glyph)
+
+		var cost_lbl: Label = Label.new()
+		cost_lbl.text = str(int(sp.get("mana", 10)))
+		cost_lbl.position = Vector2(32, 38)
+		cost_lbl.size = Vector2(26, 20)
+		cost_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		cost_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		cost_lbl.add_theme_font_size_override("font_size", 12)
+		cost_lbl.add_theme_color_override("font_color", Color(0.55, 0.90, 1.0))
+		cost_lbl.add_theme_color_override("font_outline_color", Color.BLACK)
+		cost_lbl.add_theme_constant_override("outline_size", 3)
+		btn.add_child(cost_lbl)
+
 		btn.pressed.connect(func() -> void: _select_spell(sid))
+		btn.gui_input.connect(func(ev: InputEvent) -> void:
+			if ev is InputEventMouseButton:
+				var mb: InputEventMouseButton = ev as InputEventMouseButton
+				if mb.button_index == MOUSE_BUTTON_RIGHT:
+					if mb.pressed:
+						_show_spell_inspector(sid, owner_side)
+					else:
+						_hide_inspector()
+		)
 		spell_bar.add_child(btn)
 		_spell_buttons[sid] = btn
+
+
+func _show_spell_inspector(spell_id: String, caster_side: int) -> void:
+	var sp: Dictionary = loader.get_spell(spell_id)
+	if sp.is_empty():
+		return
+	var school_ua: Dictionary = { "fire": "🔥 Вогонь", "water": "❄️ Вода", "air": "⚡ Повітря", "earth": "🪨 Земля" }
+	var sc_txt: String = str(school_ua.get(str(sp.get("school", "")), "✨ Магія"))
+	var sp_type: String = str(sp.get("type", "damage"))
+	var power_line: String = ""
+	if sp_type in ["damage", "aoe_damage", "chain_damage", "global_damage", "enemy_global_damage", "heal", "resurrect"]:
+		var pwr: int = _compute_spell_power_value(sp, caster_side)
+		power_line = "\n💥 Сила з твоїм героєм: %d" % pwr
+	elif sp_type == "buff" or sp_type == "debuff":
+		power_line = "\n⏱️ Тривалість: %d раунди" % int(sp.get("duration", 3))
+	insp_title.text = "%s %s" % [str(sp.get("icon", "🔮")), str(sp.get("name", spell_id))]
+	insp_body.text = "Школа: %s  •  Рівень: %d\n💧 Вартість: %d мани%s\n\n%s" % [
+		sc_txt, int(sp.get("level", 1)), int(sp.get("mana", 10)), power_line, str(sp.get("desc", ""))
+	]
+	inspector_card.visible = true
 
 
 func _start_battle() -> void:
