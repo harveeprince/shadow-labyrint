@@ -6,9 +6,9 @@ extends RefCounted
 
 const COLS: int = 11
 const ROWS: int = 9
-const ISO_Y_SCALE: float = 0.50
-const DEPTH_TOP_SCALE: float = 0.82     # Farther rows (row 0) look slightly narrower
-const DEPTH_BOTTOM_SCALE: float = 1.16  # Closer rows (row 8) look wider & closer to camera
+const ISO_Y_SCALE: float = 0.62
+const DEPTH_TOP_SCALE: float = 0.84     # Farther rows (row 0) look slightly narrower
+const DEPTH_BOTTOM_SCALE: float = 1.12  # Closer rows (row 8) look wider & closer to camera
 
 const EVEN_ROW_DIRS: Array[Vector2i] = [
 	Vector2i(1, 0), Vector2i(0, -1), Vector2i(-1, -1),

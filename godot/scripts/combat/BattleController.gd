@@ -522,7 +522,7 @@ func _spawn_ruin_prop(cell: Vector2i, prop_idx: int = 0) -> void:
 		if tex:
 			var spr: Sprite2D = Sprite2D.new()
 			spr.texture = tex
-			var s: float = 96.0 / maxf(1.0, float(tex.get_height()))
+			var s: float = 70.0 / maxf(1.0, float(tex.get_height()))
 			spr.scale = Vector2(s, s)
 			spr.offset = Vector2(0, -float(tex.get_height()) * 0.42)
 			prop.add_child(spr)
@@ -927,9 +927,13 @@ func _unhandled_input(event: InputEvent) -> void:
 			var h: Vector2i = HexMath.iso_to_hex(local_pos, board.hex_radius)
 			if h != board.hover_cell:
 				board.hover_cell = h
+				var hov_u: UnitNode = _get_unit_at(h)
+				for u in units:
+					u.set_hovered(u == hov_u)
 				board.aoe_preview.clear()
 				board.clear_hover_arrows()
-				confirm_bar.visible = false
+				if pending_spell == "":
+					confirm_bar.visible = false
 
 				if pending_spell != "" and HexMath.in_bounds(h):
 					var sp: Dictionary = loader.get_spell(pending_spell)
@@ -937,6 +941,9 @@ func _unhandled_input(event: InputEvent) -> void:
 						board.aoe_preview[h] = true
 						for n in HexMath.get_neighbors(h):
 							board.aoe_preview[n] = true
+					if hov_u != null:
+						confirm_label.text = "%s %s → Ціль: %s (×%d)" % [str(sp.get("icon", "🔮")), str(sp.get("name", "")), str(hov_u.def.get("name", "")), hov_u.count]
+						confirm_bar.visible = true
 				elif not is_busy and winner == -1 and _is_human_turn() and HexMath.in_bounds(h):
 					var hovered_enemy: UnitNode = _get_unit_at(h)
 					if hovered_enemy != null and hovered_enemy.side != active_unit.side and board.attackable.has(h):

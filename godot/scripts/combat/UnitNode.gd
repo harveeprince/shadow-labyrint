@@ -224,13 +224,30 @@ var _hp_bg: ColorRect
 var _status_bg: ColorRect
 var _status_label: Label
 var _active_ring: Polygon2D
+var _team_ring: Line2D
 var _active_arrow: Label
+var _hover_tag: Label
 var _hp_fill: ColorRect
 var _idle_phase: float = 0.0
 var _active_pulse: float = 0.0
 var is_active_turn: bool = false
+var _is_hovered: bool = false
 var _is_walking: bool = false
 var _walk_timer: float = 0.0
+
+
+func set_hovered(val: bool) -> void:
+	if _is_hovered == val:
+		return
+	_is_hovered = val
+	if count > 0:
+		z_index = 25 if val else 0
+	if _hover_tag:
+		_hover_tag.visible = val and count > 0
+	if _anim_sprite and count > 0:
+		_anim_sprite.modulate = Color(1.22, 1.22, 1.28, 1.0) if val else Color.WHITE
+	elif _sprite and count > 0:
+		_sprite.modulate = Color(1.22, 1.22, 1.28, 1.0) if val else Color.WHITE
 
 
 func set_active_turn(val: bool) -> void:
@@ -298,14 +315,25 @@ func _build_visuals() -> void:
 	# 1. Soft elliptical ground shadow anchored at feet
 	var shadow := Polygon2D.new()
 	var pts := PackedVector2Array()
-	var rx := 34.0 if _is_full_body else 27.0
-	var ry := 14.0 if _is_full_body else 12.0
+	var rx := 28.0 if _is_full_body else 24.0
+	var ry := 12.0 if _is_full_body else 10.0
 	for i in range(18):
 		var a := float(i) / 18.0 * TAU
 		pts.append(Vector2(cos(a) * rx, sin(a) * ry))
 	shadow.polygon = pts
 	shadow.color = Color(0.0, 0.0, 0.0, 0.56)
 	add_child(shadow)
+
+	# 1a. Crisp Faction Team Ring around feet (instant Gold P1 vs Crimson P2 readability!)
+	_team_ring = Line2D.new()
+	var t_pts: PackedVector2Array = PackedVector2Array()
+	for i in range(25):
+		var a: float = float(i) / 24.0 * TAU
+		t_pts.append(Vector2(cos(a) * (rx + 2.0), sin(a) * (ry + 1.5)))
+	_team_ring.points = t_pts
+	_team_ring.width = 2.4
+	_team_ring.default_color = Color(0.98, 0.80, 0.22, 0.88) if side == 0 else Color(0.95, 0.26, 0.24, 0.88)
+	add_child(_team_ring)
 
 	# 1b. Pulsing Active Turn Ring under feet (crystal-clear "WHO IS ACTING" indicator!)
 	_active_ring = Polygon2D.new()
@@ -366,9 +394,9 @@ func _build_visuals() -> void:
 			_walk_mat.shader = _walk_shader
 			_anim_sprite.material = _walk_mat
 		if _tex_idle:
-			var tier := int(def.get("tier", 3))
-			var target_h := 130.0 if tier >= 6 else (116.0 if tier >= 4 else 102.0)
-			var s := target_h / maxf(1.0, float(_tex_idle.get_height()))
+			var tier: int = int(def.get("tier", 3))
+			var target_h: float = 94.0 if tier >= 6 else (84.0 if tier >= 4 else 74.0)
+			var s: float = target_h / maxf(1.0, float(_tex_idle.get_height()))
 			_anim_sprite.scale = Vector2(s, s)
 			_anim_sprite.offset = Vector2(0, -float(_tex_idle.get_height()) * 0.44)
 			if side == 1:
@@ -446,7 +474,7 @@ func _build_visuals() -> void:
 	# Floating bouncing pointer above active unit's head
 	_active_arrow = Label.new()
 	_active_arrow.text = "▼"
-	_active_arrow.position = Vector2(-18, -138 if _is_full_body else -94)
+	_active_arrow.position = Vector2(-18, -104 if _is_full_body else -84)
 	_active_arrow.size = Vector2(36, 28)
 	_active_arrow.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_active_arrow.add_theme_font_size_override("font_size", 22)
@@ -455,6 +483,18 @@ func _build_visuals() -> void:
 	_active_arrow.add_theme_constant_override("outline_size", 4)
 	_active_arrow.visible = false
 	add_child(_active_arrow)
+
+	# Hover name tag (pops above unit in crowded melee / spell targeting!)
+	_hover_tag = Label.new()
+	_hover_tag.position = Vector2(-75, -124 if _is_full_body else -98)
+	_hover_tag.size = Vector2(150, 22)
+	_hover_tag.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_hover_tag.add_theme_font_size_override("font_size", 13)
+	_hover_tag.add_theme_color_override("font_color", Color(1.0, 0.96, 0.65) if side == 0 else Color(1.0, 0.65, 0.60))
+	_hover_tag.add_theme_color_override("font_outline_color", Color.BLACK)
+	_hover_tag.add_theme_constant_override("outline_size", 3)
+	_hover_tag.visible = false
+	add_child(_hover_tag)
 
 
 func set_facing_toward(target_pos: Vector2) -> void:
@@ -532,7 +572,7 @@ func _process(delta: float) -> void:
 			_active_ring.modulate.a = 0.45 + p_val * 0.55
 		if _active_arrow:
 			_active_arrow.visible = true
-			var base_ay: float = -138.0 if _is_full_body else -94.0
+			var base_ay: float = -104.0 if _is_full_body else -84.0
 			_active_arrow.position.y = base_ay - p_val * 9.0
 	else:
 		if _active_ring:
@@ -599,12 +639,17 @@ func refresh_badges() -> void:
 		var max_hp: float = maxf(1.0, float(def.get("hp", 10)))
 		_hp_fill.size.x = 46.0 * clampf(float(top_hp) / max_hp, 0.0, 1.0)
 	var is_alive: bool = (count > 0)
+	if _hover_tag:
+		_hover_tag.text = "%s (×%d)" % [str(def.get("name", "")), count]
+	if _team_ring: _team_ring.visible = is_alive
 	if _hp_bg: _hp_bg.visible = is_alive
 	if _hp_fill: _hp_fill.visible = is_alive
 	if _pill_bg: _pill_bg.visible = is_alive
 	if _count_label: _count_label.visible = is_alive
 	if not is_alive:
 		_is_walking = false
+		_is_hovered = false
+		if _hover_tag: _hover_tag.visible = false
 		set_active_turn(false)
 		clear_all_effects()
 		z_index = -5 # Keep corpses flat on the ground BEHIND all walking/standing alive units!
@@ -620,7 +665,7 @@ func refresh_badges() -> void:
 			_visual_root.scale = Vector2(0.75, 0.60)
 			_visual_root.position = Vector2(0, -6)
 	else:
-		z_index = 0
+		z_index = 25 if _is_hovered else 0
 
 
 func apply_damage(dmg: int) -> Dictionary:
