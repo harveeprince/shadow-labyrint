@@ -11,6 +11,7 @@ var reachable: Dictionary = {}       # Vector2i -> { dist, parent }
 var attackable: Dictionary = {}      # Vector2i -> "melee" | "ranged"
 var aoe_preview: Dictionary = {}     # Vector2i -> true (AoE radius preview)
 var spell_targets: Dictionary = {}   # Vector2i -> true (Valid spell target highlight)
+var threat_cells: Dictionary = {}    # Vector2i -> true (Enemy threat / movement range preview)
 var deploy_cells: Dictionary = {}    # Vector2i -> true (Pre-battle deployment zone)
 var active_cell: Vector2i = Vector2i(-1, -1)
 var hover_cell: Vector2i = Vector2i(-1, -1)
@@ -84,6 +85,10 @@ func _draw() -> void:
 			var outline: PackedVector2Array = PackedVector2Array(poly)
 			outline.append(poly[0])
 			draw_polyline(outline, line_col, line_w, true)
+
+			if threat_cells.has(cell) and not obstacles.has(cell):
+				draw_colored_polygon(poly, Color(0.92, 0.16, 0.24, 0.18))
+				draw_polyline(outline, Color(1.0, 0.30, 0.34, 0.82), 2.2, true)
 
 			if rune_hexes.has(cell):
 				_draw_rune_sigil(cell, str(rune_hexes[cell]), pulse)

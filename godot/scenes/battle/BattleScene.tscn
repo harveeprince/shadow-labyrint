@@ -186,6 +186,11 @@ custom_minimum_size = Vector2(68, 46)
 layout_mode = 2
 text = "⏩ 1×"
 
+[node name="BtnAuto" type="Button" parent="HUD/BottomBar"]
+custom_minimum_size = Vector2(88, 46)
+layout_mode = 2
+text = "🤖 Авто"
+
 [node name="BtnWait" type="Button" parent="HUD/BottomBar"]
 custom_minimum_size = Vector2(110, 46)
 layout_mode = 2

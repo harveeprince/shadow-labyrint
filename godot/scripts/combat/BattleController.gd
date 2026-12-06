@@ -37,6 +37,7 @@ extends Node2D
 @onready var turn_order_bg: PanelContainer = $HUD/TurnOrderBg
 @onready var turn_order_bar: HBoxContainer = $HUD/TurnOrderBg/TurnOrderBar
 @onready var btn_speed: Button = $HUD/BottomBar/BtnSpeed
+@onready var btn_auto: Button = $HUD/BottomBar/BtnAuto
 
 var loader: DataLoader = DataLoader.new()
 var units: Array[UnitNode] = []
@@ -45,6 +46,8 @@ var hero_left: Node2D = null
 var hero_right: Node2D = null
 var round_num: int = 1
 var is_busy: bool = false
+var auto_battle_enabled: bool = false
+var _shift_threat_held: bool = false
 var winner: int = -1
 var active_scenario_id: String = "ruins"
 var is_deploying: bool = false
@@ -106,6 +109,7 @@ func _ready() -> void:
 	$HUD/BottomBar/BtnZoomOut.pressed.connect(func() -> void: _zoom_step(0.87))
 	btn_speed.pressed.connect(_on_speed_toggled)
 	btn_speed.text = "⏩ 2×" if UnitNode.anim_speed > 1.5 else "⏩ 1×"
+	btn_auto.pressed.connect(_on_auto_battle_toggled)
 	$HUD/TutorialBar/HBox/BtnTutClose.pressed.connect(func() -> void:
 		_tutorial_active = false
 		tutorial_bar.visible = false
@@ -199,6 +203,28 @@ func _on_speed_toggled() -> void:
 	UnitNode.anim_speed = 2.0 if UnitNode.anim_speed < 1.5 else 1.0
 	btn_speed.text = "⏩ 2×" if UnitNode.anim_speed > 1.5 else "⏩ 1×"
 	SoundFX.play(self, "click", -6.0, 0.0)
+
+
+func _on_auto_battle_toggled() -> void:
+	if _tutorial_active and _get_tutorial_stage() != "done":
+		_set_log("🎓 У навчанні Автобій вимкнено — виконай кроки вручну!")
+		return
+	auto_battle_enabled = not auto_battle_enabled
+	_refresh_auto_button()
+	SoundFX.play(self, "click", -5.0, 0.0)
+	if auto_battle_enabled:
+		_set_log("🤖 Автобій увімкнено (Esc — зупинити).")
+		if not is_deploying and not is_busy and winner == -1 and active_unit != null and _is_human_turn():
+			_run_ai_turn()
+	else:
+		_set_log("🤖 Автобій вимкнено — керування у гравця.")
+
+
+func _refresh_auto_button() -> void:
+	if btn_auto == null:
+		return
+	btn_auto.text = "🤖 Авто: ON" if auto_battle_enabled else "🤖 Авто"
+	btn_auto.modulate = Color(1.0, 0.90, 0.45, 1.0) if auto_battle_enabled else Color.WHITE
 
 
 func _mark_tutorial_step(step_key: String) -> void:
@@ -508,7 +534,10 @@ func _show_spell_inspector(spell_id: String, caster_side: int) -> void:
 
 func _start_battle() -> void:
 	is_busy = false
+	auto_battle_enabled = false
+	_refresh_auto_button()
 	winner = -1
+	board.threat_cells.clear()
 	round_num = 1
 	spells_cast_count = 0
 	battle_start_msec = Time.get_ticks_msec()
@@ -517,6 +546,8 @@ func _start_battle() -> void:
 	side_stacks_killed = [0, 0]
 	unit_damage_map.clear()
 	_log_history.clear()
+	auto_battle_enabled = false
+	_refresh_auto_button()
 	turn_order_bg.visible = false
 	side_cast_this_round = [false, false]
 	pending_spell = ""
@@ -1106,7 +1137,7 @@ func _advance_turn() -> void:
 	if _tutorial_active:
 		_refresh_tutorial_banner()
 
-	if active_unit.side == 1 and MatchState.mode != "hotseat":
+	if (active_unit.side == 1 and MatchState.mode != "hotseat") or auto_battle_enabled:
 		_run_ai_turn()
 
 
@@ -1192,6 +1223,8 @@ func _show_end_overlay(win_side: int) -> void:
 		hero_names[0], p1_stacks, p1_units,
 		hero_names[1], p2_stacks, p2_units
 	]
+	auto_battle_enabled = false
+	_refresh_auto_button()
 	turn_order_bg.visible = false
 	btn_new_draft.visible = (MatchState.mode != "tutorial")
 	end_overlay.visible = true
@@ -1477,13 +1510,47 @@ func _set_turn_order_overlay(show: bool) -> void:
 		confirm_bar.visible = true
 
 
+func _update_threat_cells(target_enemy: UnitNode, all_enemies: bool = false) -> void:
+	board.threat_cells.clear()
+	if is_deploying or winner != -1:
+		board.queue_redraw()
+		return
+	var my_side: int = active_unit.side if active_unit != null else 0
+	var sources: Array[UnitNode] = []
+	if target_enemy != null and target_enemy.count > 0 and target_enemy.side != my_side:
+		sources.append(target_enemy)
+	elif all_enemies:
+		for u in units:
+			if u.count > 0 and u.side != my_side:
+				sources.append(u)
+	for en in sources:
+		var spd: int = en.get_effective_speed()
+		var fly: bool = bool(en.def.get("isFlying", false))
+		var reach: Dictionary = HexMath.get_reachable_hexes(en.cell, spd, fly, _get_blocked_cells(en))
+		for rc_v in reach.keys():
+			board.threat_cells[rc_v as Vector2i] = true
+		for n_c in HexMath.get_neighbors(en.cell):
+			if not board.obstacles.has(n_c):
+				board.threat_cells[n_c] = true
+	board.queue_redraw()
+
+
 func _unhandled_input(event: InputEvent) -> void:
-	# HoMM3 Keyboard Hotkeys: W (Wait), D (Defend), Esc (Cancel), Space/Enter (Start Battle), 1-4 (Spells), Tab (Turn Order)
+	# HoMM3 Keyboard Hotkeys: W (Wait), D (Defend), Esc (Cancel/Stop Auto), Space/Enter (Start), 1-4 (Spells), Tab (Turn Order), Shift (Threat Range)
 	if event is InputEventKey:
 		var ke: InputEventKey = event as InputEventKey
 		if ke.keycode == KEY_TAB and not ke.echo:
 			_set_turn_order_overlay(ke.pressed)
 			get_viewport().set_input_as_handled()
+			return
+		if ke.keycode == KEY_SHIFT and not ke.echo:
+			_shift_threat_held = ke.pressed
+			if _shift_threat_held:
+				var hov_en: UnitNode = _get_unit_at(board.hover_cell)
+				_update_threat_cells(hov_en if (hov_en != null and active_unit != null and hov_en.side != active_unit.side) else null, true)
+			else:
+				board.threat_cells.clear()
+				board.queue_redraw()
 			return
 		if ke.pressed and not ke.echo:
 			match ke.keycode:
@@ -1494,7 +1561,11 @@ func _unhandled_input(event: InputEvent) -> void:
 					_on_defend_pressed()
 					return
 				KEY_ESCAPE:
-					if inspector_card.visible:
+					if auto_battle_enabled:
+						auto_battle_enabled = false
+						_refresh_auto_button()
+						_set_log("🤖 Автобій зупинено.")
+					elif inspector_card.visible:
 						_hide_inspector()
 					elif pending_spell != "":
 						_cancel_pending_spell()
@@ -1645,7 +1716,12 @@ func _unhandled_input(event: InputEvent) -> void:
 							ret_s
 						]
 						confirm_bar.visible = true
+					elif hovered_enemy != null and hovered_enemy.side != active_unit.side:
+						# Show enemy movement/threat range automatically when hovering an out-of-reach enemy!
+						_update_threat_cells(hovered_enemy, false)
 					elif hovered_enemy == null and board.reachable.has(h):
+						if not _shift_threat_held:
+							board.threat_cells.clear()
 						board.path_preview = HexMath.reconstruct_path(active_unit.cell, h, board.reachable)
 						if board.rune_hexes.has(h):
 							var r_inf: Dictionary = ArenaScenarios.get_rune_info(str(board.rune_hexes[h]))
@@ -1928,23 +2004,30 @@ func _cast_pending_spell(cell: Vector2i) -> void:
 	var power: int = _compute_spell_power_value(sp, caster_side)
 
 	if sp_type == "damage":
-		if str(sp.get("school", "")) == "air":
+		if spell_id == "implosion":
+			await _spawn_implosion_vfx(target.position)
+		elif str(sp.get("school", "")) == "air":
 			_spawn_lightning_vfx(target.position)
 		elif caster_hero:
 			var ox: float = 34.0 if caster_side == 0 else -34.0
 			await _animate_projectile(caster_hero.position + Vector2(ox, -16), target.position, col)
-		_shake_camera(7.0)
+		_shake_camera(9.0 if spell_id == "implosion" else 7.0)
 		var killed: int = _apply_spell_damage_to_unit(target, power, col)
 		await get_tree().create_timer(0.35).timeout
 		_set_log("%s %s → %s: %s (вбито %d)!" % [sp_icon, caster_name, str(target.def.get("name", "")), sp_name, killed])
 
 	elif sp_type == "aoe_damage":
 		var center_pos: Vector2 = HexMath.hex_to_iso(cell, board.hex_radius)
-		if caster_hero:
-			var ox: float = 34.0 if caster_side == 0 else -34.0
-			await _animate_projectile(caster_hero.position + Vector2(ox, -16), center_pos, col)
-		_spawn_fireball_vfx(center_pos, col)
-		_shake_camera(9.0)
+		if spell_id == "meteor_shower":
+			await _spawn_meteor_shower_vfx(center_pos)
+		elif spell_id == "frost_ring":
+			_spawn_frost_ring_vfx(center_pos)
+		else:
+			if caster_hero:
+				var ox: float = 34.0 if caster_side == 0 else -34.0
+				await _animate_projectile(caster_hero.position + Vector2(ox, -16), center_pos, col)
+			_spawn_fireball_vfx(center_pos, col)
+		_shake_camera(9.5)
 		var area: Array[Vector2i] = [cell]
 		for n in HexMath.get_neighbors(cell):
 			area.append(n)
@@ -2027,6 +2110,7 @@ func _cast_pending_spell(cell: Vector2i) -> void:
 			u.weakness_turns = 0
 			u.refresh_badges()
 			u.spawn_impact_sparks(Color(0.35, 0.95, 0.55))
+			_spawn_light_pillar_vfx(u.position, Color(1.0, 0.92, 0.45) if sp_type == "resurrect" else Color(0.45, 0.98, 0.62))
 			u.animate_hit_flash("+%d HP" % actual_heal, Color(0.35, 0.95, 0.55))
 		side_healing_done[caster_side] += total_healed_all
 		await get_tree().create_timer(0.35).timeout
@@ -2049,6 +2133,8 @@ func _cast_pending_spell(cell: Vector2i) -> void:
 			targets.append(target)
 		for u in targets:
 			_apply_status_effect(u, effect, dur, col)
+			if effect == "prayer":
+				_spawn_light_pillar_vfx(u.position, Color(1.0, 0.94, 0.50))
 		await get_tree().create_timer(0.35).timeout
 		_set_log("%s %s наклав %s (%d ціл.)!" % [sp_icon, caster_name, sp_name, targets.size()])
 
@@ -2126,6 +2212,114 @@ func _spawn_lightning_vfx(target_pos: Vector2) -> void:
 	var tw: Tween = create_tween()
 	tw.tween_property(line, "modulate:a", 0.0, 0.34)
 	tw.tween_callback(line.queue_free)
+
+
+func _spawn_meteor_shower_vfx(center_pos: Vector2) -> void:
+	SoundFX.play(self, "fireball", -2.5)
+	var offsets: Array[Vector2] = [Vector2(-38, -14), Vector2(34, -22), Vector2(-12, 20), Vector2(22, 12)]
+	for i in range(offsets.size()):
+		var impact_pt: Vector2 = center_pos + offsets[i]
+		var start_pt: Vector2 = impact_pt + Vector2(-180, -340)
+		var rock: Node2D = Node2D.new()
+		rock.position = start_pt
+		rock.z_index = 40
+		var poly: Polygon2D = Polygon2D.new()
+		poly.polygon = PackedVector2Array([Vector2(-10, -8), Vector2(8, -10), Vector2(12, 4), Vector2(2, 12), Vector2(-12, 6)])
+		poly.color = Color(1.0, 0.55, 0.14, 1.0)
+		rock.add_child(poly)
+		var trail: CPUParticles2D = CPUParticles2D.new()
+		trail.emitting = true
+		trail.amount = 18
+		trail.lifetime = 0.28
+		trail.spread = 25.0
+		trail.color = Color(1.0, 0.42, 0.08, 0.95)
+		trail.scale_amount_min = 4.0
+		trail.scale_amount_max = 8.0
+		rock.add_child(trail)
+		add_child(rock)
+		var tw: Tween = create_tween()
+		tw.tween_property(rock, "position", impact_pt, 0.20 / UnitNode.anim_speed).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		tw.tween_callback(func() -> void:
+			_spawn_fireball_vfx(impact_pt, Color(1.0, 0.44, 0.10))
+			_shake_camera(5.0)
+			rock.queue_free()
+		)
+		await get_tree().create_timer(0.08 / UnitNode.anim_speed).timeout
+	await get_tree().create_timer(0.18 / UnitNode.anim_speed).timeout
+
+
+func _spawn_frost_ring_vfx(center_pos: Vector2) -> void:
+	SoundFX.play(self, "buff", -2.5)
+	var ring: Line2D = Line2D.new()
+	ring.position = center_pos
+	ring.width = 7.0
+	ring.z_index = 38
+	ring.default_color = Color(0.55, 0.94, 1.0, 0.95)
+	var pts: PackedVector2Array = PackedVector2Array()
+	for i in range(25):
+		var a: float = float(i) / 24.0 * TAU
+		pts.append(Vector2(cos(a) * 28.0, sin(a) * 18.0))
+	ring.points = pts
+	add_child(ring)
+	# 8 crystalline ice shards bursting radially
+	for k in range(8):
+		var ang: float = float(k) / 8.0 * TAU
+		var shard: Polygon2D = Polygon2D.new()
+		shard.position = center_pos + Vector2(cos(ang) * 22.0, sin(ang) * 14.0)
+		shard.rotation = ang
+		shard.z_index = 39
+		shard.polygon = PackedVector2Array([Vector2(-6, -4), Vector2(18, 0), Vector2(-6, 4)])
+		shard.color = Color(0.76, 0.97, 1.0, 0.95)
+		add_child(shard)
+		var stw: Tween = create_tween()
+		stw.set_parallel(true)
+		stw.tween_property(shard, "position", center_pos + Vector2(cos(ang) * 95.0, sin(ang) * 60.0), 0.36 / UnitNode.anim_speed).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
+		stw.tween_property(shard, "modulate:a", 0.0, 0.38 / UnitNode.anim_speed)
+		stw.chain().tween_callback(shard.queue_free)
+	var rtw: Tween = create_tween()
+	rtw.set_parallel(true)
+	rtw.tween_property(ring, "scale", Vector2(3.4, 3.4), 0.38 / UnitNode.anim_speed).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
+	rtw.tween_property(ring, "modulate:a", 0.0, 0.40 / UnitNode.anim_speed)
+	rtw.chain().tween_callback(ring.queue_free)
+
+
+func _spawn_implosion_vfx(target_pos: Vector2) -> void:
+	SoundFX.play(self, "lightning", -2.0)
+	var center: Vector2 = target_pos + Vector2(0, -34)
+	var vortex: Line2D = Line2D.new()
+	vortex.position = center
+	vortex.width = 6.0
+	vortex.scale = Vector2(2.8, 2.8)
+	vortex.z_index = 40
+	vortex.default_color = Color(0.68, 0.24, 1.0, 0.96)
+	var pts: PackedVector2Array = PackedVector2Array()
+	for i in range(25):
+		var a: float = float(i) / 24.0 * TAU
+		pts.append(Vector2(cos(a) * 26.0, sin(a) * 26.0))
+	vortex.points = pts
+	add_child(vortex)
+	var tw: Tween = create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(vortex, "scale", Vector2(0.15, 0.15), 0.24 / UnitNode.anim_speed).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_IN)
+	tw.tween_property(vortex, "rotation", PI * 1.5, 0.24 / UnitNode.anim_speed)
+	await tw.finished
+	vortex.queue_free()
+	_spawn_fireball_vfx(target_pos, Color(0.62, 0.22, 0.98))
+
+
+func _spawn_light_pillar_vfx(target_pos: Vector2, col: Color) -> void:
+	var beam: ColorRect = ColorRect.new()
+	beam.position = target_pos + Vector2(-24, -360)
+	beam.size = Vector2(48, 370)
+	beam.z_index = 38
+	beam.color = Color(col.r, col.g, col.b, 0.58)
+	beam.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(beam)
+	var tw: Tween = create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(beam, "modulate:a", 0.0, 0.55 / UnitNode.anim_speed)
+	tw.tween_property(beam, "scale:x", 1.45, 0.55 / UnitNode.anim_speed)
+	tw.chain().tween_callback(beam.queue_free)
 
 
 func _get_unit_at(cell: Vector2i, include_dead: bool = false) -> UnitNode:
@@ -2318,22 +2512,23 @@ func _execute_attack(attacker: UnitNode, defender: UnitNode, move_cell: Vector2i
 
 func _run_ai_turn() -> void:
 	is_busy = true
-	await get_tree().create_timer(0.40 / UnitNode.anim_speed).timeout
+	await get_tree().create_timer(0.36 / UnitNode.anim_speed).timeout
 	if winner != -1 or active_unit == null:
 		is_busy = false
 		return
 
-	# AI Tactical Spellcasting (once per round, using AI's drafted spellbook & mana!)
-	if not side_cast_this_round[1]:
+	var ai_side: int = active_unit.side
+	# AI Tactical Spellcasting (once per round, using side's drafted spellbook & mana!)
+	if not side_cast_this_round[ai_side]:
 		var ai_spell: Dictionary = SimpleAI.choose_spell(
-			1,
-			side_mana[1],
-			side_spell_ids[1],
+			ai_side,
+			side_mana[ai_side],
+			side_spell_ids[ai_side],
 			loader,
 			units,
 			board.obstacles,
-			side_spell_power[1],
-			side_spell_dmg_pct[1]
+			side_spell_power[ai_side],
+			side_spell_dmg_pct[ai_side]
 		)
 		if not ai_spell.is_empty():
 			pending_spell = str(ai_spell["spell_id"])
