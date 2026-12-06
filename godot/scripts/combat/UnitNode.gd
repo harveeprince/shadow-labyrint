@@ -21,6 +21,7 @@ void fragment() {
 
 static var _circle_shader: Shader = null
 static var _walk_shader: Shader = null
+static var _ranged_icon_tex: ImageTexture = null
 static var anim_speed: float = 1.0 # 1.0 or 2.0 (safe tween/timer speed multiplier)
 
 const WALK_SHADER_CODE := """
@@ -222,6 +223,7 @@ var _anim_sprite: AnimatedSprite2D = null
 var _walk_mat: ShaderMaterial = null
 var _count_label: Label
 var _pill_bg: ColorRect
+var _ranged_badge: Sprite2D = null
 var _hp_bg: ColorRect
 var _status_bg: ColorRect
 var _status_label: Label
@@ -455,6 +457,13 @@ func _build_visuals() -> void:
 	_count_label.add_theme_font_size_override("font_size", 12)
 	add_child(_count_label)
 
+	if bool(def.get("isRanged", false)):
+		_ranged_badge = Sprite2D.new()
+		_ranged_badge.texture = _get_ranged_icon_tex()
+		_ranged_badge.position = Vector2(-19, -5)
+		_ranged_badge.z_index = 2
+		add_child(_ranged_badge)
+
 	_status_bg = ColorRect.new()
 	_status_bg.position = Vector2(-34, -14)
 	_status_bg.size = Vector2(44, 17)
@@ -647,12 +656,16 @@ func refresh_badges() -> void:
 		_hp_fill.size.x = 46.0 * clampf(float(top_hp) / max_hp, 0.0, 1.0)
 	var is_alive: bool = (count > 0)
 	if _hover_tag:
-		_hover_tag.text = "%s (×%d)" % [str(def.get("name", "")), count]
+		var r_pref: String = "🏹 " if bool(def.get("isRanged", false)) else ""
+		_hover_tag.text = "%s%s (×%d)" % [r_pref, str(def.get("name", "")), count]
 	if _team_ring: _team_ring.visible = is_alive
 	if _hp_bg: _hp_bg.visible = is_alive
 	if _hp_fill: _hp_fill.visible = is_alive
 	if _pill_bg: _pill_bg.visible = is_alive
 	if _count_label: _count_label.visible = is_alive
+	if _ranged_badge:
+		_ranged_badge.visible = is_alive
+		_ranged_badge.modulate = Color(1.0, 0.96, 0.80, 1.0) if ammo > 0 else Color(0.45, 0.45, 0.45, 0.55)
 	if not is_alive:
 		_is_walking = false
 		_is_hovered = false
@@ -673,6 +686,44 @@ func refresh_badges() -> void:
 			_visual_root.position = Vector2(0, -6)
 	else:
 		z_index = 25 if _is_hovered else 5
+
+
+static func _get_ranged_icon_tex() -> ImageTexture:
+	if _ranged_icon_tex != null:
+		return _ranged_icon_tex
+	var sz: int = 20
+	var img: Image = Image.create(sz, sz, false, Image.FORMAT_RGBA8)
+	var half: float = float(sz) * 0.5
+	var c_bg: Color = Color(0.08, 0.07, 0.06, 0.92)
+	var c_rim: Color = Color(0.86, 0.68, 0.28, 1.0)
+	var c_shaft: Color = Color(0.96, 0.86, 0.54, 1.0)
+	var c_tip: Color = Color(0.74, 0.96, 1.0, 1.0)
+	var c_fletch: Color = Color(0.95, 0.42, 0.24, 1.0)
+	for y in range(sz):
+		for x in range(sz):
+			var nx: float = (float(x) + 0.5 - half) / (half - 1.0)
+			var ny: float = (float(y) + 0.5 - half) / (half - 1.0)
+			var r: float = sqrt(nx * nx + ny * ny)
+			if r > 1.0:
+				img.set_pixel(x, y, Color(0, 0, 0, 0))
+				continue
+			if r > 0.84:
+				img.set_pixel(x, y, c_rim)
+				continue
+			var col: Color = c_bg
+			# Diagonal arrow from bottom-left (-0.55, 0.55) to top-right (0.58, -0.58)
+			var diag: float = absf(nx + ny)
+			if diag < 0.16 and nx > -0.55 and nx < 0.52 and ny > -0.52 and ny < 0.55:
+				col = c_shaft
+			# Sharp steel/cyan arrowhead at top-right
+			if nx > 0.05 and ny < -0.05 and (nx - ny) > 0.48 and nx < 0.66 and ny > -0.66 and diag < 0.46:
+				col = c_tip
+			# Crimson fletching feathers at bottom-left
+			if nx < -0.18 and ny > 0.18 and (ny - nx) > 0.52 and nx > -0.68 and ny < 0.68 and diag < 0.36:
+				col = c_fletch
+			img.set_pixel(x, y, col)
+	_ranged_icon_tex = ImageTexture.create_from_image(img)
+	return _ranged_icon_tex
 
 
 func apply_damage(dmg: int) -> Dictionary:

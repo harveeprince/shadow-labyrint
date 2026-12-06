@@ -216,7 +216,10 @@ func _refresh_tutorial_banner() -> void:
 	elif not _tutorial_done_steps.has("ranged"):
 		tut_label.text = "🎓 Крок 4/6 — Постріл: на ході Штормового Стрільця клікни по ворогу здалеку (≤5 гексів = 100% урону!)."
 	elif not _tutorial_done_steps.has("melee"):
-		tut_label.text = "🎓 Крок 5/6 — Ближня атака: наведи курсор на край гекса ворога (обери кут удару) і клікни!"
+		if active_unit != null and active_unit.side == 0 and not _has_melee_attack_target():
+			tut_label.text = "🎓 Крок 5/6 — Ближня атака: підійди воїном ближче до ворога (клікни по підсвіченому гексу), щоб дістати мечем!"
+		else:
+			tut_label.text = "🎓 Крок 5/6 — Ближня атака: наведи курсор на край гекса ворога (обери кут удару) і клікни!"
 	elif not _tutorial_done_steps.has("spell"):
 		tut_label.text = "🎓 Крок 6/6 — Магія: натисни на квадрат Вогняної кулі знизу (або клавішу 1) і кинь по ворогу! (Esc — скасувати)."
 	else:
@@ -437,6 +440,13 @@ func _start_battle() -> void:
 	_enter_deploy_phase(0)
 
 
+func _has_melee_attack_target() -> bool:
+	for v in board.attackable.values():
+		if str(v) == "melee":
+			return true
+	return false
+
+
 func _get_tutorial_stage() -> String:
 	if not _tutorial_active:
 		return "done"
@@ -493,10 +503,10 @@ func _setup_tutorial_battle() -> void:
 	hero_left = _spawn_hero_node("lyra", hero_names[0], 0, Vector2(-490, -55), "iron_sentinel")
 	hero_right = _spawn_hero_node("asmodeus", hero_names[1], 1, Vector2(490, -55), "bearded_devil")
 
-	# Iron Sentinel goes 1st (haste +3 SPD -> Step 3: Move!), Storm Archer goes 2nd (Step 4: Ranged Shot!)
+	# Iron Sentinel goes 1st in Round 1 & 2 (haste 2 turns -> Step 3 Move + Step 5 Melee!), Storm Archer goes for Step 4 Ranged!
 	var tank: UnitNode = _spawn_unit("iron_sentinel", 0, Vector2i(1, 4), 8)
 	if tank:
-		tank.haste_turns = 1
+		tank.haste_turns = 2
 	_spawn_unit("storm_archer", 0, Vector2i(0, 2), 14)
 	# Enemies positioned at col 7 so they CANNOT rush-kill the Archer before Step 4!
 	_spawn_unit("stone_defender", 1, Vector2i(7, 4), 6)
@@ -828,6 +838,20 @@ func _advance_turn() -> void:
 	)
 
 	active_unit = unacted[0] if not unacted.is_empty() else waited[0]
+	# In Tutorial mode, ensure the exact unit required for the current step acts first (no soft-lock on wrong unit!)
+	if _tutorial_active:
+		var tut_stage: String = _get_tutorial_stage()
+		var pool: Array[UnitNode] = unacted if not unacted.is_empty() else waited
+		if tut_stage == "move" or tut_stage == "melee":
+			for cand in pool:
+				if cand.side == 0 and not bool(cand.def.get("isRanged", false)):
+					active_unit = cand
+					break
+		elif tut_stage == "ranged":
+			for cand in pool:
+				if cand.side == 0 and bool(cand.def.get("isRanged", false)):
+					active_unit = cand
+					break
 	for u in units:
 		u.set_active_turn(u == active_unit)
 	pending_spell = ""
@@ -846,6 +870,8 @@ func _advance_turn() -> void:
 
 	_refresh_highlights()
 	_update_spell_buttons()
+	if _tutorial_active:
+		_refresh_tutorial_banner()
 
 	if active_unit.side == 1 and MatchState.mode != "hotseat":
 		_run_ai_turn()
@@ -1281,7 +1307,7 @@ func _handle_board_click_at_world(world_pos: Vector2) -> void:
 		# Allow moving closer during melee step if no enemy is in melee reach yet
 		var tut_st: String = _get_tutorial_stage()
 		if _tutorial_active and tut_st != "done" and tut_st != "move":
-			if not (tut_st == "melee" and board.attackable.is_empty()):
+			if not (tut_st == "melee" and not _has_melee_attack_target()):
 				_is_tutorial_action_allowed("move")
 				return
 		_clear_pending_attack()
@@ -1605,6 +1631,8 @@ func _cast_pending_spell(cell: Vector2i) -> void:
 	if not _check_winner():
 		_refresh_highlights()
 	_update_spell_buttons()
+	if _tutorial_active:
+		_refresh_tutorial_banner()
 
 
 func _spawn_slash_vfx(target_pos: Vector2, from_left: bool) -> void:

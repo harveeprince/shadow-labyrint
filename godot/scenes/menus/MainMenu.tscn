@@ -13,7 +13,7 @@ grow_vertical = 2
 script = ExtResource("1_menu")
 
 [node name="BgTex" type="TextureRect" parent="."]
-modulate = Color(0.32, 0.36, 0.40, 1)
+modulate = Color(0.46, 0.44, 0.48, 1)
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
@@ -25,6 +25,50 @@ texture = ExtResource("2_bg")
 expand_mode = 1
 stretch_mode = 6
 
+[node name="DarkVeil" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+color = Color(0.03, 0.025, 0.02, 0.56)
+
+[node name="LeftHeroArt" type="TextureRect" parent="."]
+modulate = Color(0.92, 0.88, 0.82, 0.88)
+layout_mode = 1
+anchors_preset = 4
+anchor_top = 0.5
+anchor_bottom = 0.5
+offset_left = 18.0
+offset_top = -220.0
+offset_right = 338.0
+offset_bottom = 220.0
+grow_vertical = 2
+mouse_filter = 2
+expand_mode = 1
+stretch_mode = 5
+
+[node name="RightHeroArt" type="TextureRect" parent="."]
+modulate = Color(0.95, 0.82, 0.78, 0.88)
+layout_mode = 1
+anchors_preset = 6
+anchor_left = 1.0
+anchor_top = 0.5
+anchor_right = 1.0
+anchor_bottom = 0.5
+offset_left = -338.0
+offset_top = -220.0
+offset_right = -18.0
+offset_bottom = 220.0
+grow_horizontal = 0
+grow_vertical = 2
+mouse_filter = 2
+expand_mode = 1
+stretch_mode = 5
+flip_h = true
+
 [node name="CenterBox" type="CenterContainer" parent="."]
 layout_mode = 1
 anchors_preset = 15
@@ -34,76 +78,101 @@ grow_horizontal = 2
 grow_vertical = 2
 
 [node name="Card" type="PanelContainer" parent="CenterBox"]
-custom_minimum_size = Vector2(540, 510)
+custom_minimum_size = Vector2(580, 520)
 layout_mode = 2
 
 [node name="VBox" type="VBoxContainer" parent="CenterBox/Card"]
 layout_mode = 2
-theme_override_constants/separation = 12
+theme_override_constants/separation = 11
 alignment = 1
 
 [node name="Badge" type="Label" parent="CenterBox/Card/VBox"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.95, 0.78, 0.22, 1)
-theme_override_font_sizes/font_size = 13
-text = "GODOT 4 • 2D ІЗОМЕТРИЧНА ТАКТИЧНА АРЕНА"
+theme_override_colors/font_color = Color(0.88, 0.72, 0.32, 0.95)
+theme_override_font_sizes/font_size = 12
+text = "✦  2D ІЗОМЕТРИЧНА ТАКТИЧНА АРЕНА  ✦"
 horizontal_alignment = 1
 
 [node name="Title" type="Label" parent="CenterBox/Card/VBox"]
 layout_mode = 2
-theme_override_colors/font_color = Color(1, 0.92, 0.56, 1)
-theme_override_font_sizes/font_size = 52
+theme_override_colors/font_color = Color(1, 0.91, 0.54, 1)
+theme_override_colors/font_outline_color = Color(0.14, 0.08, 0.03, 1)
+theme_override_colors/font_shadow_color = Color(0, 0, 0, 0.82)
+theme_override_constants/outline_size = 6
+theme_override_constants/shadow_offset_x = 0
+theme_override_constants/shadow_offset_y = 4
+theme_override_font_sizes/font_size = 60
 text = "FATEHEX"
+horizontal_alignment = 1
+
+[node name="Ornament" type="Label" parent="CenterBox/Card/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.76, 0.58, 0.24, 0.85)
+theme_override_font_sizes/font_size = 12
+text = "━━━━━━━━━━  ❖  ━━━━━━━━━━"
 horizontal_alignment = 1
 
 [node name="Subtitle" type="Label" parent="CenterBox/Card/VBox"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.82, 0.86, 0.94, 1)
-theme_override_font_sizes/font_size = 15
-text = "4 Фракції • 28 Воїнів • 20 Героїв • 32 Закляття • Таланти"
+theme_override_colors/font_color = Color(0.86, 0.82, 0.72, 0.95)
+theme_override_font_sizes/font_size = 14
+text = "4 Фракції  •  28 Воїнів  •  20 Героїв  •  32 Закляття"
 horizontal_alignment = 1
 
 [node name="Spacer" type="Control" parent="CenterBox/Card/VBox"]
-custom_minimum_size = Vector2(0, 10)
+custom_minimum_size = Vector2(0, 8)
 layout_mode = 2
 
 [node name="BtnDraftAI" type="Button" parent="CenterBox/Card/VBox"]
-custom_minimum_size = Vector2(0, 54)
+custom_minimum_size = Vector2(0, 62)
 layout_mode = 2
-theme_override_font_sizes/font_size = 18
-text = "⚔️ Дуель проти ШІ (Повний Драфт T1–T7)"
+theme_override_font_sizes/font_size = 19
+text = "⚔️  ДУЕЛЬ ПРОТИ ШІ  •  Повний Драфт T1–T7"
 
 [node name="BtnTutorial" type="Button" parent="CenterBox/Card/VBox"]
-custom_minimum_size = Vector2(0, 48)
+custom_minimum_size = Vector2(0, 52)
 layout_mode = 2
 theme_override_font_sizes/font_size = 16
-text = "🎓 Коротке Навчання (2v2 — основи бою)"
+text = "🎓  Коротке Навчання  (2×2 — основи бою)"
 
-[node name="BtnHotSeat" type="Button" parent="CenterBox/Card/VBox"]
+[node name="SecondaryRow" type="HBoxContainer" parent="CenterBox/Card/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="BtnHotSeat" type="Button" parent="CenterBox/Card/VBox/SecondaryRow"]
 custom_minimum_size = Vector2(0, 48)
 layout_mode = 2
-theme_override_font_sizes/font_size = 16
-text = "👥 1 на 1 Hot-Seat (Два гравці)"
-
-[node name="BtnQuick3v3" type="Button" parent="CenterBox/Card/VBox"]
-custom_minimum_size = Vector2(0, 44)
-layout_mode = 2
+size_flags_horizontal = 3
 theme_override_font_sizes/font_size = 15
-text = "⚡ Швидка тестова арена 3v3"
+text = "👥  1 на 1 Hot-Seat"
 
-[node name="VolRow" type="HBoxContainer" parent="CenterBox/Card/VBox"]
+[node name="BtnQuick3v3" type="Button" parent="CenterBox/Card/VBox/SecondaryRow"]
+custom_minimum_size = Vector2(0, 48)
 layout_mode = 2
-theme_override_constants/separation = 10
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 15
+text = "⚡  Швидка арена 3×3"
+
+[node name="Spacer2" type="Control" parent="CenterBox/Card/VBox"]
+custom_minimum_size = Vector2(0, 4)
+layout_mode = 2
+
+[node name="VolPanel" type="PanelContainer" parent="CenterBox/Card/VBox"]
+layout_mode = 2
+
+[node name="VolRow" type="HBoxContainer" parent="CenterBox/Card/VBox/VolPanel"]
+layout_mode = 2
+theme_override_constants/separation = 12
 alignment = 1
 
-[node name="VolLabel" type="Label" parent="CenterBox/Card/VBox/VolRow"]
-custom_minimum_size = Vector2(145, 0)
+[node name="VolLabel" type="Label" parent="CenterBox/Card/VBox/VolPanel/VolRow"]
+custom_minimum_size = Vector2(150, 0)
 layout_mode = 2
 theme_override_font_sizes/font_size = 14
 text = "🔊 Гучність: 85%"
 
-[node name="VolSlider" type="HSlider" parent="CenterBox/Card/VBox/VolRow"]
-custom_minimum_size = Vector2(260, 28)
+[node name="VolSlider" type="HSlider" parent="CenterBox/Card/VBox/VolPanel/VolRow"]
+custom_minimum_size = Vector2(260, 26)
 layout_mode = 2
 size_flags_horizontal = 3
 max_value = 100.0
