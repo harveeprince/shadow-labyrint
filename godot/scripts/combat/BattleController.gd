@@ -1258,7 +1258,7 @@ func _show_end_overlay(win_side: int) -> void:
 	turn_order_bg.visible = false
 	btn_new_draft.visible = (MatchState.mode != "tutorial")
 	end_overlay.visible = true
-	if MatchState.mode == "tutorial" and win_side == 0 and DisplayServer.get_name() != "headless" and not get_tree().root.has_node("QAPlaytestRunner"):
+	if MatchState.mode == "tutorial" and win_side == 0 and not MatchState.is_automated_test_runner(get_tree()):
 		_auto_return_to_menu_after_tutorial()
 
 

@@ -18,6 +18,15 @@ static var p2_build: Dictionary = {}
 const PROFILE_PATH: String = "user://profile.cfg"
 
 
+static func is_automated_test_runner(tree: SceneTree) -> bool:
+	if DisplayServer.get_name() == "headless":
+		return true
+	if tree != null and tree.get_script() != null:
+		return true
+	var args: PackedStringArray = OS.get_cmdline_args()
+	return args.has("-s") or args.has("--script")
+
+
 static func is_tutorial_completed() -> bool:
 	var cfg: ConfigFile = ConfigFile.new()
 	if cfg.load(PROFILE_PATH) != OK:

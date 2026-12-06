@@ -28,11 +28,9 @@ var _idle_t: float = 0.0
 func _ready() -> void:
 	theme = ThemeBuilder.get_theme()
 	# First-time player experience: auto-launch short 2v2 Tutorial with animated intro banner
-	var is_headless: bool = (DisplayServer.get_name() == "headless")
-	var is_qa_run: bool = get_tree().root.has_node("QAPlaytestRunner")
 	if not MatchState.first_boot_checked:
 		MatchState.first_boot_checked = true
-		if not is_headless and not is_qa_run and not MatchState.is_tutorial_completed():
+		if not MatchState.is_automated_test_runner(get_tree()) and not MatchState.is_tutorial_completed():
 			call_deferred("_launch_first_time_tutorial")
 			return
 	_apply_ornate_menu_styling()
