@@ -248,7 +248,21 @@ func _cancel_pending_spell() -> void:
 	_set_log("Каст скасовано.")
 
 
+var _hero_idle_t: float = 0.0
+
+
 func _process(delta: float) -> void:
+	# Gentle breathing idle for full-body flank heroes
+	_hero_idle_t += delta * 2.4
+	var hb: float = 1.0 + sin(_hero_idle_t) * 0.022
+	if hero_left != null and hero_left.has_meta("hero_spr"):
+		var sl: Sprite2D = hero_left.get_meta("hero_spr") as Sprite2D
+		var bs: float = float(hero_left.get_meta("base_scale", 1.0))
+		sl.scale = Vector2(bs / hb, bs * hb)
+	if hero_right != null and hero_right.has_meta("hero_spr"):
+		var sr: Sprite2D = hero_right.get_meta("hero_spr") as Sprite2D
+		var bs2: float = float(hero_right.get_meta("base_scale", 1.0))
+		sr.scale = Vector2(bs2 / hb, bs2 * hb)
 	# Mobile long-press (>= 0.35s) opens classic HoMM3 Unit Inspector
 	if _long_press_active and not _touch_dragged and _touch_points.size() == 1:
 		_long_press_timer += delta
@@ -634,48 +648,91 @@ func _setup_drafted_battle() -> void:
 func _spawn_hero_node(hero_id: String, display_name: String, side: int, pos: Vector2, fallback_unit_id: String = "") -> Node2D:
 	var h: Node2D = Node2D.new()
 	h.position = pos
+	h.z_index = 6
 
+	var hero_def: Dictionary = loader.get_hero(hero_id)
+	var faction: String = str(hero_def.get("faction", "humans"))
+	var idle_path: String = "res://assets/heroes/sprites/%s_idle.png" % hero_id
+	var cast_path: String = "res://assets/heroes/sprites/%s_cast.png" % hero_id
+	if not ResourceLoader.exists(idle_path):
+		idle_path = "res://assets/heroes/sprites/%s_idle.png" % faction
+		cast_path = "res://assets/heroes/sprites/%s_cast.png" % faction
+
+	var has_full_body: bool = ResourceLoader.exists(idle_path)
+
+	# Ground shadow ellipse
 	var sh: Polygon2D = Polygon2D.new()
 	var spts: PackedVector2Array = PackedVector2Array()
-	for i in range(16):
-		var a: float = float(i) / 16.0 * TAU
-		spts.append(Vector2(cos(a) * 40.0, sin(a) * 16.0 + 36.0))
+	for i in range(20):
+		var a: float = float(i) / 20.0 * TAU
+		spts.append(Vector2(cos(a) * 44.0, sin(a) * 16.0 + 44.0))
 	sh.polygon = spts
-	sh.color = Color(0.0, 0.0, 0.0, 0.55)
+	sh.color = Color(0.0, 0.0, 0.0, 0.58)
 	h.add_child(sh)
 
-	var ring: Polygon2D = Polygon2D.new()
-	var rpts: PackedVector2Array = PackedVector2Array()
-	for i in range(32):
-		var a: float = float(i) / 32.0 * TAU
-		rpts.append(Vector2(cos(a) * 44.0, sin(a) * 44.0))
-	ring.polygon = rpts
-	ring.color = Color(0.95, 0.74, 0.16, 1.0) if side == 0 else Color(0.92, 0.24, 0.24, 1.0)
-	h.add_child(ring)
+	if has_full_body:
+		# HoMM3-style team base ring at feet
+		var ring: Line2D = Line2D.new()
+		ring.width = 3.0
+		ring.default_color = Color(0.98, 0.78, 0.18, 0.92) if side == 0 else Color(0.95, 0.26, 0.24, 0.92)
+		var rpts: PackedVector2Array = PackedVector2Array()
+		for i in range(29):
+			var a: float = float(i) / 28.0 * TAU
+			rpts.append(Vector2(cos(a) * 42.0, sin(a) * 15.0 + 44.0))
+		ring.points = rpts
+		h.add_child(ring)
 
-	var spr: Sprite2D = Sprite2D.new()
-	var tex_path: String = "res://assets/heroes/%s.png" % hero_id
-	if not ResourceLoader.exists(tex_path) and fallback_unit_id != "":
-		tex_path = "res://assets/units/%s.png" % fallback_unit_id
-	if ResourceLoader.exists(tex_path):
-		var tex: Texture2D = load(tex_path)
-		if tex:
-			spr.texture = tex
-			var s: float = 80.0 / maxf(1.0, float(tex.get_width()))
-			spr.scale = Vector2(s, s)
-			if side == 1:
-				spr.flip_h = true
-			var shader: Shader = Shader.new()
-			shader.code = UnitNode.CIRCLE_SHADER_CODE
-			var mat: ShaderMaterial = ShaderMaterial.new()
-			mat.shader = shader
-			spr.material = mat
-	h.add_child(spr)
+		var idle_tex: Texture2D = load(idle_path) as Texture2D
+		var cast_tex: Texture2D = (load(cast_path) as Texture2D) if ResourceLoader.exists(cast_path) else idle_tex
+		var spr: Sprite2D = Sprite2D.new()
+		spr.texture = idle_tex
+		var target_h: float = 148.0
+		var base_s: float = target_h / maxf(1.0, float(idle_tex.get_height()))
+		spr.scale = Vector2(base_s, base_s)
+		spr.offset = Vector2(0, -float(idle_tex.get_height()) * 0.45)
+		spr.position = Vector2(0, 44.0)
+		if side == 1:
+			spr.flip_h = true
+		h.add_child(spr)
+
+		h.set_meta("hero_spr", spr)
+		h.set_meta("idle_tex", idle_tex)
+		h.set_meta("cast_tex", cast_tex)
+		h.set_meta("base_scale", base_s)
+		h.set_meta("side", side)
+	else:
+		var ring: Polygon2D = Polygon2D.new()
+		var rpts: PackedVector2Array = PackedVector2Array()
+		for i in range(32):
+			var a: float = float(i) / 32.0 * TAU
+			rpts.append(Vector2(cos(a) * 44.0, sin(a) * 44.0))
+		ring.polygon = rpts
+		ring.color = Color(0.95, 0.74, 0.16, 1.0) if side == 0 else Color(0.92, 0.24, 0.24, 1.0)
+		h.add_child(ring)
+
+		var spr: Sprite2D = Sprite2D.new()
+		var tex_path: String = "res://assets/heroes/%s.png" % hero_id
+		if not ResourceLoader.exists(tex_path) and fallback_unit_id != "":
+			tex_path = "res://assets/units/%s.png" % fallback_unit_id
+		if ResourceLoader.exists(tex_path):
+			var tex: Texture2D = load(tex_path)
+			if tex:
+				spr.texture = tex
+				var s: float = 80.0 / maxf(1.0, float(tex.get_width()))
+				spr.scale = Vector2(s, s)
+				if side == 1:
+					spr.flip_h = true
+				var shader: Shader = Shader.new()
+				shader.code = UnitNode.CIRCLE_SHADER_CODE
+				var mat: ShaderMaterial = ShaderMaterial.new()
+				mat.shader = shader
+				spr.material = mat
+		h.add_child(spr)
 
 	var lbl: Label = Label.new()
 	lbl.text = display_name
-	lbl.position = Vector2(-68, 46)
-	lbl.size = Vector2(136, 22)
+	lbl.position = Vector2(-78, 56)
+	lbl.size = Vector2(156, 22)
 	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	lbl.add_theme_font_size_override("font_size", 13)
 	lbl.add_theme_color_override("font_color", Color(1.0, 0.94, 0.56) if side == 0 else Color(1.0, 0.6, 0.6))
@@ -690,33 +747,63 @@ func _spawn_hero_node(hero_id: String, display_name: String, side: int, pos: Vec
 func _animate_hero_cast(hero_node: Node2D, aura_color: Color) -> void:
 	if hero_node == null:
 		return
+	var side_i: int = int(hero_node.get_meta("side", 0))
+	var cast_dir: float = 1.0 if side_i == 0 else -1.0
+
+	# Swap to full-body casting pose sprite!
+	var spr: Sprite2D = (hero_node.get_meta("hero_spr") as Sprite2D) if hero_node.has_meta("hero_spr") else null
+	if spr != null and hero_node.has_meta("cast_tex"):
+		spr.texture = hero_node.get_meta("cast_tex") as Texture2D
+
+	# Burst arcane particles from raised staff / casting hand
 	var p: CPUParticles2D = CPUParticles2D.new()
+	p.position = Vector2(28.0 * cast_dir, -34.0)
 	p.emitting = true
 	p.one_shot = true
-	p.explosiveness = 0.9
-	p.amount = 24
-	p.lifetime = 0.45
+	p.explosiveness = 0.92
+	p.amount = 30
+	p.lifetime = 0.50
 	p.spread = 180.0
 	p.initial_velocity_min = 45.0
-	p.initial_velocity_max = 110.0
+	p.initial_velocity_max = 125.0
 	p.scale_amount_min = 4.0
-	p.scale_amount_max = 8.0
+	p.scale_amount_max = 8.5
 	p.color = aura_color
 	hero_node.add_child(p)
-	get_tree().create_timer(0.6).timeout.connect(p.queue_free)
+	get_tree().create_timer(0.65).timeout.connect(p.queue_free)
 
+	# Glowing magic circle flash at hero's feet
+	var m_ring: Line2D = Line2D.new()
+	m_ring.width = 4.0
+	m_ring.default_color = aura_color
+	var mr_pts: PackedVector2Array = PackedVector2Array()
+	for i in range(25):
+		var a: float = float(i) / 24.0 * TAU
+		mr_pts.append(Vector2(cos(a) * 52.0, sin(a) * 19.0 + 44.0))
+	m_ring.points = mr_pts
+	hero_node.add_child(m_ring)
+	var rtw: Tween = create_tween()
+	rtw.tween_property(m_ring, "modulate:a", 0.0, 0.48 / UnitNode.anim_speed)
+	rtw.tween_callback(m_ring.queue_free)
+
+	var orig_p: Vector2 = hero_node.position
 	var orig_s: Vector2 = hero_node.scale
 	var orig_m: Color = hero_node.modulate
 	var tw: Tween = create_tween()
 	tw.set_parallel(true)
-	tw.tween_property(hero_node, "scale", orig_s * 1.16, 0.14).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	tw.tween_property(hero_node, "modulate", Color(1.35, 1.35, 1.45, 1.0), 0.14)
+	tw.tween_property(hero_node, "position", orig_p + Vector2(14.0 * cast_dir, -6.0), 0.16 / UnitNode.anim_speed).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_property(hero_node, "scale", orig_s * 1.12, 0.16 / UnitNode.anim_speed).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_property(hero_node, "modulate", Color(1.32, 1.32, 1.42, 1.0), 0.16 / UnitNode.anim_speed)
 	await tw.finished
+	await get_tree().create_timer(0.18 / UnitNode.anim_speed).timeout
 	var tw2: Tween = create_tween()
 	tw2.set_parallel(true)
-	tw2.tween_property(hero_node, "scale", orig_s, 0.16)
-	tw2.tween_property(hero_node, "modulate", orig_m, 0.16)
+	tw2.tween_property(hero_node, "position", orig_p, 0.18 / UnitNode.anim_speed)
+	tw2.tween_property(hero_node, "scale", orig_s, 0.18 / UnitNode.anim_speed)
+	tw2.tween_property(hero_node, "modulate", orig_m, 0.18 / UnitNode.anim_speed)
 	await tw2.finished
+	if spr != null and hero_node.has_meta("idle_tex"):
+		spr.texture = hero_node.get_meta("idle_tex") as Texture2D
 
 
 func _spawn_ruin_prop(cell: Vector2i, prop_idx: int = 0) -> void:
@@ -1554,8 +1641,8 @@ func _cast_pending_spell(cell: Vector2i) -> void:
 		if str(sp.get("school", "")) == "air":
 			_spawn_lightning_vfx(target.position)
 		elif caster_hero:
-			var ox: float = 36.0 if caster_side == 0 else -36.0
-			await _animate_projectile(caster_hero.position + Vector2(ox, 44), target.position, col)
+			var ox: float = 34.0 if caster_side == 0 else -34.0
+			await _animate_projectile(caster_hero.position + Vector2(ox, -16), target.position, col)
 		_shake_camera(7.0)
 		var killed: int = _apply_spell_damage_to_unit(target, power, col)
 		await get_tree().create_timer(0.35).timeout
@@ -1564,8 +1651,8 @@ func _cast_pending_spell(cell: Vector2i) -> void:
 	elif sp_type == "aoe_damage":
 		var center_pos: Vector2 = HexMath.hex_to_iso(cell, board.hex_radius)
 		if caster_hero:
-			var ox: float = 36.0 if caster_side == 0 else -36.0
-			await _animate_projectile(caster_hero.position + Vector2(ox, 44), center_pos, col)
+			var ox: float = 34.0 if caster_side == 0 else -34.0
+			await _animate_projectile(caster_hero.position + Vector2(ox, -16), center_pos, col)
 		_spawn_fireball_vfx(center_pos, col)
 		_shake_camera(9.0)
 		var area: Array[Vector2i] = [cell]
