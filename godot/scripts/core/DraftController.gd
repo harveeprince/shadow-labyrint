@@ -184,6 +184,14 @@ func _render_step() -> void:
 		btn_next.text = "Далі: Артефакти →"
 		btn_next.disabled = (picked_spells.size() < 3)
 
+		var grid: GridContainer = GridContainer.new()
+		grid.columns = 3
+		grid.add_theme_constant_override("h_separation", 14)
+		grid.add_theme_constant_override("v_separation", 12)
+		grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		grid.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		content_box.add_child(grid)
+
 		for sp in spell_options:
 			var sid: String = str(sp.get("id", ""))
 			var is_sel: bool = picked_spells.has(sid)
@@ -192,15 +200,17 @@ func _render_step() -> void:
 				int(sp.get("level", 1)), int(sp.get("mana", 10)),
 				str(sp.get("desc", ""))
 			]
-			var card := _make_card_button(txt, "", is_sel, 210, 240)
+			var card: Button = _make_card_button(txt, "", is_sel, 340, 195, CardArt.get_spell_emblem(str(sp.get("school", "fire"))))
+			card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			card.pressed.connect(func() -> void:
+				SoundFX.play(self, "click")
 				if is_sel:
 					picked_spells.erase(sid)
 				elif picked_spells.size() < 3:
 					picked_spells.append(sid)
 				_render_step()
 			)
-			content_box.add_child(card)
+			grid.add_child(card)
 
 	elif step == 9:
 		title_label.text = "%s — Артефакти (обери 1 сет)" % p_tag
@@ -214,8 +224,9 @@ func _render_step() -> void:
 			var is_sel: bool = (aid == selected_art_id)
 			var items: Array = aset.get("items", [])
 			var txt: String = "%s %s\n\n• %s" % [str(aset.get("icon", "🧰")), str(aset.get("name", "")), "\n• ".join(items)]
-			var card := _make_card_button(txt, "", is_sel, 320, 260)
+			var card: Button = _make_card_button(txt, "", is_sel, 340, 290, CardArt.get_artifact_emblem(aid))
 			card.pressed.connect(func() -> void:
+				SoundFX.play(self, "click")
 				selected_art_id = aid
 				_render_step()
 			)
@@ -232,8 +243,9 @@ func _render_step() -> void:
 			var tid: String = str(t.get("id", ""))
 			var is_sel: bool = picked_talents.has(tid)
 			var txt: String = "%s %s\n\n%s" % [str(t.get("icon", "⭐")), str(t.get("name", "")), str(t.get("desc", ""))]
-			var card := _make_card_button(txt, "", is_sel, 260, 230)
+			var card: Button = _make_card_button(txt, "", is_sel, 260, 260, CardArt.get_talent_emblem(tid))
 			card.pressed.connect(func() -> void:
+				SoundFX.play(self, "click")
 				if is_sel:
 					picked_talents.erase(tid)
 				elif picked_talents.size() < 2:
@@ -243,18 +255,21 @@ func _render_step() -> void:
 			content_box.add_child(card)
 
 
-func _make_card_button(label_text: String, tex_path: String, is_selected: bool, min_w: int, min_h: int) -> Button:
-	var btn := Button.new()
+func _make_card_button(label_text: String, tex_path: String, is_selected: bool, min_w: int, min_h: int, fallback_tex: Texture2D = null) -> Button:
+	var btn: Button = Button.new()
 	btn.custom_minimum_size = Vector2(min_w, min_h)
 	btn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	btn.text = ("✅ " if is_selected else "") + label_text
+	var final_tex: Texture2D = fallback_tex
 	if tex_path != "" and ResourceLoader.exists(tex_path):
-		var tex: Texture2D = load(tex_path)
-		if tex:
-			btn.icon = tex
-			btn.expand_icon = true
-			btn.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
-			btn.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
+		var loaded: Texture2D = load(tex_path)
+		if loaded:
+			final_tex = loaded
+	if final_tex != null:
+		btn.icon = final_tex
+		btn.expand_icon = (tex_path != "")
+		btn.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		btn.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
 	if is_selected:
 		btn.modulate = Color(1.0, 0.94, 0.62, 1.0)
 	return btn

@@ -9,9 +9,17 @@ var obstacles: Dictionary = {}       # Vector2i -> true
 var reachable: Dictionary = {}       # Vector2i -> { dist, parent }
 var attackable: Dictionary = {}      # Vector2i -> "melee" | "ranged"
 var aoe_preview: Dictionary = {}     # Vector2i -> true (AoE radius preview)
+var spell_targets: Dictionary = {}   # Vector2i -> true (Valid spell target highlight)
 var deploy_cells: Dictionary = {}    # Vector2i -> true (Pre-battle deployment zone)
 var active_cell: Vector2i = Vector2i(-1, -1)
 var hover_cell: Vector2i = Vector2i(-1, -1)
+var _pulse_t: float = 0.0
+
+
+func _process(delta: float) -> void:
+	if active_cell != Vector2i(-1, -1) or not deploy_cells.is_empty() or not spell_targets.is_empty():
+		_pulse_t += delta * 5.0
+		queue_redraw()
 
 # Hover movement path & attack arrow previews
 var path_preview: Array[Vector2i] = []
@@ -37,21 +45,26 @@ func _draw() -> void:
 			var line_col: Color = Color(0.76, 0.68, 0.48, 0.20)
 			var line_w: float = 1.0
 
+			var pulse: float = 0.5 + 0.5 * sin(_pulse_t)
 			if aoe_preview.has(cell):
 				fill_col = Color(0.95, 0.38, 0.08, 0.44)
 				line_col = Color(1.0, 0.82, 0.28, 0.96)
 				line_w = 2.6
+			elif spell_targets.has(cell):
+				fill_col = Color(0.55, 0.28, 0.96, 0.36 + pulse * 0.16)
+				line_col = Color(0.84, 0.65, 1.0, 0.95)
+				line_w = 2.6
 			elif deploy_cells.has(cell):
-				fill_col = Color(0.88, 0.72, 0.22, 0.34 if cell == hover_cell else 0.16)
-				line_col = Color(0.98, 0.84, 0.36, 0.86)
-				line_w = 2.4 if cell == hover_cell else 1.5
+				fill_col = Color(0.95, 0.78, 0.18, 0.46 if cell == hover_cell else (0.24 + pulse * 0.12))
+				line_col = Color(1.0, 0.92, 0.42, 0.96)
+				line_w = 3.0 if cell == hover_cell else 2.2
 			elif obstacles.has(cell):
 				fill_col = Color(0.05, 0.05, 0.04, 0.28)
 				line_col = Color(0.42, 0.38, 0.32, 0.28)
 			elif cell == active_cell:
-				fill_col = Color(0.95, 0.76, 0.20, 0.34)
-				line_col = Color(1.0, 0.92, 0.50, 0.98)
-				line_w = 2.8
+				fill_col = Color(1.0, 0.84, 0.20, 0.30 + pulse * 0.26)
+				line_col = Color(1.0, 0.96, 0.58, 1.0)
+				line_w = 3.4
 			elif attackable.has(cell):
 				fill_col = Color(0.84, 0.14, 0.12, 0.46 if cell == hover_cell else 0.26)
 				line_col = Color(1.0, 0.40, 0.32, 0.96)

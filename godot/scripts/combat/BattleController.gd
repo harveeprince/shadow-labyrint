@@ -27,6 +27,11 @@ extends Node2D
 @onready var btn_new_draft: Button = $HUD/EndOverlay/Center/Card/VBox/BtnNewDraft
 @onready var btn_end_menu: Button = $HUD/EndOverlay/Center/Card/VBox/BtnEndMenu
 
+@onready var mini_log_label: Label = $HUD/MiniLogBg/MiniLogLabel
+@onready var inspector_card: PanelContainer = $HUD/InspectorCard
+@onready var insp_title: Label = $HUD/InspectorCard/VBox/InspTitle
+@onready var insp_body: Label = $HUD/InspectorCard/VBox/InspBody
+
 var loader: DataLoader = DataLoader.new()
 var units: Array[UnitNode] = []
 var active_unit: UnitNode = null
@@ -39,6 +44,10 @@ var is_deploying: bool = false
 var deploy_side: int = 0
 var deploy_selected_unit: UnitNode = null
 var spells_cast_count: int = 0
+var _log_history: Array[String] = []
+var _long_press_timer: float = 0.0
+var _long_press_active: bool = false
+var _long_press_pos: Vector2 = Vector2.ZERO
 
 # Per-side resolved build state (index 0 = P1, index 1 = P2)
 var side_stats: Array[Dictionary] = [{}, {}]
@@ -97,7 +106,8 @@ func _ready() -> void:
 
 	btn_confirm_attack.visible = false
 	btn_cancel_attack.visible = false
-	confirm_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	btn_cancel_attack.pressed.connect(_cancel_pending_spell)
+	confirm_bar.mouse_filter = Control.MOUSE_FILTER_PASS
 	confirm_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 	_apply_mobile_safe_area()
@@ -165,7 +175,71 @@ func _zoom_step(factor: float) -> void:
 func _clear_pending_attack() -> void:
 	_pending_attack.clear()
 	confirm_bar.visible = false
+	btn_cancel_attack.visible = false
+	board.spell_targets.clear()
 	board.clear_hover_arrows()
+
+
+func _cancel_pending_spell() -> void:
+	if pending_spell == "":
+		return
+	pending_spell = ""
+	board.aoe_preview.clear()
+	board.spell_targets.clear()
+	confirm_bar.visible = false
+	btn_cancel_attack.visible = false
+	_refresh_highlights()
+	_set_log("Каст скасовано.")
+
+
+func _process(delta: float) -> void:
+	# Mobile long-press (>= 0.35s) opens classic HoMM3 Unit Inspector
+	if _long_press_active and not _touch_dragged and _touch_points.size() == 1:
+		_long_press_timer += delta
+		if _long_press_timer >= 0.35 and not inspector_card.visible:
+			_show_inspector_at_screen_pos(_long_press_pos)
+
+
+func _show_inspector_at_screen_pos(screen_pos: Vector2) -> void:
+	var world_pos: Vector2 = get_canvas_transform().affine_inverse() * screen_pos
+	var local_pos: Vector2 = board.to_local(world_pos)
+	var cell: Vector2i = HexMath.iso_to_hex(local_pos, board.hex_radius)
+	var u: UnitNode = _get_unit_at(cell, true)
+	if u == null:
+		return
+	var d: Dictionary = u.def
+	var st: Dictionary = u.to_rule_state()
+	var total_atk: int = int(d.get("attack", 8)) + int(st["hero_atk"]) + int(st["buff_atk"])
+	var total_def: int = int(d.get("defense", 8)) + int(st["hero_def"]) + int(st["buff_def"])
+	var owner_name: String = hero_names[u.side]
+	var status_str: String = "☠️ ЗАГИБЛИЙ (можна воскресити)" if u.count <= 0 else ("Кількість: %d / %d  •  HP: %d / %d" % [u.count, u.initial_count, u.top_hp, int(d.get("hp", 10))])
+	var effects: Array[String] = []
+	if u.haste_turns > 0: effects.append("💨 Прискорення (%d х.)" % u.haste_turns)
+	if u.chill_turns > 0: effects.append("❄️ Сповільнення (%d х.)" % u.chill_turns)
+	if u.buff_atk_turns > 0: effects.append("%s Атака %+d (%d х.)" % ["🩸" if u.buff_atk_val > 0 else "💧", u.buff_atk_val, u.buff_atk_turns])
+	if u.buff_def_turns > 0: effects.append("🪨 Захист +%d (%d х.)" % [u.buff_def_val, u.buff_def_turns])
+	if u.shield_turns > 0: effects.append("🛡️ Кам'яний щит -25%% (%d х.)" % u.shield_turns)
+	if u.fire_shield_turns > 0: effects.append("🔥 Вогняний щит 25%% (%d х.)" % u.fire_shield_turns)
+	if u.curse_turns > 0: effects.append("☠️ Прокляття: мін. урон (%d х.)" % u.curse_turns)
+	if u.blind_turns > 0: effects.append("🙈 Осліплення (%d х.)" % u.blind_turns)
+	if u.fortune_turns > 0: effects.append("🍀 Вдалий удар +35%% (%d х.)" % u.fortune_turns)
+	if u.precision_turns > 0: effects.append("🎯 Влучність +30%% (%d х.)" % u.precision_turns)
+	var eff_block: String = ("\nЕфекти: " + ", ".join(effects)) if not effects.is_empty() else "\nЕфекти: немає"
+
+	insp_title.text = "%s %s (Tier %d)" % [str(d.get("icon", "⚔️")), str(d.get("name", "")), int(d.get("tier", 1))]
+	insp_body.text = "Армія: %s\n%s\n⚔️ Атака: %d (база %d + герой %+d)\n🛡️ Захист: %d (база %d + герой %+d)\n💥 Урон: %d–%d  •  👟 Швидкість: %d\n🏹 Стріли: %d  •  ✨ Опір магії: %d%%  •  🍀 Удача: %d%%\n📜 Здібність: %s%s" % [
+		owner_name, status_str,
+		total_atk, int(d.get("attack", 8)), int(st["hero_atk"]) + int(st["buff_atk"]),
+		total_def, int(d.get("defense", 8)), int(st["hero_def"]) + int(st["buff_def"]),
+		int(d.get("minDmg", 3)), int(d.get("maxDmg", 6)), u.get_effective_speed(),
+		u.ammo, u.get_effective_magic_resist(), u.get_effective_luck(),
+		str(d.get("ability", "—")), eff_block
+	]
+	inspector_card.visible = true
+
+
+func _hide_inspector() -> void:
+	inspector_card.visible = false
 
 
 func _apply_resolved_side(side: int, build: Dictionary) -> void:
@@ -205,10 +279,12 @@ func _start_battle() -> void:
 	winner = -1
 	round_num = 1
 	spells_cast_count = 0
+	_log_history.clear()
 	side_cast_this_round = [false, false]
 	pending_spell = ""
 	_spell_bar_owner = -1
 	end_overlay.visible = false
+	inspector_card.visible = false
 	_clear_pending_attack()
 	board.aoe_preview.clear()
 	board.deploy_cells.clear()
@@ -535,8 +611,11 @@ func _advance_turn() -> void:
 	)
 
 	active_unit = unacted[0] if not unacted.is_empty() else waited[0]
+	for u in units:
+		u.set_active_turn(u == active_unit)
 	pending_spell = ""
 	board.aoe_preview.clear()
+	board.spell_targets.clear()
 
 	# Blinded unit skips its turn
 	if active_unit.blind_turns > 0:
@@ -666,7 +745,27 @@ func _select_spell(spell_id: String) -> void:
 	pending_spell = spell_id
 	board.reachable.clear()
 	board.attackable.clear()
+	board.spell_targets.clear()
+	var sp_type: String = str(sp.get("type", "damage"))
+	if target_mode == "enemy":
+		for u in units:
+			if u.count > 0 and u.side != s:
+				board.spell_targets[u.cell] = true
+	elif target_mode == "ally":
+		for u in units:
+			if u.side == s and (u.count > 0 or sp_type == "resurrect"):
+				board.spell_targets[u.cell] = true
+	elif target_mode == "empty_hex":
+		for r in range(HexMath.ROWS):
+			for c in range(HexMath.COLS):
+				var hc: Vector2i = Vector2i(c, r)
+				if not board.obstacles.has(hc) and _get_unit_at(hc) == null:
+					board.spell_targets[hc] = true
 	board.queue_redraw()
+	confirm_label.text = "%s %s (%d мани): обери підсвічену ціль!" % [str(sp.get("icon", "🔮")), str(sp.get("name", "")), cost]
+	btn_cancel_attack.text = "✕ Скасувати"
+	btn_cancel_attack.visible = true
+	confirm_bar.visible = true
 	_set_log("%s %s (%d мани): %s" % [str(sp.get("icon", "🔮")), str(sp.get("name", "")), cost, str(sp.get("desc", "Оберіть ціль"))])
 
 
@@ -732,6 +831,13 @@ func _unhandled_input(event: InputEvent) -> void:
 		if te.pressed:
 			_touch_points[te.index] = te.position
 			_touch_dragged = false
+			if _touch_points.size() == 1:
+				_long_press_active = true
+				_long_press_timer = 0.0
+				_long_press_pos = te.position
+			else:
+				_long_press_active = false
+				_hide_inspector()
 			if _touch_points.size() == 2:
 				var keys: Array = _touch_points.keys()
 				var p0: Vector2 = _touch_points[keys[0]]
@@ -740,6 +846,10 @@ func _unhandled_input(event: InputEvent) -> void:
 				_pinch_start_zoom = camera.zoom
 		else:
 			_touch_points.erase(te.index)
+			_long_press_active = false
+			if inspector_card.visible:
+				_hide_inspector()
+				_touch_dragged = true
 			if _touch_points.size() < 2:
 				_pinch_start_dist = 0.0
 		return
@@ -755,7 +865,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			if _pinch_start_dist > 10.0:
 				camera.zoom = (_pinch_start_zoom * (cur_dist / _pinch_start_dist)).clamp(Vector2(0.85, 0.85), Vector2(2.1, 2.1))
 			_touch_dragged = true
-		elif _touch_points.size() == 1 and de.relative.length() > 2.5:
+		elif _touch_points.size() == 1 and de.relative.length() > 3.5:
+			_long_press_active = false
+			_hide_inspector()
 			camera.position -= de.relative / camera.zoom
 			_touch_dragged = true
 		return
@@ -766,7 +878,13 @@ func _unhandled_input(event: InputEvent) -> void:
 			_zoom_step(1.1)
 		elif mb.button_index == MOUSE_BUTTON_WHEEL_DOWN and mb.pressed:
 			_zoom_step(0.91)
-		elif mb.button_index == MOUSE_BUTTON_RIGHT or mb.button_index == MOUSE_BUTTON_MIDDLE:
+		elif mb.button_index == MOUSE_BUTTON_RIGHT:
+			# Classic HoMM3: Hold RMB on any unit to inspect full stats, release to close!
+			if mb.pressed:
+				_show_inspector_at_screen_pos(mb.position)
+			else:
+				_hide_inspector()
+		elif mb.button_index == MOUSE_BUTTON_MIDDLE:
 			_panning = mb.pressed
 			_pan_start_mouse = mb.position
 			_pan_start_cam = camera.position
@@ -1037,6 +1155,9 @@ func _cast_pending_spell(cell: Vector2i) -> void:
 	is_busy = true
 	pending_spell = ""
 	board.aoe_preview.clear()
+	board.spell_targets.clear()
+	confirm_bar.visible = false
+	btn_cancel_attack.visible = false
 	side_mana[caster_side] -= cost
 	side_cast_this_round[caster_side] = true
 	spells_cast_count += 1
@@ -1313,6 +1434,12 @@ func _execute_attack(attacker: UnitNode, defender: UnitNode, move_cell: Vector2i
 		var path: Array[Vector2i] = HexMath.reconstruct_path(attacker.cell, move_cell, board.reachable)
 		await attacker.animate_walk_path(path, board.hex_radius)
 
+	# Show clear strike arrow during attack so it's always obvious WHO hits WHOM!
+	board.attack_arrow_from = attacker.cell
+	board.attack_arrow_to = defender.cell
+	board.attack_arrow_ranged = is_ranged
+	board.queue_redraw()
+
 	if is_ranged:
 		attacker.ammo = maxi(0, attacker.ammo - 1)
 		SoundFX.play(self, "ranged", -4.0)
@@ -1323,6 +1450,9 @@ func _execute_attack(attacker: UnitNode, defender: UnitNode, move_cell: Vector2i
 		await attacker.animate_attack_lunge(defender.position)
 		_spawn_slash_vfx(defender.position, attacker.position.x < defender.position.x)
 		SoundFX.play(self, "melee", -3.5)
+
+	board.clear_hover_arrows()
+	board.queue_redraw()
 
 	_shake_camera(5.5)
 	var roll: Dictionary = _compute_damage(attacker, defender, is_ranged)
@@ -1439,3 +1569,11 @@ func _on_defend_pressed() -> void:
 
 func _set_log(msg: String) -> void:
 	log_label.text = msg
+	_log_history.push_front(msg)
+	if _log_history.size() > 40:
+		_log_history.resize(40)
+	if mini_log_label:
+		var top4: Array[String] = []
+		for i in range(mini(4, _log_history.size())):
+			top4.append(_log_history[i])
+		mini_log_label.text = "\n".join(top4)

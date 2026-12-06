@@ -169,11 +169,24 @@ var _sprite: Sprite2D = null
 var _anim_sprite: AnimatedSprite2D = null
 var _walk_mat: ShaderMaterial = null
 var _count_label: Label
+var _status_bg: ColorRect
 var _status_label: Label
+var _active_ring: Polygon2D
+var _active_arrow: Label
 var _hp_fill: ColorRect
 var _idle_phase: float = 0.0
+var _active_pulse: float = 0.0
+var is_active_turn: bool = false
 var _is_walking: bool = false
 var _walk_timer: float = 0.0
+
+
+func set_active_turn(val: bool) -> void:
+	is_active_turn = val
+	if _active_ring:
+		_active_ring.visible = val and count > 0
+	if _active_arrow:
+		_active_arrow.visible = val and count > 0
 
 
 func setup(p_def: Dictionary, p_side: int, p_cell: Vector2i, p_count: int, hex_radius: float) -> void:
@@ -241,6 +254,17 @@ func _build_visuals() -> void:
 	shadow.polygon = pts
 	shadow.color = Color(0.0, 0.0, 0.0, 0.56)
 	add_child(shadow)
+
+	# 1b. Pulsing Active Turn Ring under feet (crystal-clear "WHO IS ACTING" indicator!)
+	_active_ring = Polygon2D.new()
+	var r_pts: PackedVector2Array = PackedVector2Array()
+	for i in range(28):
+		var a: float = float(i) / 28.0 * TAU
+		r_pts.append(Vector2(cos(a) * 44.0, sin(a) * 20.0))
+	_active_ring.polygon = r_pts
+	_active_ring.color = Color(1.0, 0.88, 0.22, 0.72) if side == 0 else Color(1.0, 0.30, 0.22, 0.72)
+	_active_ring.visible = false
+	add_child(_active_ring)
 
 	# 2. Visual root
 	_visual_root = Node2D.new()
@@ -349,14 +373,36 @@ func _build_visuals() -> void:
 	_count_label.add_theme_font_size_override("font_size", 12)
 	add_child(_count_label)
 
+	_status_bg = ColorRect.new()
+	_status_bg.position = Vector2(-56, 13)
+	_status_bg.size = Vector2(112, 24)
+	_status_bg.color = Color(0.04, 0.04, 0.06, 0.84)
+	_status_bg.visible = false
+	add_child(_status_bg)
+
 	_status_label = Label.new()
-	_status_label.position = Vector2(-40, 12)
-	_status_label.size = Vector2(80, 18)
+	_status_label.position = Vector2(-56, 13)
+	_status_label.size = Vector2(112, 24)
 	_status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_status_label.add_theme_font_size_override("font_size", 11)
+	_status_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_status_label.add_theme_font_size_override("font_size", 15)
+	_status_label.add_theme_color_override("font_color", Color(1.0, 0.96, 0.80))
 	_status_label.add_theme_color_override("font_outline_color", Color.BLACK)
-	_status_label.add_theme_constant_override("outline_size", 2)
+	_status_label.add_theme_constant_override("outline_size", 3)
 	add_child(_status_label)
+
+	# Floating bouncing pointer above active unit's head
+	_active_arrow = Label.new()
+	_active_arrow.text = "▼"
+	_active_arrow.position = Vector2(-18, -138 if _is_full_body else -94)
+	_active_arrow.size = Vector2(36, 28)
+	_active_arrow.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_active_arrow.add_theme_font_size_override("font_size", 22)
+	_active_arrow.add_theme_color_override("font_color", Color(1.0, 0.94, 0.30) if side == 0 else Color(1.0, 0.42, 0.32))
+	_active_arrow.add_theme_color_override("font_outline_color", Color.BLACK)
+	_active_arrow.add_theme_constant_override("outline_size", 4)
+	_active_arrow.visible = false
+	add_child(_active_arrow)
 
 
 func set_facing_toward(target_pos: Vector2) -> void:
@@ -425,6 +471,23 @@ func _process(delta: float) -> void:
 		if _walk_mat:
 			_walk_mat.set_shader_parameter("walk_active", 0.0)
 		return
+	if is_active_turn and count > 0:
+		_active_pulse += delta * 6.5
+		var p_val: float = 0.5 + 0.5 * sin(_active_pulse)
+		if _active_ring:
+			_active_ring.visible = true
+			_active_ring.scale = Vector2(0.92 + p_val * 0.16, 0.92 + p_val * 0.16)
+			_active_ring.modulate.a = 0.45 + p_val * 0.55
+		if _active_arrow:
+			_active_arrow.visible = true
+			var base_ay: float = -138.0 if _is_full_body else -94.0
+			_active_arrow.position.y = base_ay - p_val * 9.0
+	else:
+		if _active_ring:
+			_active_ring.visible = false
+		if _active_arrow:
+			_active_arrow.visible = false
+
 	var is_flying: bool = bool(def.get("isFlying", false))
 	if _is_walking:
 		_walk_timer += delta * 15.0
@@ -462,29 +525,34 @@ func refresh_badges() -> void:
 	if _count_label:
 		_count_label.text = str(count)
 	if _status_label:
-		var icons: String = ""
+		var parts: Array[String] = []
 		if count > 0:
-			if haste_turns > 0: icons += "💨"
-			if chill_turns > 0: icons += "❄️"
-			if buff_atk_turns > 0: icons += ("🩸" if buff_atk_val > 0 else "💧")
-			if buff_def_turns > 0: icons += "🪨"
-			if shield_turns > 0: icons += "🛡️"
-			if fire_shield_turns > 0: icons += "🔥"
-			if curse_turns > 0: icons += "☠️"
-			if blind_turns > 0: icons += "🙈"
-			if fortune_turns > 0: icons += "🍀"
-			if precision_turns > 0: icons += "🎯"
-		_status_label.text = icons
+			if haste_turns > 0: parts.append("💨%d" % haste_turns)
+			if chill_turns > 0: parts.append("❄️%d" % chill_turns)
+			if buff_atk_turns > 0: parts.append(("🩸%d" if buff_atk_val > 0 else "💧%d") % buff_atk_turns)
+			if buff_def_turns > 0: parts.append("🪨%d" % buff_def_turns)
+			if shield_turns > 0: parts.append("🛡️%d" % shield_turns)
+			if fire_shield_turns > 0: parts.append("🔥%d" % fire_shield_turns)
+			if curse_turns > 0: parts.append("☠️%d" % curse_turns)
+			if blind_turns > 0: parts.append("🙈%d" % blind_turns)
+			if fortune_turns > 0: parts.append("🍀%d" % fortune_turns)
+			if precision_turns > 0: parts.append("🎯%d" % precision_turns)
+		var txt: String = " ".join(parts)
+		_status_label.text = txt
+		if _status_bg:
+			_status_bg.visible = (txt != "")
 	if _hp_fill:
-		var max_hp := maxf(1.0, float(def.get("hp", 10)))
+		var max_hp: float = maxf(1.0, float(def.get("hp", 10)))
 		_hp_fill.size.x = 46.0 * clampf(float(top_hp) / max_hp, 0.0, 1.0)
 	if count <= 0:
 		_is_walking = false
+		set_active_turn(false)
 		if _is_full_body and _anim_sprite:
 			_play_anim("death")
-			_visual_root.scale = Vector2.ONE
+			_visual_root.scale = Vector2(1.0, 0.88)
+			_visual_root.position = Vector2(0, 8)
 			_visual_root.rotation = 0.0
-			modulate = Color(0.75, 0.75, 0.78, 0.88)
+			modulate = Color(0.65, 0.65, 0.70, 0.82)
 		else:
 			modulate = Color(0.45, 0.45, 0.5, 0.45)
 			_visual_root.scale = Vector2(0.82, 0.82)
@@ -588,21 +656,23 @@ func animate_ranged_attack(target_pos: Vector2) -> void:
 
 func animate_attack_lunge(target_pos: Vector2) -> void:
 	_set_facing_left(target_pos.x < position.x)
-	var origin := position
-	var windup := origin.lerp(target_pos, -0.10)
-	var strike := origin.lerp(target_pos, 0.44)
+	var origin: Vector2 = position
+	var windup: Vector2 = origin.lerp(target_pos, -0.14)
+	var strike: Vector2 = origin.lerp(target_pos, 0.48)
 
-	var tw1 := create_tween()
-	tw1.tween_property(self, "position", windup, 0.09).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	var tw1: Tween = create_tween()
+	tw1.tween_property(self, "position", windup, 0.14).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	await tw1.finished
 
 	_play_anim("attack")
-	var tw2 := create_tween()
-	tw2.tween_property(self, "position", strike, 0.13).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
+	var tw2: Tween = create_tween()
+	tw2.tween_property(self, "position", strike, 0.17).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
 	await tw2.finished
 
-	var tw3 := create_tween()
-	tw3.tween_property(self, "position", origin, 0.18).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	await get_tree().create_timer(0.11).timeout
+
+	var tw3: Tween = create_tween()
+	tw3.tween_property(self, "position", origin, 0.22).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	await tw3.finished
 	if count > 0:
 		_play_anim("idle")
@@ -645,4 +715,12 @@ func animate_hit_flash(dmg_text: String, text_color: Color = Color(1.0, 0.35, 0.
 		modulate = orig_mod
 		_play_anim("idle")
 	else:
+		# Clear, dramatic death collapse animation
+		_spawn_dust_puff()
+		var dt: Tween = create_tween()
+		dt.set_parallel(true)
+		dt.tween_property(_visual_root, "rotation", (-0.35 if _is_facing_left() else 0.35), 0.16)
+		dt.tween_property(_visual_root, "position:y", 10.0, 0.18)
+		await dt.finished
+		_visual_root.rotation = 0.0
 		refresh_badges()

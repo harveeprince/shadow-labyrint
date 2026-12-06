@@ -288,3 +288,69 @@ custom_minimum_size = Vector2(0, 44)
 layout_mode = 2
 theme_override_font_sizes/font_size = 15
 text = "🏠 Головне Меню"
+
+[node name="MiniLogBg" type="ColorRect" parent="HUD"]
+anchors_preset = 2
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_left = 14.0
+offset_top = -172.0
+offset_right = 450.0
+offset_bottom = -70.0
+grow_vertical = 0
+mouse_filter = 2
+color = Color(0.05, 0.045, 0.04, 0.68)
+
+[node name="MiniLogLabel" type="Label" parent="HUD/MiniLogBg"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 8.0
+offset_top = 5.0
+offset_right = -8.0
+offset_bottom = -5.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.95, 0.90, 0.78, 0.95)
+theme_override_font_sizes/font_size = 12
+text = "📜 Лог бою"
+autowrap_mode = 2
+clip_text = true
+
+[node name="InspectorCard" type="PanelContainer" parent="HUD"]
+visible = false
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -210.0
+offset_top = -175.0
+offset_right = 210.0
+offset_bottom = 175.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="VBox" type="VBoxContainer" parent="HUD/InspectorCard"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 8
+
+[node name="InspTitle" type="Label" parent="HUD/InspectorCard/VBox"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_colors/font_color = Color(1, 0.92, 0.54, 1)
+theme_override_font_sizes/font_size = 20
+text = "Інспектор юніта"
+horizontal_alignment = 1
+
+[node name="InspBody" type="Label" parent="HUD/InspectorCard/VBox"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.94, 0.90, 0.80, 1)
+theme_override_font_sizes/font_size = 14
+text = "Стати юніта"
+autowrap_mode = 2
