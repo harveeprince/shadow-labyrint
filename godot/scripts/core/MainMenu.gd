@@ -2,6 +2,7 @@ extends Control
 
 ## FATEHEX — Main Menu Controller (Godot 4)
 
+@onready var bg_tex: TextureRect = $BgTex
 @onready var card_panel: PanelContainer = $CenterBox/Card
 @onready var left_hero_art: TextureRect = $LeftHeroArt
 @onready var right_hero_art: TextureRect = $RightHeroArt
@@ -163,6 +164,9 @@ func _refresh_arena_button() -> void:
 	else:
 		var sc: Dictionary = ArenaScenarios.get_scenario(sid)
 		btn_arena_cycle.tooltip_text = str(sc.get("desc", ""))
+		var bg_p: String = str(sc.get("bg_path", ""))
+		if bg_tex and bg_p != "" and ResourceLoader.exists(bg_p):
+			bg_tex.texture = load(bg_p) as Texture2D
 
 
 func _update_vol_label(pct: float) -> void:

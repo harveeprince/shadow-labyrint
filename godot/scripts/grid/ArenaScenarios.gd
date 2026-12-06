@@ -37,7 +37,8 @@ static func get_scenario(scenario_id: String) -> Dictionary:
 				"name": "Кам'яний перевал",
 				"icon": "⛰️",
 				"desc": "Вузький прохід у центрі: ідеально для танків і стрільців.",
-				"bg_tint": Color(0.84, 0.90, 1.0, 1.0),
+				"bg_path": "res://assets/environments/mountain_pass_arena.png",
+				"bg_tint": Color(0.94, 0.96, 1.0, 1.0),
 				"obstacles": [
 					Vector2i(5, 0), Vector2i(5, 1), Vector2i(5, 2),
 					Vector2i(5, 6), Vector2i(5, 7), Vector2i(5, 8)
@@ -50,7 +51,8 @@ static func get_scenario(scenario_id: String) -> Dictionary:
 				"name": "Відкрите поле",
 				"icon": "🌾",
 				"desc": "Майже без перешкод: простір для швидких флангових атак.",
-				"bg_tint": Color(1.06, 1.01, 0.88, 1.0),
+				"bg_path": "res://assets/environments/open_plains_arena.png",
+				"bg_tint": Color(0.96, 0.95, 0.92, 1.0),
 				"obstacles": [
 					Vector2i(5, 1), Vector2i(5, 7)
 				],
@@ -62,7 +64,8 @@ static func get_scenario(scenario_id: String) -> Dictionary:
 				"name": "Рунічний вівтар",
 				"icon": "🔮",
 				"desc": "3 рунічні гекси в центрі дають бонуси стекам, що їх утримують!",
-				"bg_tint": Color(0.86, 0.82, 1.05, 1.0),
+				"bg_path": "res://assets/environments/runic_altar_arena.png",
+				"bg_tint": Color(0.96, 0.94, 1.0, 1.0),
 				"obstacles": [
 					Vector2i(4, 2), Vector2i(6, 2),
 					Vector2i(4, 6), Vector2i(6, 6)
@@ -79,7 +82,8 @@ static func get_scenario(scenario_id: String) -> Dictionary:
 				"name": "Лісові руїни",
 				"icon": "🏛️",
 				"desc": "Класичний баланс із 4 стародавніми руїнами в центрі.",
-				"bg_tint": Color(1.0, 1.0, 1.0, 1.0),
+				"bg_path": "res://assets/environments/forest_ruins_arena.png",
+				"bg_tint": Color(0.92, 0.94, 0.92, 1.0),
 				"obstacles": [
 					Vector2i(5, 2), Vector2i(5, 6),
 					Vector2i(4, 4), Vector2i(6, 4)

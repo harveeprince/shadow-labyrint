@@ -425,6 +425,13 @@ func _start_battle() -> void:
 	var sc_id: String = "ruins" if MatchState.mode == "tutorial" else ArenaScenarios.resolve_id(MatchState.arena_scenario)
 	var scenario: Dictionary = ArenaScenarios.get_scenario(sc_id)
 	if arena_bg:
+		var bg_path: String = str(scenario.get("bg_path", "res://assets/environments/forest_ruins_arena.png"))
+		if ResourceLoader.exists(bg_path):
+			var bg_tex: Texture2D = load(bg_path) as Texture2D
+			if bg_tex:
+				arena_bg.texture = bg_tex
+				var bg_s: float = 1382.4 / maxf(1.0, float(bg_tex.get_width()))
+				arena_bg.scale = Vector2(bg_s, bg_s)
 		arena_bg.modulate = scenario["bg_tint"] as Color
 	board.obstacles.clear()
 	for obs_v in scenario["obstacles"]:
