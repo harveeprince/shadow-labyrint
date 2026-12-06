@@ -11,8 +11,25 @@ static var mode: String = "ai"             # "ai" | "hotseat" | "quick3v3" | "tu
 static var arena_scenario: String = "ruins" # "random" | "ruins" | "pass" | "plains" | "altar"
 static var ai_difficulty: String = "tactician" # "novice" | "tactician" | "veteran"
 static var forced_seed: int = 0             # 0 = random 6-digit seed, >0 = deterministic replay seed
+static var first_boot_checked: bool = false
 static var p1_build: Dictionary = {}
 static var p2_build: Dictionary = {}
+
+const PROFILE_PATH: String = "user://profile.cfg"
+
+
+static func is_tutorial_completed() -> bool:
+	var cfg: ConfigFile = ConfigFile.new()
+	if cfg.load(PROFILE_PATH) != OK:
+		return false
+	return bool(cfg.get_value("progress", "tutorial_completed", false))
+
+
+static func mark_tutorial_completed() -> void:
+	var cfg: ConfigFile = ConfigFile.new()
+	cfg.load(PROFILE_PATH)
+	cfg.set_value("progress", "tutorial_completed", true)
+	cfg.save(PROFILE_PATH)
 
 
 static func reset() -> void:

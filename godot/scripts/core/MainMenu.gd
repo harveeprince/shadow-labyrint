@@ -27,6 +27,14 @@ var _idle_t: float = 0.0
 
 func _ready() -> void:
 	theme = ThemeBuilder.get_theme()
+	# First-time player experience: auto-launch short 2v2 Tutorial with animated intro banner
+	var is_headless: bool = (DisplayServer.get_name() == "headless")
+	var is_qa_run: bool = get_tree().root.has_node("QAPlaytestRunner")
+	if not MatchState.first_boot_checked:
+		MatchState.first_boot_checked = true
+		if not is_headless and not is_qa_run and not MatchState.is_tutorial_completed():
+			call_deferred("_launch_first_time_tutorial")
+			return
 	_apply_ornate_menu_styling()
 	_load_flanking_champions()
 	_spawn_ember_particles()
@@ -220,6 +228,12 @@ func _on_draft_ai_pressed() -> void:
 	var err: Error = get_tree().change_scene_to_file("res://scenes/menus/DraftScene.tscn")
 	if err != OK:
 		push_error("MainMenu: Failed to open DraftScene.tscn (err=%d)" % err)
+
+
+func _launch_first_time_tutorial() -> void:
+	MatchState.reset()
+	MatchState.mode = "tutorial"
+	get_tree().change_scene_to_file("res://scenes/battle/BattleScene.tscn")
 
 
 func _on_tutorial_pressed() -> void:

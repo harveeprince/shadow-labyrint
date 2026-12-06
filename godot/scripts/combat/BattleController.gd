@@ -619,7 +619,9 @@ func _start_battle() -> void:
 	_sync_unit_runes()
 	_refresh_tutorial_banner()
 	_enter_deploy_phase(0)
-	if MatchState.mode != "tutorial":
+	if MatchState.mode == "tutorial":
+		_play_tutorial_intro_banner()
+	else:
 		_set_log("🗺️ Арена: %s %s — %s" % [str(scenario["icon"]), str(scenario["name"]), str(scenario["desc"])])
 
 
@@ -1213,7 +1215,11 @@ func _show_end_overlay(win_side: int) -> void:
 				p2_units += u.count
 	if win_side == 0:
 		SoundFX.play(self, "victory", -3.0, 0.0)
-		end_title.text = "🏆 ПЕРЕМОГА — %s!" % hero_names[0]
+		if MatchState.mode == "tutorial":
+			MatchState.mark_tutorial_completed()
+			end_title.text = "🎓 НАВЧАННЯ ПРОЙДЕНО!"
+		else:
+			end_title.text = "🏆 ПЕРЕМОГА — %s!" % hero_names[0]
 		end_title.add_theme_color_override("font_color", Color(1.0, 0.92, 0.45))
 	else:
 		var lbl: String = hero_names[1] if MatchState.mode == "hotseat" else "ШІ (" + hero_names[1] + ")"
@@ -1252,6 +1258,82 @@ func _show_end_overlay(win_side: int) -> void:
 	turn_order_bg.visible = false
 	btn_new_draft.visible = (MatchState.mode != "tutorial")
 	end_overlay.visible = true
+	if MatchState.mode == "tutorial" and win_side == 0 and DisplayServer.get_name() != "headless" and not get_tree().root.has_node("QAPlaytestRunner"):
+		_auto_return_to_menu_after_tutorial()
+
+
+func _auto_return_to_menu_after_tutorial() -> void:
+	await get_tree().create_timer(3.2).timeout
+	if is_inside_tree() and end_overlay.visible and MatchState.mode == "tutorial" and winner == 0:
+		get_tree().change_scene_to_file("res://scenes/menus/MainMenu.tscn")
+
+
+func _play_tutorial_intro_banner() -> void:
+	var veil: ColorRect = ColorRect.new()
+	veil.anchors_preset = Control.PRESET_FULL_RECT
+	veil.color = Color(0.02, 0.02, 0.03, 0.72)
+	veil.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	veil.modulate.a = 0.0
+	$HUD.add_child(veil)
+
+	var center: CenterContainer = CenterContainer.new()
+	center.anchors_preset = Control.PRESET_FULL_RECT
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	veil.add_child(center)
+
+	var box: VBoxContainer = VBoxContainer.new()
+	box.alignment = BoxContainer.ALIGNMENT_CENTER
+	box.add_theme_constant_override("separation", 10)
+	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	center.add_child(box)
+
+	var top_tag: Label = Label.new()
+	top_tag.text = "✦  F A T E H E X  ✦"
+	top_tag.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	top_tag.add_theme_font_size_override("font_size", 18)
+	top_tag.add_theme_color_override("font_color", Color(0.92, 0.76, 0.34, 0.95))
+	top_tag.add_theme_color_override("font_outline_color", Color.BLACK)
+	top_tag.add_theme_constant_override("outline_size", 4)
+	top_tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.add_child(top_tag)
+
+	var big_title: Label = Label.new()
+	big_title.text = "НАВЧАННЯ"
+	big_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	big_title.add_theme_font_size_override("font_size", 68)
+	big_title.add_theme_color_override("font_color", Color(1.0, 0.92, 0.50, 1.0))
+	big_title.add_theme_color_override("font_outline_color", Color(0.10, 0.06, 0.02, 1.0))
+	big_title.add_theme_constant_override("outline_size", 8)
+	big_title.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.add_child(big_title)
+
+	var line_lbl: Label = Label.new()
+	line_lbl.text = "━━━━━━━━━━  ❖  ━━━━━━━━━━"
+	line_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	line_lbl.add_theme_font_size_override("font_size", 16)
+	line_lbl.add_theme_color_override("font_color", Color(0.84, 0.66, 0.28, 0.90))
+	line_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.add_child(line_lbl)
+
+	var sub_lbl: Label = Label.new()
+	sub_lbl.text = "6 швидких кроків — і ти готовий до дуелі!"
+	sub_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	sub_lbl.add_theme_font_size_override("font_size", 18)
+	sub_lbl.add_theme_color_override("font_color", Color(0.92, 0.90, 0.82, 0.96))
+	sub_lbl.add_theme_color_override("font_outline_color", Color.BLACK)
+	sub_lbl.add_theme_constant_override("outline_size", 4)
+	sub_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.add_child(sub_lbl)
+
+	box.pivot_offset = Vector2(280, 90)
+	box.scale = Vector2(0.86, 0.86)
+	var tw: Tween = create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(veil, "modulate:a", 1.0, 0.35).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_property(box, "scale", Vector2.ONE, 0.42).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.chain().tween_interval(1.35)
+	tw.chain().tween_property(veil, "modulate:a", 0.0, 0.45).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tw.chain().tween_callback(veil.queue_free)
 
 
 func _update_spell_buttons() -> void:
