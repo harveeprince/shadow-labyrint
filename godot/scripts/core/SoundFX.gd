@@ -5,6 +5,14 @@ extends RefCounted
 
 const SAMPLE_RATE: int = 22050
 static var _cache: Dictionary = {}
+static var master_volume: float = 0.85
+
+
+static func set_master_volume(linear_val: float) -> void:
+	master_volume = clampf(linear_val, 0.0, 1.0)
+	AudioServer.set_bus_mute(0, master_volume <= 0.01)
+	if master_volume > 0.01:
+		AudioServer.set_bus_volume_db(0, linear_to_db(master_volume))
 
 
 static func _make_wav(samples: PackedFloat32Array) -> AudioStreamWAV:

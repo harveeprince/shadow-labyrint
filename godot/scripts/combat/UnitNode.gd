@@ -21,6 +21,7 @@ void fragment() {
 
 static var _circle_shader: Shader = null
 static var _walk_shader: Shader = null
+static var anim_speed: float = 1.0 # 1.0 or 2.0 (safe tween/timer speed multiplier)
 
 const WALK_SHADER_CODE := """
 shader_type canvas_item;
@@ -746,9 +747,9 @@ func animate_walk_path(path: Array[Vector2i], hex_radius: float) -> void:
 			SoundFX.play(self, "step", -11.0, 0.14)
 		var tw: Tween = create_tween()
 		tw.set_parallel(true)
-		var dur: float = 0.165
+		var dur: float = 0.165 / anim_speed
 		if i == 0 and total_steps == 1:
-			tw.tween_property(self, "position", target_pos, 0.20).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+			tw.tween_property(self, "position", target_pos, 0.20 / anim_speed).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 		else:
 			tw.tween_property(self, "position", target_pos, dur).set_trans(Tween.TRANS_LINEAR)
 		tw.tween_property(self, "scale", Vector2(target_depth, target_depth), dur).set_trans(Tween.TRANS_LINEAR)
@@ -764,7 +765,7 @@ func animate_walk_path(path: Array[Vector2i], hex_radius: float) -> void:
 func animate_ranged_attack(target_pos: Vector2) -> void:
 	_set_facing_left(target_pos.x < position.x)
 	_play_anim("attack")
-	await get_tree().create_timer(0.24).timeout
+	await get_tree().create_timer(0.24 / anim_speed).timeout
 	if count > 0:
 		_play_anim("idle")
 
@@ -776,18 +777,18 @@ func animate_attack_lunge(target_pos: Vector2) -> void:
 	var strike: Vector2 = origin.lerp(target_pos, 0.48)
 
 	var tw1: Tween = create_tween()
-	tw1.tween_property(self, "position", windup, 0.14).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw1.tween_property(self, "position", windup, 0.14 / anim_speed).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	await tw1.finished
 
 	_play_anim("attack")
 	var tw2: Tween = create_tween()
-	tw2.tween_property(self, "position", strike, 0.17).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
+	tw2.tween_property(self, "position", strike, 0.17 / anim_speed).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
 	await tw2.finished
 
-	await get_tree().create_timer(0.11).timeout
+	await get_tree().create_timer(0.11 / anim_speed).timeout
 
 	var tw3: Tween = create_tween()
-	tw3.tween_property(self, "position", origin, 0.22).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tw3.tween_property(self, "position", origin, 0.22 / anim_speed).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	await tw3.finished
 	if count > 0:
 		_play_anim("idle")

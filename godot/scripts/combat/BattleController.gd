@@ -31,6 +31,9 @@ extends Node2D
 @onready var inspector_card: PanelContainer = $HUD/InspectorCard
 @onready var insp_title: Label = $HUD/InspectorCard/VBox/InspTitle
 @onready var insp_body: Label = $HUD/InspectorCard/VBox/InspBody
+@onready var tutorial_bar: PanelContainer = $HUD/TutorialBar
+@onready var tut_label: Label = $HUD/TutorialBar/HBox/TutLabel
+@onready var btn_speed: Button = $HUD/BottomBar/BtnSpeed
 
 var loader: DataLoader = DataLoader.new()
 var units: Array[UnitNode] = []
@@ -44,6 +47,8 @@ var is_deploying: bool = false
 var deploy_side: int = 0
 var deploy_selected_unit: UnitNode = null
 var spells_cast_count: int = 0
+var _tutorial_active: bool = false
+var _tutorial_done_steps: Dictionary = {} # deploy, inspect, move, ranged, melee, spell
 var _log_history: Array[String] = []
 var _long_press_timer: float = 0.0
 var _long_press_active: bool = false
@@ -91,6 +96,12 @@ func _ready() -> void:
 	$HUD/BottomBar/BtnDefend.pressed.connect(_on_defend_pressed)
 	$HUD/BottomBar/BtnZoomIn.pressed.connect(func() -> void: _zoom_step(1.15))
 	$HUD/BottomBar/BtnZoomOut.pressed.connect(func() -> void: _zoom_step(0.87))
+	btn_speed.pressed.connect(_on_speed_toggled)
+	btn_speed.text = "⏩ 2×" if UnitNode.anim_speed > 1.5 else "⏩ 1×"
+	$HUD/TutorialBar/HBox/BtnTutClose.pressed.connect(func() -> void:
+		_tutorial_active = false
+		tutorial_bar.visible = false
+	)
 	$HUD/BottomBar/BtnRestart.pressed.connect(_start_battle)
 	$HUD/BottomBar/BtnMenu.pressed.connect(func() -> void:
 		get_tree().change_scene_to_file("res://scenes/menus/MainMenu.tscn")
@@ -173,6 +184,45 @@ func _zoom_step(factor: float) -> void:
 	camera.zoom = (camera.zoom * factor).clamp(Vector2(0.85, 0.85), Vector2(2.1, 2.1))
 
 
+func _on_speed_toggled() -> void:
+	UnitNode.anim_speed = 2.0 if UnitNode.anim_speed < 1.5 else 1.0
+	btn_speed.text = "⏩ 2×" if UnitNode.anim_speed > 1.5 else "⏩ 1×"
+	SoundFX.play(self, "click", -6.0, 0.0)
+
+
+func _mark_tutorial_step(step_key: String) -> void:
+	if not _tutorial_active:
+		return
+	if not _tutorial_done_steps.has(step_key):
+		_tutorial_done_steps[step_key] = true
+		_refresh_tutorial_banner()
+
+
+func _refresh_tutorial_banner() -> void:
+	if not _tutorial_active:
+		tutorial_bar.visible = false
+		return
+	tutorial_bar.visible = true
+	var is_mob: bool = OS.has_feature("mobile")
+	var insp_hint: String = "затисни пальцем на юніті (~0.4с)" if is_mob else "затисни ПКМ на юніті або квадраті закляття"
+	var start_hint: String = "кнопку «⚔️ Почати бій!»" if is_mob else "«⚔️ Почати бій!» (або Space)"
+
+	if not _tutorial_done_steps.has("deploy"):
+		tut_label.text = "🎓 Крок 1/6 — Розстановка: клікни по юніту і перестав у жовту зону, потім натисни %s." % start_hint
+	elif not _tutorial_done_steps.has("inspect"):
+		tut_label.text = "🎓 Крок 2/6 — Інспектор: %s, щоб побачити стати й ефекти." % insp_hint
+	elif not _tutorial_done_steps.has("move"):
+		tut_label.text = "🎓 Крок 3/6 — Рух: клікни по будь-якому вільному підсвіченому гексу, щоб пересунути воїна."
+	elif not _tutorial_done_steps.has("ranged"):
+		tut_label.text = "🎓 Крок 4/6 — Постріл: на ході Штормового Стрільця клікни по ворогу здалеку (≤5 гексів = 100% урону!)."
+	elif not _tutorial_done_steps.has("melee"):
+		tut_label.text = "🎓 Крок 5/6 — Ближня атака: наведи курсор на край гекса ворога (обери кут удару) і клікни!"
+	elif not _tutorial_done_steps.has("spell"):
+		tut_label.text = "🎓 Крок 6/6 — Магія: натисни на квадрат Вогняної кулі знизу (або клавішу 1) і кинь по ворогу! (Esc — скасувати)."
+	else:
+		tut_label.text = "🎉 Навчання пройдено! Гарячі клавіші: W (Чекати), D (Захист), 1–4 (Закляття), Esc (Скасувати). Добивай ворога!"
+
+
 func _clear_pending_attack() -> void:
 	_pending_attack.clear()
 	confirm_bar.visible = false
@@ -239,6 +289,7 @@ func _show_inspector_at_screen_pos(screen_pos: Vector2) -> void:
 		str(d.get("ability", "—")), eff_block
 	]
 	inspector_card.visible = true
+	_mark_tutorial_step("inspect")
 
 
 func _hide_inspector() -> void:
@@ -335,6 +386,7 @@ func _show_spell_inspector(spell_id: String, caster_side: int) -> void:
 		sc_txt, int(sp.get("level", 1)), int(sp.get("mana", 10)), power_line, str(sp.get("desc", ""))
 	]
 	inspector_card.visible = true
+	_mark_tutorial_step("inspect")
 
 
 func _start_battle() -> void:
@@ -367,14 +419,52 @@ func _start_battle() -> void:
 		_spawn_ruin_prop(obs_cell as Vector2i, obs_idx)
 		obs_idx += 1
 
-	var use_draft: bool = (MatchState.mode != "quick3v3") and (not MatchState.p1_build.is_empty()) and (not MatchState.p2_build.is_empty())
-	if use_draft:
+	var use_draft: bool = (MatchState.mode != "quick3v3" and MatchState.mode != "tutorial") and (not MatchState.p1_build.is_empty()) and (not MatchState.p2_build.is_empty())
+	_tutorial_active = (MatchState.mode == "tutorial")
+	_tutorial_done_steps.clear()
+	if MatchState.mode == "tutorial":
+		_setup_tutorial_battle()
+	elif use_draft:
 		_setup_drafted_battle()
 	else:
 		_setup_quick_3v3_battle()
 
 	_rebuild_spell_bar(0)
+	_refresh_tutorial_banner()
 	_enter_deploy_phase(0)
+
+
+func _setup_tutorial_battle() -> void:
+	var b1: Dictionary = {
+		"heroId": "lyra",
+		"army": [
+			{ "unitId": "iron_sentinel", "count": 6 },
+			{ "unitId": "storm_archer", "count": 12 }
+		],
+		"spellIds": ["fireball", "haste", "lightning_bolt", "cure"],
+		"artifactSetId": "gods_balance",
+		"talentIds": ["offense", "archery"]
+	}
+	var b2: Dictionary = {
+		"heroId": "asmodeus",
+		"army": [
+			{ "unitId": "bearded_devil", "count": 6 },
+			{ "unitId": "imp_scout", "count": 8 }
+		],
+		"spellIds": ["curse", "magic_arrow"],
+		"artifactSetId": "hellfire_pact",
+		"talentIds": ["armorer"]
+	}
+	_apply_resolved_side(0, b1)
+	_apply_resolved_side(1, b2)
+
+	hero_left = _spawn_hero_node("lyra", hero_names[0], 0, Vector2(-490, -55), "iron_sentinel")
+	hero_right = _spawn_hero_node("asmodeus", hero_names[1], 1, Vector2(490, -55), "bearded_devil")
+
+	_spawn_unit("iron_sentinel", 0, Vector2i(1, 4), 6)
+	_spawn_unit("storm_archer", 0, Vector2i(0, 2), 12)
+	_spawn_unit("bearded_devil", 1, Vector2i(6, 4), 6)
+	_spawn_unit("imp_scout", 1, Vector2i(7, 2), 8)
 
 
 func _enter_deploy_phase(side: int) -> void:
@@ -415,6 +505,7 @@ func _on_start_battle_pressed() -> void:
 	board.deploy_cells.clear()
 	deploy_bar.visible = false
 	spell_bar.visible = true
+	_mark_tutorial_step("deploy")
 	var p1_s: Dictionary = side_stats[0]
 	var art_info: String = (" • %s" % str(p1_s.get("artifact_name", ""))) if str(p1_s.get("artifact_name", "")) != "" else ""
 	_set_log("⚔️ %s (ATK +%d / DEF +%d / SP %d%s) — Бій почався!" % [
@@ -916,6 +1007,35 @@ func _refresh_highlights() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	# HoMM3 Keyboard Hotkeys: W (Wait), D (Defend), Esc (Cancel), Space/Enter (Start Battle), 1-4 (Spells)
+	if event is InputEventKey:
+		var ke: InputEventKey = event as InputEventKey
+		if ke.pressed and not ke.echo:
+			match ke.keycode:
+				KEY_W:
+					_on_wait_pressed()
+					return
+				KEY_D:
+					_on_defend_pressed()
+					return
+				KEY_ESCAPE:
+					if inspector_card.visible:
+						_hide_inspector()
+					elif pending_spell != "":
+						_cancel_pending_spell()
+					return
+				KEY_SPACE, KEY_ENTER, KEY_KP_ENTER:
+					if is_deploying:
+						_on_start_battle_pressed()
+					return
+				KEY_1, KEY_2, KEY_3, KEY_4:
+					if not is_deploying and _is_human_turn():
+						var idx: int = int(ke.keycode) - int(KEY_1)
+						var ids: Array = side_spell_ids[active_unit.side]
+						if idx >= 0 and idx < ids.size():
+							_select_spell(str(ids[idx]))
+					return
+
 	if event is InputEventScreenTouch:
 		var te: InputEventScreenTouch = event as InputEventScreenTouch
 		if te.pressed:
@@ -1296,6 +1416,8 @@ func _cast_pending_spell(cell: Vector2i) -> void:
 	side_mana[caster_side] -= cost
 	side_cast_this_round[caster_side] = true
 	spells_cast_count += 1
+	if caster_side == 0:
+		_mark_tutorial_step("spell")
 	_update_spell_buttons()
 
 	await _animate_hero_cast(caster_hero, col)
@@ -1536,7 +1658,7 @@ func _animate_projectile(from_pos: Vector2, to_pos: Vector2, col: Color) -> void
 
 	add_child(proj)
 	var tw: Tween = create_tween()
-	tw.tween_property(proj, "position", target_pt, 0.24).set_trans(Tween.TRANS_LINEAR)
+	tw.tween_property(proj, "position", target_pt, 0.24 / UnitNode.anim_speed).set_trans(Tween.TRANS_LINEAR)
 	await tw.finished
 	proj.queue_free()
 
@@ -1554,6 +1676,8 @@ func _execute_move(unit: UnitNode, dest: Vector2i) -> void:
 	var path: Array[Vector2i] = HexMath.reconstruct_path(unit.cell, dest, board.reachable)
 	await unit.animate_walk_path(path, board.hex_radius)
 	unit.acted = true
+	if unit.side == 0:
+		_mark_tutorial_step("move")
 	_set_log("👣 %s перемістився на (%d, %d)." % [str(unit.def.get("name", "")), dest.x + 1, dest.y + 1])
 	is_busy = false
 	_advance_turn()
@@ -1586,11 +1710,15 @@ func _execute_attack(attacker: UnitNode, defender: UnitNode, move_cell: Vector2i
 
 	if is_ranged:
 		attacker.ammo = maxi(0, attacker.ammo - 1)
+		if attacker.side == 0:
+			_mark_tutorial_step("ranged")
 		SoundFX.play(self, "ranged", -4.0)
 		await attacker.animate_ranged_attack(defender.position)
 		var p_col: Color = Color(0.45, 0.85, 1.0) if attacker.side == 0 else Color(1.0, 0.45, 0.25)
 		await _animate_projectile(attacker.position, defender.position, p_col)
 	else:
+		if attacker.side == 0:
+			_mark_tutorial_step("melee")
 		await attacker.animate_attack_lunge(defender.position)
 		_spawn_slash_vfx(defender.position, attacker.position.x < defender.position.x)
 		SoundFX.play(self, "melee", -3.5)
@@ -1664,7 +1792,7 @@ func _execute_attack(attacker: UnitNode, defender: UnitNode, move_cell: Vector2i
 
 func _run_ai_turn() -> void:
 	is_busy = true
-	await get_tree().create_timer(0.40).timeout
+	await get_tree().create_timer(0.40 / UnitNode.anim_speed).timeout
 	if winner != -1 or active_unit == null:
 		is_busy = false
 		return

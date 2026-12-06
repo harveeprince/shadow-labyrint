@@ -34,12 +34,12 @@ grow_horizontal = 2
 grow_vertical = 2
 
 [node name="Card" type="PanelContainer" parent="CenterBox"]
-custom_minimum_size = Vector2(540, 440)
+custom_minimum_size = Vector2(540, 510)
 layout_mode = 2
 
 [node name="VBox" type="VBoxContainer" parent="CenterBox/Card"]
 layout_mode = 2
-theme_override_constants/separation = 14
+theme_override_constants/separation = 12
 alignment = 1
 
 [node name="Badge" type="Label" parent="CenterBox/Card/VBox"]
@@ -68,19 +68,44 @@ custom_minimum_size = Vector2(0, 10)
 layout_mode = 2
 
 [node name="BtnDraftAI" type="Button" parent="CenterBox/Card/VBox"]
-custom_minimum_size = Vector2(0, 56)
+custom_minimum_size = Vector2(0, 54)
 layout_mode = 2
 theme_override_font_sizes/font_size = 18
 text = "⚔️ Дуель проти ШІ (Повний Драфт T1–T7)"
 
-[node name="BtnHotSeat" type="Button" parent="CenterBox/Card/VBox"]
-custom_minimum_size = Vector2(0, 56)
-layout_mode = 2
-theme_override_font_sizes/font_size = 18
-text = "👥 1 на 1 Hot-Seat (Два гравці)"
-
-[node name="BtnQuick3v3" type="Button" parent="CenterBox/Card/VBox"]
+[node name="BtnTutorial" type="Button" parent="CenterBox/Card/VBox"]
 custom_minimum_size = Vector2(0, 48)
 layout_mode = 2
 theme_override_font_sizes/font_size = 16
+text = "🎓 Коротке Навчання (2v2 — основи бою)"
+
+[node name="BtnHotSeat" type="Button" parent="CenterBox/Card/VBox"]
+custom_minimum_size = Vector2(0, 48)
+layout_mode = 2
+theme_override_font_sizes/font_size = 16
+text = "👥 1 на 1 Hot-Seat (Два гравці)"
+
+[node name="BtnQuick3v3" type="Button" parent="CenterBox/Card/VBox"]
+custom_minimum_size = Vector2(0, 44)
+layout_mode = 2
+theme_override_font_sizes/font_size = 15
 text = "⚡ Швидка тестова арена 3v3"
+
+[node name="VolRow" type="HBoxContainer" parent="CenterBox/Card/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 10
+alignment = 1
+
+[node name="VolLabel" type="Label" parent="CenterBox/Card/VBox/VolRow"]
+custom_minimum_size = Vector2(145, 0)
+layout_mode = 2
+theme_override_font_sizes/font_size = 14
+text = "🔊 Гучність: 85%"
+
+[node name="VolSlider" type="HSlider" parent="CenterBox/Card/VBox/VolRow"]
+custom_minimum_size = Vector2(260, 28)
+layout_mode = 2
+size_flags_horizontal = 3
+max_value = 100.0
+step = 5.0
+value = 85.0

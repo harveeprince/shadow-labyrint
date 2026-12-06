@@ -181,15 +181,20 @@ custom_minimum_size = Vector2(48, 46)
 layout_mode = 2
 text = "➕"
 
+[node name="BtnSpeed" type="Button" parent="HUD/BottomBar"]
+custom_minimum_size = Vector2(68, 46)
+layout_mode = 2
+text = "⏩ 1×"
+
 [node name="BtnWait" type="Button" parent="HUD/BottomBar"]
 custom_minimum_size = Vector2(110, 46)
 layout_mode = 2
-text = "⏳ Чекати"
+text = "⏳ Чекати (W)"
 
 [node name="BtnDefend" type="Button" parent="HUD/BottomBar"]
 custom_minimum_size = Vector2(110, 46)
 layout_mode = 2
-text = "🛡️ Захист"
+text = "🛡️ Захист (D)"
 
 [node name="BtnRestart" type="Button" parent="HUD/BottomBar"]
 custom_minimum_size = Vector2(96, 46)
@@ -351,3 +356,31 @@ theme_override_colors/font_color = Color(0.94, 0.90, 0.80, 1)
 theme_override_font_sizes/font_size = 14
 text = "Стати юніта"
 autowrap_mode = 2
+
+[node name="TutorialBar" type="PanelContainer" parent="HUD"]
+visible = false
+anchors_preset = 5
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -360.0
+offset_top = 56.0
+offset_right = 360.0
+offset_bottom = 114.0
+grow_horizontal = 2
+
+[node name="HBox" type="HBoxContainer" parent="HUD/TutorialBar"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="TutLabel" type="Label" parent="HUD/TutorialBar/HBox"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(1, 0.94, 0.62, 1)
+theme_override_font_sizes/font_size = 14
+text = "🎓 Навчання"
+autowrap_mode = 2
+
+[node name="BtnTutClose" type="Button" parent="HUD/TutorialBar/HBox"]
+custom_minimum_size = Vector2(36, 34)
+layout_mode = 2
+text = "✕"

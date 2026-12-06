@@ -111,5 +111,19 @@ func _run_suite() -> void:
 	await process_frame
 	print("✅ Scene Smoke-Test PASSED: Hot-Seat 7v7 (P1 Deploy -> P2 Deploy -> Round 1)")
 
+	# 6. Scene smoke-test: Short 2v2 Tutorial
+	MatchState.reset()
+	MatchState.mode = "tutorial"
+	var tut_node: Node = battle_packed.instantiate()
+	root.add_child(tut_node)
+	await process_frame
+	if not bool(tut_node.get("_tutorial_active")) or (tut_node.get("units") as Array).size() != 4:
+		push_error("RunTestsHeadless: Tutorial 2v2 failed to initialize")
+		quit(1)
+		return
+	tut_node.queue_free()
+	await process_frame
+	print("✅ Scene Smoke-Test PASSED: Interactive 2v2 Tutorial")
+
 	print("🎉 RunTestsHeadless: ALL LOGIC + SCENE SMOKE TESTS PASSED")
 	quit(0)
