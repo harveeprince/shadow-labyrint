@@ -9,6 +9,10 @@ extends Control
 @onready var btn_tutorial: Button = $CenterBox/Card/VBox/BtnTutorial
 @onready var btn_hotseat: Button = $CenterBox/Card/VBox/SecondaryRow/BtnHotSeat
 @onready var btn_quick_3v3: Button = $CenterBox/Card/VBox/SecondaryRow/BtnQuick3v3
+@onready var arena_panel: PanelContainer = $CenterBox/Card/VBox/ArenaPanel
+@onready var btn_arena_prev: Button = $CenterBox/Card/VBox/ArenaPanel/ArenaRow/BtnArenaPrev
+@onready var btn_arena_cycle: Button = $CenterBox/Card/VBox/ArenaPanel/ArenaRow/BtnArenaCycle
+@onready var btn_arena_next: Button = $CenterBox/Card/VBox/ArenaPanel/ArenaRow/BtnArenaNext
 @onready var vol_panel: PanelContainer = $CenterBox/Card/VBox/VolPanel
 @onready var vol_label: Label = $CenterBox/Card/VBox/VolPanel/VolRow/VolLabel
 @onready var vol_slider: HSlider = $CenterBox/Card/VBox/VolPanel/VolRow/VolSlider
@@ -26,6 +30,10 @@ func _ready() -> void:
 	btn_tutorial.pressed.connect(_on_tutorial_pressed)
 	btn_hotseat.pressed.connect(_on_hotseat_pressed)
 	btn_quick_3v3.pressed.connect(_on_quick_3v3_pressed)
+	btn_arena_prev.pressed.connect(func() -> void: _step_arena(-1))
+	btn_arena_next.pressed.connect(func() -> void: _step_arena(1))
+	btn_arena_cycle.pressed.connect(func() -> void: _step_arena(1))
+	_refresh_arena_button()
 
 	vol_slider.value = round(SoundFX.master_volume * 100.0)
 	_update_vol_label(vol_slider.value)
@@ -69,6 +77,7 @@ func _apply_ornate_menu_styling() -> void:
 	vol_sb.content_margin_top = 8
 	vol_sb.content_margin_bottom = 8
 	vol_panel.add_theme_stylebox_override("panel", vol_sb)
+	arena_panel.add_theme_stylebox_override("panel", vol_sb.duplicate() as StyleBoxFlat)
 
 	# Primary Hero CTA: Royal Crimson & Gilded Gold
 	ThemeBuilder.apply_button_variant(
@@ -133,6 +142,27 @@ func _spawn_ember_particles() -> void:
 	motes.color = Color(1.0, 0.82, 0.36, 0.42)
 	add_child(motes)
 	move_child(motes, 2)
+
+
+func _step_arena(delta_idx: int) -> void:
+	SoundFX.play(self, "click", -5.0)
+	var order: Array[String] = ArenaScenarios.SCENARIO_ORDER
+	var cur: int = order.find(MatchState.arena_scenario)
+	if cur < 0:
+		cur = 1
+	var nxt: int = (cur + delta_idx + order.size()) % order.size()
+	MatchState.arena_scenario = order[nxt]
+	_refresh_arena_button()
+
+
+func _refresh_arena_button() -> void:
+	var sid: String = MatchState.arena_scenario
+	btn_arena_cycle.text = ArenaScenarios.get_display_label(sid)
+	if sid == "random":
+		btn_arena_cycle.tooltip_text = "Випадкова арена з 4 тактичних карт перед кожним боєм"
+	else:
+		var sc: Dictionary = ArenaScenarios.get_scenario(sid)
+		btn_arena_cycle.tooltip_text = str(sc.get("desc", ""))
 
 
 func _update_vol_label(pct: float) -> void:

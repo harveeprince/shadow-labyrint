@@ -3,6 +3,7 @@ extends Node2D
 ## FATEHEX — Godot 4 Combat Controller
 ## Full Build Integration: Hero Stats + Artifact Sets + Talents + Dynamic 32-Spell Spellbook + Mobile Pinch-Zoom & Attack Confirmation
 
+@onready var arena_bg: Sprite2D = $ArenaBg
 @onready var board: IsoHexBoard = $IsoHexBoard
 @onready var units_layer: Node2D = $UnitsLayer
 @onready var camera: Camera2D = $Camera2D
@@ -281,6 +282,10 @@ func _show_inspector_at_screen_pos(screen_pos: Vector2) -> void:
 	if u.blind_turns > 0: effects.append("🙈 Осліплення (%d х.)" % u.blind_turns)
 	if u.fortune_turns > 0: effects.append("🍀 Вдалий удар +35%% (%d х.)" % u.fortune_turns)
 	if u.precision_turns > 0: effects.append("🎯 Влучність +30%% (%d х.)" % u.precision_turns)
+	if u.active_rune != "":
+		var r_inf: Dictionary = ArenaScenarios.get_rune_info(u.active_rune)
+		if not r_inf.is_empty():
+			effects.append("%s (%s)" % [str(r_inf["name"]), str(r_inf["desc"])])
 	var eff_block: String = ("\nЕфекти: " + ", ".join(effects)) if not effects.is_empty() else "\nЕфекти: немає"
 
 	insp_title.text = "%s %s (Tier %d)" % [str(d.get("icon", "⚔️")), str(d.get("name", "")), int(d.get("tier", 1))]
@@ -417,12 +422,14 @@ func _start_battle() -> void:
 		child.queue_free()
 	units.clear()
 
-	board.obstacles = {
-		Vector2i(5, 2): true,
-		Vector2i(5, 6): true,
-		Vector2i(4, 4): true,
-		Vector2i(6, 4): true
-	}
+	var sc_id: String = "ruins" if MatchState.mode == "tutorial" else ArenaScenarios.resolve_id(MatchState.arena_scenario)
+	var scenario: Dictionary = ArenaScenarios.get_scenario(sc_id)
+	if arena_bg:
+		arena_bg.modulate = scenario["bg_tint"] as Color
+	board.obstacles.clear()
+	for obs_v in scenario["obstacles"]:
+		board.obstacles[obs_v as Vector2i] = true
+	board.rune_hexes = (scenario["runes"] as Dictionary).duplicate()
 	var obs_idx: int = 0
 	for obs_cell in board.obstacles.keys():
 		_spawn_ruin_prop(obs_cell as Vector2i, obs_idx)
@@ -439,8 +446,11 @@ func _start_battle() -> void:
 		_setup_quick_3v3_battle()
 
 	_rebuild_spell_bar(0)
+	_sync_unit_runes()
 	_refresh_tutorial_banner()
 	_enter_deploy_phase(0)
+	if MatchState.mode != "tutorial":
+		_set_log("🗺️ Арена: %s %s — %s" % [str(scenario["icon"]), str(scenario["name"]), str(scenario["desc"])])
 
 
 func _has_melee_attack_target() -> bool:
@@ -794,8 +804,25 @@ func _start_new_round(is_first: bool) -> void:
 		u.morale_used_this_round = false
 		if not is_first:
 			u.tick_round_effects()
+			if u.active_rune == "mana":
+				side_mana[u.side] = mini(side_max_mana[u.side], side_mana[u.side] + 10)
+				u.spawn_impact_sparks(Color(0.76, 0.42, 1.0))
+				_set_log("✨ Руна Мани: %s отримує +10 мани!" % hero_names[u.side])
 			u.refresh_badges()
+	_sync_unit_runes()
 	_advance_turn()
+
+
+func _sync_unit_runes() -> void:
+	for u in units:
+		var new_rune: String = str(board.rune_hexes.get(u.cell, "")) if u.count > 0 else ""
+		if u.active_rune != new_rune:
+			u.active_rune = new_rune
+			u.refresh_badges()
+			if new_rune != "":
+				var r_inf: Dictionary = ArenaScenarios.get_rune_info(new_rune)
+				if not r_inf.is_empty():
+					u.spawn_impact_sparks(r_inf["color"] as Color)
 
 
 func _advance_turn() -> void:
@@ -1248,6 +1275,11 @@ func _unhandled_input(event: InputEvent) -> void:
 						confirm_bar.visible = true
 					elif hovered_enemy == null and board.reachable.has(h):
 						board.path_preview = HexMath.reconstruct_path(active_unit.cell, h, board.reachable)
+						if board.rune_hexes.has(h):
+							var r_inf: Dictionary = ArenaScenarios.get_rune_info(str(board.rune_hexes[h]))
+							if not r_inf.is_empty():
+								confirm_label.text = "%s: %s" % [str(r_inf["name"]), str(r_inf["desc"])]
+								confirm_bar.visible = true
 
 				board.queue_redraw()
 
@@ -1765,6 +1797,7 @@ func _execute_move(unit: UnitNode, dest: Vector2i) -> void:
 	is_busy = true
 	var path: Array[Vector2i] = HexMath.reconstruct_path(unit.cell, dest, board.reachable)
 	await unit.animate_walk_path(path, board.hex_radius)
+	_sync_unit_runes()
 	unit.acted = true
 	if unit.side == 0:
 		_mark_tutorial_step("move")
@@ -1791,6 +1824,7 @@ func _execute_attack(attacker: UnitNode, defender: UnitNode, move_cell: Vector2i
 	if move_cell != attacker.cell:
 		var path: Array[Vector2i] = HexMath.reconstruct_path(attacker.cell, move_cell, board.reachable)
 		await attacker.animate_walk_path(path, board.hex_radius)
+		_sync_unit_runes()
 
 	# Show clear strike arrow during attack so it's always obvious WHO hits WHOM!
 	board.attack_arrow_from = attacker.cell

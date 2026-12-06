@@ -248,5 +248,28 @@ static func run_all(hex_radius: float = 50.0, loader: DataLoader = null) -> bool
 			push_error("CombatTests FAILED: BattleEngine deterministic sim mismatch: A=%s B=%s" % [sim_a, sim_b])
 			return false
 
+	# 15. ArenaScenarios: all 4 maps have valid bounds, clear deploy zones, and non-overlapping runes
+	total += 1
+	var ok_sc: bool = true
+	for sc_id in ["ruins", "pass", "plains", "altar"]:
+		var sc: Dictionary = ArenaScenarios.get_scenario(sc_id)
+		var obs_set: Dictionary = {}
+		for ob_v in sc.get("obstacles", []):
+			var ob: Vector2i = ob_v as Vector2i
+			if not HexMath.in_bounds(ob) or ob.x <= 1 or ob.x >= HexMath.COLS - 2:
+				ok_sc = false
+			obs_set[ob] = true
+		var runes: Dictionary = sc.get("runes", {})
+		for r_cell_v in runes.keys():
+			var rc: Vector2i = r_cell_v as Vector2i
+			var rt: String = str(runes[r_cell_v])
+			if not HexMath.in_bounds(rc) or obs_set.has(rc) or ArenaScenarios.get_rune_info(rt).is_empty():
+				ok_sc = false
+	if ok_sc:
+		passed += 1
+	else:
+		push_error("CombatTests FAILED: ArenaScenarios validation failed")
+		return false
+
 	print("✅ FATEHEX Automated Tests: %d/%d PASSED" % [passed, total])
 	return passed == total

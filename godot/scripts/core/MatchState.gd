@@ -7,7 +7,8 @@ extends RefCounted
 const DRAFT_SPELL_PICKS: int = 3 # + 1 hero signature spell = 4 spells total
 const DRAFT_TALENT_PICKS: int = 2
 
-static var mode: String = "ai"          # "ai" | "hotseat" | "quick3v3"
+static var mode: String = "ai"             # "ai" | "hotseat" | "quick3v3" | "tutorial"
+static var arena_scenario: String = "ruins" # "random" | "ruins" | "pass" | "plains" | "altar"
 static var p1_build: Dictionary = {}
 static var p2_build: Dictionary = {}
 

@@ -102,6 +102,7 @@ var curse_turns: int = 0
 var blind_turns: int = 0
 var fortune_turns: int = 0
 var precision_turns: int = 0
+var active_rune: String = "" # "" | "fury" | "bastion" | "mana" (from Runic Altar arena hexes)
 
 
 func clear_all_effects() -> void:
@@ -119,6 +120,7 @@ func clear_all_effects() -> void:
 	blind_turns = 0
 	fortune_turns = 0
 	precision_turns = 0
+	active_rune = ""
 
 
 func apply_side_bonuses(resolved: Dictionary) -> void:
@@ -174,6 +176,8 @@ func get_net_buff_atk() -> int:
 		v += 3
 	if weakness_turns > 0:
 		v -= 5
+	if active_rune == "fury":
+		v += 3
 	return v
 
 
@@ -183,11 +187,14 @@ func get_net_buff_def() -> int:
 		v += buff_def_val
 	if prayer_turns > 0:
 		v += 3
+	if active_rune == "bastion":
+		v += 4
 	return v
 
 
 func get_effective_magic_resist() -> int:
-	return clampi(int(def.get("magicResist", 0)) + bonus_magic_resist, 0, 75)
+	var rune_mr: int = 20 if active_rune == "mana" else 0
+	return clampi(int(def.get("magicResist", 0)) + bonus_magic_resist + rune_mr, 0, 75)
 
 
 func revive(new_count: int, new_top_hp: int) -> void:
@@ -521,8 +528,9 @@ func set_facing_toward(target_pos: Vector2) -> void:
 
 
 func to_rule_state() -> Dictionary:
-	var eff_ranged_pct: int = ranged_dmg_pct + (30 if precision_turns > 0 else 0)
-	var eff_taken_pct: int = dmg_taken_pct + (-25 if shield_turns > 0 else 0)
+	var eff_melee_pct: int = melee_dmg_pct + (15 if active_rune == "fury" else 0)
+	var eff_ranged_pct: int = ranged_dmg_pct + (30 if precision_turns > 0 else 0) + (15 if active_rune == "fury" else 0)
+	var eff_taken_pct: int = dmg_taken_pct + (-25 if shield_turns > 0 else 0) + (-15 if active_rune == "bastion" else 0)
 	return {
 		"def": def,
 		"side": side,
@@ -536,7 +544,7 @@ func to_rule_state() -> Dictionary:
 		"hero_def": hero_def,
 		"buff_atk": get_net_buff_atk(),
 		"buff_def": get_net_buff_def(),
-		"melee_dmg_pct": melee_dmg_pct,
+		"melee_dmg_pct": eff_melee_pct,
 		"ranged_dmg_pct": eff_ranged_pct,
 		"dmg_taken_pct": eff_taken_pct,
 		"blind_turns": blind_turns,
@@ -642,6 +650,9 @@ func refresh_badges() -> void:
 			if blind_turns > 0: parts.append("🙈%d" % blind_turns)
 			if fortune_turns > 0: parts.append("🍀%d" % fortune_turns)
 			if precision_turns > 0: parts.append("🎯%d" % precision_turns)
+			if active_rune == "fury": parts.append("🔥")
+			elif active_rune == "bastion": parts.append("🛡️")
+			elif active_rune == "mana": parts.append("✨")
 		var txt: String = "".join(parts)
 		_status_label.text = txt
 		if _status_bg:

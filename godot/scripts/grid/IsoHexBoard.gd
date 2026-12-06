@@ -6,6 +6,7 @@ extends Node2D
 @export var hex_radius: float = 43.0
 
 var obstacles: Dictionary = {}       # Vector2i -> true
+var rune_hexes: Dictionary = {}      # Vector2i -> "fury" | "bastion" | "mana"
 var reachable: Dictionary = {}       # Vector2i -> { dist, parent }
 var attackable: Dictionary = {}      # Vector2i -> "melee" | "ranged"
 var aoe_preview: Dictionary = {}     # Vector2i -> true (AoE radius preview)
@@ -17,7 +18,7 @@ var _pulse_t: float = 0.0
 
 
 func _process(delta: float) -> void:
-	if active_cell != Vector2i(-1, -1) or not deploy_cells.is_empty() or not spell_targets.is_empty():
+	if active_cell != Vector2i(-1, -1) or not deploy_cells.is_empty() or not spell_targets.is_empty() or not rune_hexes.is_empty():
 		_pulse_t += delta * 5.0
 		queue_redraw()
 
@@ -84,6 +85,9 @@ func _draw() -> void:
 			outline.append(poly[0])
 			draw_polyline(outline, line_col, line_w, true)
 
+			if rune_hexes.has(cell):
+				_draw_rune_sigil(cell, str(rune_hexes[cell]), pulse)
+
 	# 1. Movement path arrow
 	if path_preview.size() >= 2:
 		var pts: PackedVector2Array = PackedVector2Array()
@@ -123,3 +127,30 @@ func _draw_arrowhead(from_pt: Vector2, to_pt: Vector2, col: Color, size: float) 
 	var left: Vector2 = to_pt - dir * size + perp * (size * 0.55)
 	var right: Vector2 = to_pt - dir * size - perp * (size * 0.55)
 	draw_colored_polygon(PackedVector2Array([tip, left, right]), col)
+
+
+func _draw_rune_sigil(cell: Vector2i, rune_type: String, pulse: float) -> void:
+	var info: Dictionary = ArenaScenarios.get_rune_info(rune_type)
+	if info.is_empty():
+		return
+	var col: Color = info["color"] as Color
+	var center: Vector2 = HexMath.hex_to_iso(cell, hex_radius)
+	var d_scale: float = HexMath.get_row_depth_scale(float(cell.y))
+	var rx: float = 20.0 * d_scale
+	var ry: float = 12.0 * d_scale
+	var ring_pts: PackedVector2Array = PackedVector2Array()
+	for i in range(21):
+		var a: float = float(i) / 20.0 * TAU
+		ring_pts.append(center + Vector2(cos(a) * rx, sin(a) * ry))
+	var glow_col: Color = Color(col.r, col.g, col.b, 0.20 + pulse * 0.16)
+	draw_colored_polygon(ring_pts, glow_col)
+	draw_polyline(ring_pts, Color(col.r, col.g, col.b, 0.72 + pulse * 0.25), 2.2, true)
+	# Inner runic diamond
+	var d_pts: PackedVector2Array = PackedVector2Array([
+		center + Vector2(0, -ry * 0.65),
+		center + Vector2(rx * 0.55, 0),
+		center + Vector2(0, ry * 0.65),
+		center + Vector2(-rx * 0.55, 0),
+		center + Vector2(0, -ry * 0.65)
+	])
+	draw_polyline(d_pts, Color(1.0, 0.96, 0.85, 0.80 + pulse * 0.20), 1.8, true)

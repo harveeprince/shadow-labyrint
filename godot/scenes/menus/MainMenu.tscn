@@ -78,7 +78,7 @@ grow_horizontal = 2
 grow_vertical = 2
 
 [node name="Card" type="PanelContainer" parent="CenterBox"]
-custom_minimum_size = Vector2(580, 520)
+custom_minimum_size = Vector2(580, 565)
 layout_mode = 2
 
 [node name="VBox" type="VBoxContainer" parent="CenterBox/Card"]
@@ -156,6 +156,40 @@ text = "⚡  Швидка арена 3×3"
 [node name="Spacer2" type="Control" parent="CenterBox/Card/VBox"]
 custom_minimum_size = Vector2(0, 4)
 layout_mode = 2
+
+[node name="ArenaPanel" type="PanelContainer" parent="CenterBox/Card/VBox"]
+layout_mode = 2
+
+[node name="ArenaRow" type="HBoxContainer" parent="CenterBox/Card/VBox/ArenaPanel"]
+layout_mode = 2
+theme_override_constants/separation = 10
+alignment = 1
+
+[node name="ArenaTag" type="Label" parent="CenterBox/Card/VBox/ArenaPanel/ArenaRow"]
+custom_minimum_size = Vector2(88, 0)
+layout_mode = 2
+theme_override_colors/font_color = Color(0.92, 0.78, 0.42, 1)
+theme_override_font_sizes/font_size = 14
+text = "🗺️ Арена:"
+
+[node name="BtnArenaPrev" type="Button" parent="CenterBox/Card/VBox/ArenaPanel/ArenaRow"]
+custom_minimum_size = Vector2(36, 32)
+layout_mode = 2
+theme_override_font_sizes/font_size = 14
+text = "◀"
+
+[node name="BtnArenaCycle" type="Button" parent="CenterBox/Card/VBox/ArenaPanel/ArenaRow"]
+custom_minimum_size = Vector2(260, 32)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 14
+text = "🏛️ Лісові руїни"
+
+[node name="BtnArenaNext" type="Button" parent="CenterBox/Card/VBox/ArenaPanel/ArenaRow"]
+custom_minimum_size = Vector2(36, 32)
+layout_mode = 2
+theme_override_font_sizes/font_size = 14
+text = "▶"
 
 [node name="VolPanel" type="PanelContainer" parent="CenterBox/Card/VBox"]
 layout_mode = 2
