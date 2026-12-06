@@ -900,48 +900,87 @@ func animate_attack_lunge(target_pos: Vector2) -> void:
 		_play_anim("idle")
 
 
-func animate_hit_flash(dmg_text: String, text_color: Color = Color(1.0, 0.35, 0.35)) -> void:
+func animate_hit_flash(dmg_text: String, text_color: Color = Color(1.0, 0.35, 0.35), is_crit: bool = false) -> void:
 	var orig_mod: Color = modulate
 	var orig_vx: float = _visual_root.position.x
-	var knock_dir: float = 9.0 if _is_facing_left() else -9.0
+	var knock_dir: float = (15.0 if is_crit else 10.0) * (1.0 if _is_facing_left() else -1.0)
 
-	# Crisp bright flash + knockback recoil (classic sprite hit-feel)
-	modulate = Color(2.1, 1.75, 1.55, 1.0)
-	spawn_impact_sparks(text_color)
+	# Crisp bright hitstop flash + expressive knockback recoil
+	modulate = Color(2.6, 2.2, 1.4, 1.0) if is_crit else Color(2.1, 1.75, 1.55, 1.0)
+	spawn_impact_sparks(Color(1.0, 0.92, 0.32) if is_crit else text_color)
+	if is_crit:
+		# Expanding golden shockwave ring for Critical / Lucky strikes!
+		var crit_ring: Line2D = Line2D.new()
+		crit_ring.width = 4.5
+		crit_ring.z_index = 42
+		crit_ring.default_color = Color(1.0, 0.92, 0.32, 0.96)
+		var cpts: PackedVector2Array = PackedVector2Array()
+		for i in range(25):
+			var a: float = float(i) / 24.0 * TAU
+			cpts.append(Vector2(cos(a) * 18.0, sin(a) * 12.0 - 38.0))
+		crit_ring.points = cpts
+		add_child(crit_ring)
+		var ctw: Tween = create_tween()
+		ctw.set_parallel(true)
+		ctw.tween_property(crit_ring, "scale", Vector2(2.4, 2.4), 0.28 / anim_speed).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
+		ctw.tween_property(crit_ring, "modulate:a", 0.0, 0.28 / anim_speed)
+		ctw.chain().tween_callback(crit_ring.queue_free)
+
 	if count > 0:
 		_play_anim("hit")
 		var kt: Tween = create_tween()
-		kt.tween_property(_visual_root, "position:x", orig_vx + knock_dir, 0.06).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
-		kt.tween_property(_visual_root, "position:x", orig_vx, 0.14).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN_OUT)
+		kt.tween_property(_visual_root, "position:x", orig_vx + knock_dir, 0.055 / anim_speed).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
+		kt.tween_property(_visual_root, "position:x", orig_vx, 0.16 / anim_speed).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 	var slot_idx: int = _active_popups
 	_active_popups += 1
 	_global_popup_seq += 1
 	var h_jitter: float = float((_global_popup_seq % 3) - 1) * 18.0
-	var base_y: float = (-108.0 if _is_full_body else -82.0) - float(slot_idx) * 24.0
+	var base_y: float = (-112.0 if _is_full_body else -86.0) - float(slot_idx) * 28.0
+
+	var popup_root: Node2D = Node2D.new()
+	popup_root.position = Vector2(h_jitter, base_y)
+	popup_root.z_index = 48 if is_crit else 45
+	popup_root.scale = Vector2(1.55, 1.55) if is_crit else Vector2(1.22, 1.22)
+	add_child(popup_root)
+
+	# Dark high-contrast pill behind damage text so it is 100% readable even over bright runes/explosions
+	var pill_w: float = clampf(float(dmg_text.length()) * (12.5 if is_crit else 10.5) + 18.0, 48.0, 180.0)
+	var pill_h: float = 30.0 if is_crit else 24.0
+	var bg_pill: ColorRect = ColorRect.new()
+	bg_pill.position = Vector2(-pill_w * 0.5, -pill_h * 0.5)
+	bg_pill.size = Vector2(pill_w, pill_h)
+	bg_pill.color = Color(0.14, 0.09, 0.02, 0.86) if is_crit else Color(0.04, 0.04, 0.06, 0.78)
+	bg_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	popup_root.add_child(bg_pill)
 
 	var lbl: Label = Label.new()
 	lbl.text = dmg_text
-	lbl.position = Vector2(-60.0 + h_jitter, base_y)
-	lbl.size = Vector2(120.0, 28.0)
+	lbl.position = Vector2(-pill_w * 0.5, -pill_h * 0.5 - 2.0)
+	lbl.size = Vector2(pill_w, pill_h + 4.0)
 	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	lbl.z_index = 45
-	lbl.add_theme_font_size_override("font_size", 20)
+	lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	lbl.add_theme_font_size_override("font_size", 24 if is_crit else 19)
 	lbl.add_theme_color_override("font_color", text_color)
 	lbl.add_theme_color_override("font_outline_color", Color.BLACK)
 	lbl.add_theme_constant_override("outline_size", 5)
-	add_child(lbl)
+	popup_root.add_child(lbl)
+
+	var pop_tw: Tween = create_tween()
+	pop_tw.tween_property(popup_root, "scale", Vector2.ONE, 0.14 / anim_speed).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 	var tw: Tween = create_tween()
 	tw.set_parallel(true)
-	tw.tween_property(lbl, "position:y", base_y - 44.0, 0.85)
-	tw.tween_property(lbl, "modulate:a", 0.0, 0.85)
+	tw.tween_property(popup_root, "position:y", base_y - (52.0 if is_crit else 44.0), 0.92 / anim_speed)
+	tw.tween_property(popup_root, "modulate:a", 0.0, 0.92 / anim_speed).set_delay(0.18 / anim_speed)
 	tw.chain().tween_callback(func() -> void:
 		_active_popups = maxi(0, _active_popups - 1)
-		lbl.queue_free()
+		popup_root.queue_free()
 	)
 
-	await get_tree().create_timer(0.08).timeout
+	# Hitstop beat: brief dramatic pause at peak impact flash before settling
+	await get_tree().create_timer((0.095 if is_crit else 0.065) / anim_speed).timeout
 	if count > 0:
 		modulate = Color(1.45, 0.60, 0.60, 1.0)
 	await get_tree().create_timer(0.16).timeout

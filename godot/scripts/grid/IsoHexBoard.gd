@@ -142,15 +142,15 @@ func _draw_rune_sigil(cell: Vector2i, rune_type: String, pulse: float) -> void:
 	for i in range(21):
 		var a: float = float(i) / 20.0 * TAU
 		ring_pts.append(center + Vector2(cos(a) * rx, sin(a) * ry))
-	var glow_col: Color = Color(col.r, col.g, col.b, 0.20 + pulse * 0.16)
+	var glow_col: Color = Color(col.r, col.g, col.b, 0.12 + pulse * 0.08)
 	draw_colored_polygon(ring_pts, glow_col)
-	draw_polyline(ring_pts, Color(col.r, col.g, col.b, 0.72 + pulse * 0.25), 2.2, true)
-	# Inner runic diamond
+	draw_polyline(ring_pts, Color(col.r, col.g, col.b, 0.56 + pulse * 0.22), 1.8, true)
+	# Inner runic diamond (subtle so stack badges & damage popups stay 100% legible)
 	var d_pts: PackedVector2Array = PackedVector2Array([
-		center + Vector2(0, -ry * 0.65),
-		center + Vector2(rx * 0.55, 0),
-		center + Vector2(0, ry * 0.65),
-		center + Vector2(-rx * 0.55, 0),
-		center + Vector2(0, -ry * 0.65)
+		center + Vector2(0, -ry * 0.58),
+		center + Vector2(rx * 0.48, 0),
+		center + Vector2(0, ry * 0.58),
+		center + Vector2(-rx * 0.48, 0),
+		center + Vector2(0, -ry * 0.58)
 	])
-	draw_polyline(d_pts, Color(1.0, 0.96, 0.85, 0.80 + pulse * 0.20), 1.8, true)
+	draw_polyline(d_pts, Color(1.0, 0.96, 0.85, 0.52 + pulse * 0.18), 1.4, true)

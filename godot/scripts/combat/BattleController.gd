@@ -34,6 +34,8 @@ extends Node2D
 @onready var insp_body: Label = $HUD/InspectorCard/VBox/InspBody
 @onready var tutorial_bar: PanelContainer = $HUD/TutorialBar
 @onready var tut_label: Label = $HUD/TutorialBar/HBox/TutLabel
+@onready var turn_order_bg: PanelContainer = $HUD/TurnOrderBg
+@onready var turn_order_bar: HBoxContainer = $HUD/TurnOrderBg/TurnOrderBar
 @onready var btn_speed: Button = $HUD/BottomBar/BtnSpeed
 
 var loader: DataLoader = DataLoader.new()
@@ -49,6 +51,11 @@ var is_deploying: bool = false
 var deploy_side: int = 0
 var deploy_selected_unit: UnitNode = null
 var spells_cast_count: int = 0
+var battle_start_msec: int = 0
+var side_damage_dealt: Array[int] = [0, 0]
+var side_healing_done: Array[int] = [0, 0]
+var side_stacks_killed: Array[int] = [0, 0]
+var unit_damage_map: Dictionary = {} # key "side|name" -> { name, side, dmg, kills }
 var _tutorial_active: bool = false
 var _tutorial_done_steps: Dictionary = {} # deploy, inspect, move, ranged, melee, spell
 var _log_history: Array[String] = []
@@ -504,7 +511,13 @@ func _start_battle() -> void:
 	winner = -1
 	round_num = 1
 	spells_cast_count = 0
+	battle_start_msec = Time.get_ticks_msec()
+	side_damage_dealt = [0, 0]
+	side_healing_done = [0, 0]
+	side_stacks_killed = [0, 0]
+	unit_damage_map.clear()
 	_log_history.clear()
+	turn_order_bg.visible = false
 	side_cast_this_round = [false, false]
 	pending_spell = ""
 	_spell_bar_owner = -1
@@ -1089,6 +1102,7 @@ func _advance_turn() -> void:
 
 	_refresh_highlights()
 	_update_spell_buttons()
+	_refresh_turn_order_bar()
 	if _tutorial_active:
 		_refresh_tutorial_banner()
 
@@ -1152,11 +1166,33 @@ func _show_end_overlay(win_side: int) -> void:
 		var lbl: String = hero_names[1] if MatchState.mode == "hotseat" else "ШІ (" + hero_names[1] + ")"
 		end_title.text = "💀 ПОРАЗКА — %s" % lbl
 		end_title.add_theme_color_override("font_color", Color(1.0, 0.45, 0.45))
-	end_stats.text = "Раундів зіграно: %d  •  Заклять використано: %d\n%s: %d стеків (%d бійців)\n%s: %d стеків (%d бійців)" % [
-		round_num, spells_cast_count,
+	var elapsed_sec: int = maxi(1, int((Time.get_ticks_msec() - battle_start_msec) / 1000))
+	var mins: int = int(elapsed_sec / 60)
+	var secs: int = elapsed_sec % 60
+	var dur_str: String = ("%d:%02d" % [mins, secs]) if mins > 0 else ("%dс" % secs)
+
+	var mvp_name: String = "—"
+	var mvp_dmg: int = 0
+	var mvp_kills: int = 0
+	for k in unit_damage_map.keys():
+		var rec: Dictionary = unit_damage_map[k]
+		if int(rec["dmg"]) > mvp_dmg:
+			mvp_dmg = int(rec["dmg"])
+			mvp_kills = int(rec["kills"])
+			var tag_s: String = "🟡" if int(rec["side"]) == 0 else "🔴"
+			mvp_name = "%s %s" % [tag_s, str(rec["name"])]
+	var mvp_line: String = ("🏅 MVP бою: %s (%d ур., %d вбито)" % [mvp_name, mvp_dmg, mvp_kills]) if mvp_dmg > 0 else "🏅 MVP бою: —"
+
+	end_stats.text = "⏱️ Час: %s  •  Раундів: %d  •  🔮 Заклять: %d\n%s\n⚔️ Шкода: %d vs %d  •  💚 Зцілення: %d vs %d\n☠️ Знищено стеків: %d vs %d\n%s: %d стеків (%d бійців)  |  %s: %d стеків (%d бійців)" % [
+		dur_str, round_num, spells_cast_count,
+		mvp_line,
+		side_damage_dealt[0], side_damage_dealt[1],
+		side_healing_done[0], side_healing_done[1],
+		side_stacks_killed[0], side_stacks_killed[1],
 		hero_names[0], p1_stacks, p1_units,
 		hero_names[1], p2_stacks, p2_units
 	]
+	turn_order_bg.visible = false
 	btn_new_draft.visible = (MatchState.mode != "tutorial")
 	end_overlay.visible = true
 
@@ -1326,6 +1362,95 @@ func _compute_round_turn_order() -> Array[UnitNode]:
 	ordered.append_array(unacted)
 	ordered.append_array(waited)
 	return ordered
+
+
+func _refresh_turn_order_bar() -> void:
+	if turn_order_bg == null or turn_order_bar == null:
+		return
+	for c in turn_order_bar.get_children():
+		turn_order_bar.remove_child(c)
+		c.queue_free()
+	if is_deploying or winner != -1 or _tutorial_active:
+		turn_order_bg.visible = false
+		return
+	var ordered: Array[UnitNode] = _compute_round_turn_order()
+	if ordered.is_empty():
+		turn_order_bg.visible = false
+		return
+	var max_slots: int = mini(6, ordered.size())
+	for i in range(max_slots):
+		var u: UnitNode = ordered[i]
+		var slot: PanelContainer = PanelContainer.new()
+		slot.custom_minimum_size = Vector2(48, 48)
+		slot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var sb: StyleBoxFlat = StyleBoxFlat.new()
+		var is_cur: bool = (u == active_unit)
+		sb.bg_color = Color(0.16, 0.12, 0.05, 0.96) if is_cur else (Color(0.10, 0.09, 0.06, 0.90) if u.side == 0 else Color(0.14, 0.06, 0.06, 0.90))
+		sb.border_color = Color(1.0, 0.90, 0.34, 1.0) if is_cur else (Color(0.84, 0.66, 0.24, 0.90) if u.side == 0 else Color(0.88, 0.28, 0.24, 0.90))
+		sb.set_border_width_all(3 if is_cur else 2)
+		sb.set_corner_radius_all(4)
+		sb.set_content_margin_all(2)
+		slot.add_theme_stylebox_override("panel", sb)
+
+		var box: Control = Control.new()
+		box.custom_minimum_size = Vector2(42, 42)
+		box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		slot.add_child(box)
+
+		var p_path: String = "res://assets/units/%s_idle.png" % u.unit_id
+		if not ResourceLoader.exists(p_path):
+			p_path = "res://assets/units/%s.png" % u.unit_id
+		if ResourceLoader.exists(p_path):
+			var tr: TextureRect = TextureRect.new()
+			tr.texture = load(p_path) as Texture2D
+			tr.position = Vector2(1, 1)
+			tr.size = Vector2(40, 40)
+			tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			tr.flip_h = (u.side == 1)
+			tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			box.add_child(tr)
+
+		var cnt_lbl: Label = Label.new()
+		cnt_lbl.text = str(u.count)
+		cnt_lbl.position = Vector2(16, 25)
+		cnt_lbl.size = Vector2(26, 17)
+		cnt_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		cnt_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		cnt_lbl.add_theme_font_size_override("font_size", 11)
+		cnt_lbl.add_theme_color_override("font_color", Color(1.0, 0.95, 0.65) if u.side == 0 else Color(1.0, 0.72, 0.70))
+		cnt_lbl.add_theme_color_override("font_outline_color", Color.BLACK)
+		cnt_lbl.add_theme_constant_override("outline_size", 3)
+		box.add_child(cnt_lbl)
+
+		if is_cur:
+			var now_lbl: Label = Label.new()
+			now_lbl.text = "▶"
+			now_lbl.position = Vector2(2, 0)
+			now_lbl.size = Vector2(16, 16)
+			now_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			now_lbl.add_theme_font_size_override("font_size", 10)
+			now_lbl.add_theme_color_override("font_color", Color(1.0, 0.94, 0.34))
+			now_lbl.add_theme_color_override("font_outline_color", Color.BLACK)
+			now_lbl.add_theme_constant_override("outline_size", 2)
+			box.add_child(now_lbl)
+
+		turn_order_bar.add_child(slot)
+	turn_order_bg.visible = true
+
+
+func _record_combat_damage(attacker_side: int, source_name: String, dmg: int, killed: int, destroyed_stack: bool) -> void:
+	if attacker_side < 0 or attacker_side > 1 or dmg <= 0:
+		return
+	side_damage_dealt[attacker_side] += dmg
+	if destroyed_stack:
+		side_stacks_killed[attacker_side] += 1
+	var key: String = "%d|%s" % [attacker_side, source_name]
+	if not unit_damage_map.has(key):
+		unit_damage_map[key] = { "name": source_name, "side": attacker_side, "dmg": 0, "kills": 0 }
+	var rec: Dictionary = unit_damage_map[key]
+	rec["dmg"] = int(rec["dmg"]) + dmg
+	rec["kills"] = int(rec["kills"]) + killed
 
 
 func _set_turn_order_overlay(show: bool) -> void:
@@ -1699,6 +1824,9 @@ func _apply_spell_damage_to_unit(u: UnitNode, raw_dmg: int, col: Color) -> int:
 	u.blind_turns = 0
 	var res: Dictionary = u.apply_damage(dmg)
 	var killed: int = int(res["killed"])
+	var destroyed: bool = bool(res["destroyed"])
+	var caster_s: int = active_unit.side if active_unit != null else (1 - u.side)
+	_record_combat_damage(caster_s, "🔮 " + hero_names[caster_s], dmg, killed, destroyed)
 	var tag: String = "-%d%s" % [dmg, " (☠%d)" % killed if killed > 0 else ""]
 	u.animate_hit_flash(tag, col)
 	return killed
@@ -1900,6 +2028,7 @@ func _cast_pending_spell(cell: Vector2i) -> void:
 			u.refresh_badges()
 			u.spawn_impact_sparks(Color(0.35, 0.95, 0.55))
 			u.animate_hit_flash("+%d HP" % actual_heal, Color(0.35, 0.95, 0.55))
+		side_healing_done[caster_side] += total_healed_all
 		await get_tree().create_timer(0.35).timeout
 		_set_log("%s %s застосував %s (+%d HP)!" % [sp_icon, caster_name, sp_name, total_healed_all])
 
@@ -1935,6 +2064,7 @@ func _cast_pending_spell(cell: Vector2i) -> void:
 	if not _check_winner():
 		_refresh_highlights()
 	_update_spell_buttons()
+	_refresh_turn_order_bar()
 	if _tutorial_active:
 		_refresh_tutorial_banner()
 
@@ -2106,12 +2236,14 @@ func _execute_attack(attacker: UnitNode, defender: UnitNode, move_cell: Vector2i
 	board.clear_hover_arrows()
 	board.queue_redraw()
 
-	_shake_camera(5.5)
-	# Check retaliation eligibility BEFORE waking up a blinded defender (HoMM3 rule: blinded unit does NOT retaliate on waking hit!)
-	var can_retaliate: bool = CombatRules.will_retaliate(attacker.def, defender.to_rule_state(), is_ranged)
 	var roll: Dictionary = _compute_damage(attacker, defender, is_ranged)
 	var dmg: int = int(roll["dmg"])
 	var lucky: bool = bool(roll["lucky"])
+	_shake_camera(9.5 if lucky else 5.5)
+	if lucky:
+		SoundFX.play(self, "buff", -3.0)
+	# Check retaliation eligibility BEFORE waking up a blinded defender (HoMM3 rule: blinded unit does NOT retaliate on waking hit!)
+	var can_retaliate: bool = CombatRules.will_retaliate(attacker.def, defender.to_rule_state(), is_ranged)
 	# During active Tutorial steps, protect player units from being wiped out before completing the tutorial!
 	if _tutorial_active and _get_tutorial_stage() != "done" and defender.side == 0:
 		var max_hp_d: int = int(defender.def.get("hp", 10))
@@ -2121,8 +2253,9 @@ func _execute_attack(attacker: UnitNode, defender: UnitNode, move_cell: Vector2i
 	var res: Dictionary = defender.apply_damage(dmg)
 	var killed: int = int(res["killed"])
 	var destroyed: bool = bool(res["destroyed"])
-	var tag: String = "%s-%d%s" % ["🍀 " if lucky else "", dmg, " (☠%d)" % killed if killed > 0 else ""]
-	await defender.animate_hit_flash(tag, Color(1.0, 0.92, 0.30) if lucky else Color(1.0, 0.35, 0.30))
+	_record_combat_damage(attacker.side, str(attacker.def.get("name", "")), dmg, killed, destroyed)
+	var tag: String = "%s-%d%s" % ["🍀 КРІТ! " if lucky else "", dmg, " (☠%d)" % killed if killed > 0 else ""]
+	await defender.animate_hit_flash(tag, Color(1.0, 0.92, 0.30) if lucky else Color(1.0, 0.35, 0.30), lucky)
 	_set_log("%s %s → %s: %d урону%s (вбито %d)" % [
 		"🏹" if is_ranged else "⚔️",
 		str(attacker.def.get("name", "")),
@@ -2158,6 +2291,7 @@ func _execute_attack(attacker: UnitNode, defender: UnitNode, move_cell: Vector2i
 		var ret_dmg: int = int(ret_roll["dmg"])
 		var ret_res: Dictionary = attacker.apply_damage(ret_dmg)
 		var ret_killed: int = int(ret_res["killed"])
+		_record_combat_damage(defender.side, str(defender.def.get("name", "")), ret_dmg, ret_killed, bool(ret_res["destroyed"]))
 		if attacker.count <= 0:
 			SoundFX.play(self, "death", -2.5)
 		await attacker.animate_hit_flash("-%d" % ret_dmg, Color(1.0, 0.6, 0.2))
