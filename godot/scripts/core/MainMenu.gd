@@ -107,7 +107,7 @@ func _apply_ornate_menu_styling() -> void:
 
 
 func _load_flanking_champions() -> void:
-	var left_path: String = "res://assets/units/paladin_knight_idle.png"
+	var left_path: String = "res://assets/units/iron_sentinel_idle.png"
 	var right_path: String = "res://assets/units/pit_fiend_idle.png"
 	if ResourceLoader.exists(left_path):
 		left_hero_art.texture = load(left_path)

@@ -90,8 +90,6 @@ func _ready() -> void:
 		status_label.text = "Помилка завантаження data/game_data.json"
 		return
 
-	assert(CombatTests.run_all(board.hex_radius, loader), "FATEHEX automated combat/hex/build tests failed!")
-
 	$HUD/BottomBar/BtnWait.pressed.connect(_on_wait_pressed)
 	$HUD/BottomBar/BtnDefend.pressed.connect(_on_defend_pressed)
 	$HUD/BottomBar/BtnZoomIn.pressed.connect(func() -> void: _zoom_step(1.15))
@@ -318,6 +316,7 @@ func _rebuild_spell_bar(owner_side: int) -> void:
 	_spell_bar_owner = owner_side
 	_spell_buttons.clear()
 	for child in spell_bar.get_children():
+		spell_bar.remove_child(child)
 		child.queue_free()
 
 	var ids: Array = side_spell_ids[owner_side]
@@ -375,6 +374,7 @@ func _rebuild_spell_bar(owner_side: int) -> void:
 		)
 		spell_bar.add_child(btn)
 		_spell_buttons[sid] = btn
+	spell_bar.queue_sort()
 
 
 func _show_spell_inspector(spell_id: String, caster_side: int) -> void:

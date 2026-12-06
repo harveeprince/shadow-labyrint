@@ -103,6 +103,7 @@ func _on_reroll_hero() -> void:
 
 func _clear_content() -> void:
 	for c in content_box.get_children():
+		content_box.remove_child(c)
 		c.queue_free()
 
 
