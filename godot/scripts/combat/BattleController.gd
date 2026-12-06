@@ -362,15 +362,34 @@ func _show_inspector_at_screen_pos(screen_pos: Vector2) -> void:
 		var r_inf: Dictionary = ArenaScenarios.get_rune_info(u.active_rune)
 		if not r_inf.is_empty():
 			effects.append("%s (%s)" % [str(r_inf["name"]), str(r_inf["desc"])])
-	var eff_block: String = ("\nЕфекти: " + ", ".join(effects)) if not effects.is_empty() else "\nЕфекти: немає"
+	var eff_block: String = ("\n✨ Активні ефекти: " + ", ".join(effects)) if not effects.is_empty() else ""
 
-	insp_title.text = "%s %s (Tier %d)" % [str(d.get("icon", "⚔️")), str(d.get("name", "")), int(d.get("tier", 1))]
-	insp_body.text = "Армія: %s\n%s\n⚔️ Атака: %d (база %d + герой %+d)\n🛡️ Захист: %d (база %d + герой %+d)\n💥 Урон: %d–%d  •  👟 Швидкість: %d\n🏹 Стріли: %d  •  ✨ Опір магії: %d%%  •  🍀 Удача: %d%%\n📜 Здібність: %s%s" % [
-		owner_name, status_str,
-		total_atk, int(d.get("attack", 8)), int(st["hero_atk"]) + int(st["buff_atk"]),
-		total_def, int(d.get("defense", 8)), int(st["hero_def"]) + int(st["buff_def"]),
-		int(d.get("minDmg", 3)), int(d.get("maxDmg", 6)), u.get_effective_speed(),
-		u.ammo, u.get_effective_magic_resist(), u.get_effective_luck(),
+	var is_ranged_u: bool = bool(d.get("isRanged", false))
+	var is_fly_u: bool = bool(d.get("isFlying", false))
+	var combat_type_s: String = ("🏹 Стрілець (стріл: %d • 100%% ≤5 гексів, 50%% далі/впритул)" % u.ammo) if is_ranged_u else "⚔️ Лише ближній бій (не стріляє)"
+	var move_type_s: String = "🦅 Літає (перелітає перешкоди)" if is_fly_u else "🥾 Наземний (обходить перешкоди)"
+	var ret_status_s: String = "♾️ Безкінечна" if bool(d.get("infiniteRetaliation", false)) else ("❌ Вже витрачена в раунді" if u.retaliated_this_round else "✅ Готова")
+	var traits: Array[String] = []
+	if bool(d.get("noRetaliation", false)):
+		traits.append("⚡ Ворог не відповідає")
+	if BattleEngine.is_morale_immune(d):
+		traits.append("🗿 Імунітет до моралі")
+	var traits_line: String = ("\n🏷️ " + "  •  ".join(traits)) if not traits.is_empty() else ""
+
+	var min_d: int = int(d.get("minDmg", 3))
+	var max_d: int = int(d.get("maxDmg", 6))
+	var stack_cnt: int = maxi(1, u.count)
+	var atk_bonus: int = int(st["hero_atk"]) + int(st["buff_atk"])
+	var def_bonus: int = int(st["hero_def"]) + int(st["buff_def"])
+
+	insp_title.text = "%s %s  •  Tier %d (%s)" % [str(d.get("icon", "⚔️")), str(d.get("name", "")), int(d.get("tier", 1)), owner_name]
+	insp_body.text = "%s\n%s\n↩️ Контратака: %s%s\n\n❤️ %s\n💥 Урон (1 боєць): %d–%d  •  Весь стек (×%d): %d–%d\n⚔️ Атака: %d (база %d %+d)  •  🛡️ Захист: %d (база %d %+d)\n👟 Хід: %d гексів  •  ✨ Опір магії: %d%%  •  🍀 Удача: %d%%\n📜 Особливість: %s%s" % [
+		combat_type_s, move_type_s, ret_status_s, traits_line,
+		status_str,
+		min_d, max_d, stack_cnt, min_d * stack_cnt, max_d * stack_cnt,
+		total_atk, int(d.get("attack", 8)), atk_bonus,
+		total_def, int(d.get("defense", 8)), def_bonus,
+		u.get_effective_speed(), u.get_effective_magic_resist(), u.get_effective_luck(),
 		str(d.get("ability", "—")), eff_block
 	]
 	inspector_card.visible = true
@@ -1492,14 +1511,13 @@ func _unhandled_input(event: InputEvent) -> void:
 						board.attack_arrow_to = h
 						board.attack_arrow_ranged = is_ranged
 						var est: Dictionary = CombatRules.estimate_attack(active_unit.to_rule_state(), hovered_enemy.to_rule_state(), is_ranged)
-						var icon_s: String = "🏹" if is_ranged else "⚔️"
-						var half_s: String = " (½ дальн.)" if bool(est.get("is_half_range", false)) else ""
-						var ret_s: String = " • ↩️ Відповідь!" if bool(est.get("retaliates", false)) else " • ✅ Без відповіді"
-						confirm_label.text = "%s %s: %d–%d ур. (☠ %d–%d)%s%s" % [
-							icon_s, str(hovered_enemy.def.get("name", "")),
+						var mode_lbl: String = ("🏹 Постріл (50% дальн.)" if bool(est.get("is_half_range", false)) else "🏹 Постріл (100%)") if is_ranged else ("⚔️ Удар впритул" if move_cell == active_unit.cell else "⚔️ Ближня атака")
+						var ret_s: String = " • ↩️ Буде відповідь!" if bool(est.get("retaliates", false)) else " • ✅ Без відповіді"
+						confirm_label.text = "%s → %s: %d–%d ур. (☠ %d–%d)%s" % [
+							mode_lbl, str(hovered_enemy.def.get("name", "")),
 							int(est["min_dmg"]), int(est["max_dmg"]),
 							int(est["min_kills"]), int(est["max_kills"]),
-							half_s, ret_s
+							ret_s
 						]
 						confirm_bar.visible = true
 					elif hovered_enemy == null and board.reachable.has(h):
@@ -1513,13 +1531,13 @@ func _unhandled_input(event: InputEvent) -> void:
 				board.queue_redraw()
 
 
-## HoMM3-style directional melee approach: lets the player choose ANY reachable adjacent hex angle around the enemy!
+## HoMM3-style directional melee approach:
+## - If ALREADY adjacent to the target, ALWAYS strike directly in place (no accidental walking around!).
+## - If approaching from afar, lets the player choose ANY reachable adjacent hex angle around the enemy.
 func _find_melee_approach_cell(from_cell: Vector2i, target_cell: Vector2i, is_ranged: bool, mouse_local_pos: Vector2 = Vector2.INF) -> Vector2i:
-	if is_ranged:
+	if is_ranged or HexMath.distance(from_cell, target_cell) == 1:
 		return from_cell
 	var candidates: Array[Vector2i] = []
-	if HexMath.distance(from_cell, target_cell) == 1:
-		candidates.append(from_cell)
 	for n in HexMath.get_neighbors(target_cell):
 		if board.reachable.has(n) and not candidates.has(n):
 			candidates.append(n)
@@ -2131,12 +2149,17 @@ func _execute_attack(attacker: UnitNode, defender: UnitNode, move_cell: Vector2i
 	if not destroyed and attacker.count > 0 and can_retaliate:
 		defender.retaliated_this_round = true
 		defender.refresh_badges()
-		await get_tree().create_timer(0.24).timeout
+		await get_tree().create_timer(0.24 / UnitNode.anim_speed).timeout
+		SoundFX.play(self, "melee", -3.0)
 		await defender.animate_attack_lunge(attacker.position)
+		_spawn_slash_vfx(attacker.position, defender.position.x < attacker.position.x)
+		_shake_camera(4.5)
 		var ret_roll: Dictionary = _compute_damage(defender, attacker, false, true)
 		var ret_dmg: int = int(ret_roll["dmg"])
 		var ret_res: Dictionary = attacker.apply_damage(ret_dmg)
 		var ret_killed: int = int(ret_res["killed"])
+		if attacker.count <= 0:
+			SoundFX.play(self, "death", -2.5)
 		await attacker.animate_hit_flash("-%d" % ret_dmg, Color(1.0, 0.6, 0.2))
 		_set_log("↩️ %s відповів: %d урону (вбито %d)" % [str(defender.def.get("name", "")), ret_dmg, ret_killed])
 

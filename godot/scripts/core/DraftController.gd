@@ -163,9 +163,14 @@ func _render_step() -> void:
 			var u: Dictionary = opt["unit"]
 			var cnt: int = int(opt["count"])
 			var u_id: String = str(u.get("id", ""))
-			var txt: String = "%s (×%d)\nTier %d • HP %d • Урон %d–%d\nATK %d | DEF %d | SPD %d | Resist %d%%\n%s" % [
+			var min_d: int = int(u.get("minDmg", 1))
+			var max_d: int = int(u.get("maxDmg", 2))
+			var role_s: String = ("🏹 Стрілець (%d стріл)" % int(u.get("ammo", 8))) if bool(u.get("isRanged", false)) else "⚔️ Ближній бій"
+			var move_s: String = "🦅 Літає" if bool(u.get("isFlying", false)) else "🥾 Наземний"
+			var txt: String = "%s (×%d)  •  Tier %d\n%s  •  %s\n❤️ HP %d  •  💥 Урон %d–%d (стек: %d–%d)\n⚔️ ATK %d | 🛡️ DEF %d | 👟 SPD %d | ✨ Опір %d%%\n📜 %s" % [
 				str(u.get("name", "")), cnt, int(u.get("tier", 1)),
-				int(u.get("hp", 10)), int(u.get("minDmg", 1)), int(u.get("maxDmg", 2)),
+				role_s, move_s,
+				int(u.get("hp", 10)), min_d, max_d, min_d * cnt, max_d * cnt,
 				int(u.get("attack", 5)), int(u.get("defense", 5)),
 				int(u.get("speed", 4)), int(u.get("magicResist", 0)),
 				str(u.get("ability", ""))
