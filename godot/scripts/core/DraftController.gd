@@ -267,9 +267,11 @@ func _make_card_button(label_text: String, tex_path: String, is_selected: bool, 
 			final_tex = loaded
 	if final_tex != null:
 		btn.icon = final_tex
-		btn.expand_icon = (tex_path != "")
+		btn.expand_icon = (tex_path != "" and ResourceLoader.exists(tex_path))
 		btn.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		btn.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
+		if min_h <= 220:
+			btn.add_theme_constant_override("icon_max_width", 64)
 	if is_selected:
 		btn.modulate = Color(1.0, 0.94, 0.62, 1.0)
 	return btn
@@ -284,6 +286,8 @@ func _on_next_pressed() -> void:
 
 
 func _on_auto_draft() -> void:
+	if MatchState.mode != "hotseat":
+		MatchState.mode = "ai"
 	var build := MatchState.create_auto_build(loader)
 	if current_player == 0:
 		MatchState.p1_build = build
@@ -298,6 +302,8 @@ func _on_auto_draft() -> void:
 
 
 func _finalize_player_build() -> void:
+	if MatchState.mode != "hotseat":
+		MatchState.mode = "ai"
 	var all_spells: Array = []
 	var sig: String = str(selected_hero.get("signatureSpell", ""))
 	if sig != "":

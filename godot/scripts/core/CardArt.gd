@@ -66,7 +66,21 @@ static func get_artifact_emblem(art_id: String) -> ImageTexture:
 	var key: String = "art_" + art_id
 	if _cache.has(key):
 		return _cache[key] as ImageTexture
-	var tex: ImageTexture = _build_framed_icon(88, Color(0.18, 0.11, 0.04, 1.0), Color(0.62, 0.42, 0.14, 1.0), Color(1.0, 0.92, 0.56, 1.0), Color(0.92, 0.76, 0.32, 1.0), "shield")
+	var c_out: Color = Color(0.18, 0.11, 0.04, 1.0)
+	var c_in: Color = Color(0.62, 0.42, 0.14, 1.0)
+	var c_acc: Color = Color(1.0, 0.92, 0.56, 1.0)
+	var shape: String = "shield"
+	if art_id.contains("luck") or art_id.contains("duel"):
+		c_out = Color(0.06, 0.16, 0.08, 1.0); c_in = Color(0.18, 0.52, 0.24, 1.0); c_acc = Color(0.76, 1.0, 0.62, 1.0); shape = "clover"
+	elif art_id.contains("mage") or art_id.contains("arch") or art_id.contains("magic"):
+		c_out = Color(0.10, 0.08, 0.24, 1.0); c_in = Color(0.32, 0.26, 0.72, 1.0); c_acc = Color(0.84, 0.92, 1.0, 1.0); shape = "orb"
+	elif art_id.contains("hell") or art_id.contains("inferno") or art_id.contains("war") or art_id.contains("blood"):
+		c_out = Color(0.24, 0.05, 0.03, 1.0); c_in = Color(0.72, 0.20, 0.06, 1.0); c_acc = Color(1.0, 0.84, 0.32, 1.0); shape = "sword"
+	elif art_id.contains("speed") or art_id.contains("wind"):
+		c_out = Color(0.06, 0.14, 0.22, 1.0); c_in = Color(0.20, 0.48, 0.74, 1.0); c_acc = Color(0.86, 0.98, 1.0, 1.0); shape = "wing"
+	elif art_id.contains("titan") or art_id.contains("iron") or art_id.contains("guardian"):
+		shape = "shield"
+	var tex: ImageTexture = _build_framed_icon(76, c_out, c_in, c_acc, Color(0.92, 0.76, 0.32, 1.0), shape)
 	_cache[key] = tex
 	return tex
 
@@ -75,7 +89,30 @@ static func get_talent_emblem(talent_id: String) -> ImageTexture:
 	var key: String = "tal_" + talent_id
 	if _cache.has(key):
 		return _cache[key] as ImageTexture
-	var tex: ImageTexture = _build_framed_icon(88, Color(0.08, 0.12, 0.22, 1.0), Color(0.24, 0.44, 0.68, 1.0), Color(0.96, 0.92, 0.62, 1.0), Color(0.82, 0.68, 0.34, 1.0), "cross")
+	var c_out: Color = Color(0.08, 0.12, 0.22, 1.0)
+	var c_in: Color = Color(0.24, 0.44, 0.68, 1.0)
+	var c_acc: Color = Color(0.96, 0.92, 0.62, 1.0)
+	var shape: String = "cross"
+	match talent_id:
+		"offense":
+			c_out = Color(0.24, 0.06, 0.04, 1.0); c_in = Color(0.70, 0.20, 0.10, 1.0); shape = "sword"
+		"armorer":
+			c_out = Color(0.14, 0.14, 0.16, 1.0); c_in = Color(0.42, 0.46, 0.54, 1.0); shape = "shield"
+		"archery":
+			c_out = Color(0.06, 0.16, 0.12, 1.0); c_in = Color(0.18, 0.52, 0.38, 1.0); shape = "arrow"
+		"sorcery":
+			c_out = Color(0.14, 0.06, 0.24, 1.0); c_in = Color(0.46, 0.20, 0.74, 1.0); shape = "bolt"
+		"resistance":
+			c_out = Color(0.06, 0.12, 0.24, 1.0); c_in = Color(0.18, 0.42, 0.76, 1.0); shape = "ring"
+		"luck":
+			c_out = Color(0.06, 0.18, 0.08, 1.0); c_in = Color(0.20, 0.58, 0.24, 1.0); shape = "clover"
+		"intelligence":
+			c_out = Color(0.05, 0.12, 0.24, 1.0); c_in = Color(0.16, 0.48, 0.78, 1.0); shape = "orb"
+		"tactics", "logistics":
+			c_out = Color(0.18, 0.12, 0.04, 1.0); c_in = Color(0.58, 0.40, 0.12, 1.0); shape = "wing"
+		_:
+			shape = "cross"
+	var tex: ImageTexture = _build_framed_icon(76, c_out, c_in, c_acc, Color(0.82, 0.68, 0.34, 1.0), shape)
 	_cache[key] = tex
 	return tex
 

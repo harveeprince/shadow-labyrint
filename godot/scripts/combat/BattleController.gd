@@ -110,6 +110,9 @@ func _ready() -> void:
 	btn_start_battle.pressed.connect(_on_start_battle_pressed)
 	btn_rematch.pressed.connect(_start_battle)
 	btn_new_draft.pressed.connect(func() -> void:
+		var next_mode: String = "hotseat" if MatchState.mode == "hotseat" else "ai"
+		MatchState.reset()
+		MatchState.mode = next_mode
 		get_tree().change_scene_to_file("res://scenes/menus/DraftScene.tscn")
 	)
 	btn_end_menu.pressed.connect(func() -> void:
