@@ -780,6 +780,7 @@ func _start_new_round(is_first: bool) -> void:
 			status_label.text = "⚖️ НІЧИЯ! Досягнуто ліміт %d раундів." % MAX_ROUNDS
 			end_title.text = "⚖️ НІЧИЯ (Ліміт раундів)"
 			end_stats.text = "Бій досяг максимального ліміту (%d раундів)." % MAX_ROUNDS
+			btn_new_draft.visible = (MatchState.mode != "tutorial")
 			end_overlay.visible = true
 			return
 	side_cast_this_round = [false, false]
@@ -952,6 +953,7 @@ func _show_end_overlay(win_side: int) -> void:
 		hero_names[0], p1_stacks, p1_units,
 		hero_names[1], p2_stacks, p2_units
 	]
+	btn_new_draft.visible = (MatchState.mode != "tutorial")
 	end_overlay.visible = true
 
 

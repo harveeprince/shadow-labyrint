@@ -105,6 +105,13 @@ func _draw() -> void:
 		var atk_col: Color = Color(0.45, 0.88, 1.0, 0.95) if attack_arrow_ranged else Color(1.0, 0.34, 0.24, 0.96)
 		draw_line(p_from, p_end, atk_col, 4.0, true)
 		_draw_arrowhead(p_from, p_end, atk_col, 16.0)
+		if attack_arrow_ranged:
+			# Crisp HoMM3-style ranged target crosshair + arrow badge on target hex
+			draw_arc(p_to, 18.0, 0.0, TAU, 24, Color(0.65, 0.96, 1.0, 0.92), 2.5, true)
+			draw_line(p_to + Vector2(-24, 0), p_to + Vector2(-12, 0), atk_col, 2.5, true)
+			draw_line(p_to + Vector2(12, 0), p_to + Vector2(24, 0), atk_col, 2.5, true)
+			draw_line(p_to + Vector2(0, -24), p_to + Vector2(0, -12), atk_col, 2.5, true)
+			draw_line(p_to + Vector2(0, 12), p_to + Vector2(0, 24), atk_col, 2.5, true)
 
 
 func _draw_arrowhead(from_pt: Vector2, to_pt: Vector2, col: Color, size: float) -> void:

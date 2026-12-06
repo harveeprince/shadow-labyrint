@@ -460,8 +460,8 @@ func _build_visuals() -> void:
 	if bool(def.get("isRanged", false)):
 		_ranged_badge = Sprite2D.new()
 		_ranged_badge.texture = _get_ranged_icon_tex()
-		_ranged_badge.position = Vector2(-19, -5)
-		_ranged_badge.z_index = 2
+		_ranged_badge.position = Vector2(-24, -22)
+		_ranged_badge.z_index = 4
 		add_child(_ranged_badge)
 
 	_status_bg = ColorRect.new()
@@ -691,14 +691,14 @@ func refresh_badges() -> void:
 static func _get_ranged_icon_tex() -> ImageTexture:
 	if _ranged_icon_tex != null:
 		return _ranged_icon_tex
-	var sz: int = 20
+	var sz: int = 26
 	var img: Image = Image.create(sz, sz, false, Image.FORMAT_RGBA8)
 	var half: float = float(sz) * 0.5
-	var c_bg: Color = Color(0.08, 0.07, 0.06, 0.92)
-	var c_rim: Color = Color(0.86, 0.68, 0.28, 1.0)
-	var c_shaft: Color = Color(0.96, 0.86, 0.54, 1.0)
-	var c_tip: Color = Color(0.74, 0.96, 1.0, 1.0)
-	var c_fletch: Color = Color(0.95, 0.42, 0.24, 1.0)
+	var c_bg: Color = Color(0.05, 0.12, 0.22, 0.96)
+	var c_rim: Color = Color(0.96, 0.80, 0.32, 1.0)
+	var c_shaft: Color = Color(1.0, 0.96, 0.78, 1.0)
+	var c_tip: Color = Color(0.62, 0.96, 1.0, 1.0)
+	var c_fletch: Color = Color(1.0, 0.44, 0.22, 1.0)
 	for y in range(sz):
 		for x in range(sz):
 			var nx: float = (float(x) + 0.5 - half) / (half - 1.0)
@@ -711,15 +711,15 @@ static func _get_ranged_icon_tex() -> ImageTexture:
 				img.set_pixel(x, y, c_rim)
 				continue
 			var col: Color = c_bg
-			# Diagonal arrow from bottom-left (-0.55, 0.55) to top-right (0.58, -0.58)
+			# Bold diagonal arrow shaft from bottom-left to top-right
 			var diag: float = absf(nx + ny)
-			if diag < 0.16 and nx > -0.55 and nx < 0.52 and ny > -0.52 and ny < 0.55:
+			if diag < 0.19 and nx > -0.60 and nx < 0.54 and ny > -0.54 and ny < 0.60:
 				col = c_shaft
-			# Sharp steel/cyan arrowhead at top-right
-			if nx > 0.05 and ny < -0.05 and (nx - ny) > 0.48 and nx < 0.66 and ny > -0.66 and diag < 0.46:
+			# Sharp bright cyan-white arrowhead at top-right
+			if nx > 0.02 and ny < -0.02 and (nx - ny) > 0.42 and nx < 0.72 and ny > -0.72 and diag < 0.52:
 				col = c_tip
-			# Crimson fletching feathers at bottom-left
-			if nx < -0.18 and ny > 0.18 and (ny - nx) > 0.52 and nx > -0.68 and ny < 0.68 and diag < 0.36:
+			# Bright orange-crimson fletching feathers at bottom-left
+			if nx < -0.16 and ny > 0.16 and (ny - nx) > 0.50 and nx > -0.74 and ny < 0.74 and diag < 0.42:
 				col = c_fletch
 			img.set_pixel(x, y, col)
 	_ranged_icon_tex = ImageTexture.create_from_image(img)
