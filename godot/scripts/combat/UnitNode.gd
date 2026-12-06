@@ -454,21 +454,21 @@ func _build_visuals() -> void:
 	add_child(_count_label)
 
 	_status_bg = ColorRect.new()
-	_status_bg.position = Vector2(-56, 13)
-	_status_bg.size = Vector2(112, 24)
+	_status_bg.position = Vector2(-34, -14)
+	_status_bg.size = Vector2(44, 17)
 	_status_bg.color = Color(0.04, 0.04, 0.06, 0.84)
 	_status_bg.visible = false
 	add_child(_status_bg)
 
 	_status_label = Label.new()
-	_status_label.position = Vector2(-56, 13)
-	_status_label.size = Vector2(112, 24)
+	_status_label.position = Vector2(-34, -15)
+	_status_label.size = Vector2(44, 18)
 	_status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_status_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_status_label.add_theme_font_size_override("font_size", 15)
+	_status_label.add_theme_font_size_override("font_size", 11)
 	_status_label.add_theme_color_override("font_color", Color(1.0, 0.96, 0.80))
 	_status_label.add_theme_color_override("font_outline_color", Color.BLACK)
-	_status_label.add_theme_constant_override("outline_size", 3)
+	_status_label.add_theme_constant_override("outline_size", 2)
 	add_child(_status_label)
 
 	# Floating bouncing pointer above active unit's head
@@ -606,8 +606,8 @@ func _process(delta: float) -> void:
 		var breath: float = 1.0 + sin(_idle_phase) * 0.024
 		_visual_root.scale = Vector2(1.0 / breath, breath)
 		if is_flying:
-			var float_y: float = -10.0 + sin(_idle_phase) * 5.0
-			_visual_root.position.y = float_y if _is_full_body else (-36.0 + sin(_idle_phase) * 4.0)
+			var float_y: float = -5.0 + sin(_idle_phase) * 3.0
+			_visual_root.position.y = float_y if _is_full_body else (-34.0 + sin(_idle_phase) * 3.0)
 		else:
 			_visual_root.position.y = 0.0 if _is_full_body else -32.0
 		_visual_root.rotation = 0.0
@@ -631,10 +631,15 @@ func refresh_badges() -> void:
 			if blind_turns > 0: parts.append("🙈%d" % blind_turns)
 			if fortune_turns > 0: parts.append("🍀%d" % fortune_turns)
 			if precision_turns > 0: parts.append("🎯%d" % precision_turns)
-		var txt: String = " ".join(parts)
+		var txt: String = "".join(parts)
 		_status_label.text = txt
 		if _status_bg:
 			_status_bg.visible = (txt != "")
+			var w: float = clampf(float(parts.size()) * 24.0 + 6.0, 26.0, 72.0)
+			_status_bg.size.x = w
+			_status_bg.position.x = -w * 0.5 - 10.0
+			_status_label.size.x = w
+			_status_label.position.x = _status_bg.position.x
 	if _hp_fill:
 		var max_hp: float = maxf(1.0, float(def.get("hp", 10)))
 		_hp_fill.size.x = 46.0 * clampf(float(top_hp) / max_hp, 0.0, 1.0)
