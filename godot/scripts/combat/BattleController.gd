@@ -508,9 +508,9 @@ func _setup_tutorial_battle() -> void:
 	if tank:
 		tank.haste_turns = 2
 	_spawn_unit("storm_archer", 0, Vector2i(0, 2), 14)
-	# Enemies positioned at col 7 so they CANNOT rush-kill the Archer before Step 4!
-	_spawn_unit("stone_defender", 1, Vector2i(7, 4), 6)
-	_spawn_unit("bearded_devil", 1, Vector2i(8, 2), 5)
+	# Enemies positioned so they CANNOT rush-kill the Archer before Step 4, yet are in melee reach on Round 2 for Step 5!
+	_spawn_unit("stone_defender", 1, Vector2i(6, 5), 6)
+	_spawn_unit("bearded_devil", 1, Vector2i(7, 2), 5)
 
 
 func _enter_deploy_phase(side: int) -> void:
@@ -852,6 +852,17 @@ func _advance_turn() -> void:
 				if cand.side == 0 and bool(cand.def.get("isRanged", false)):
 					active_unit = cand
 					break
+		# Safety net: never trap the player on the wrong unit type during a locked tutorial step!
+		if active_unit.side == 0:
+			var is_ranged_u: bool = bool(active_unit.def.get("isRanged", false))
+			if tut_stage == "melee" and is_ranged_u:
+				active_unit.acted = true
+				_advance_turn()
+				return
+			if tut_stage == "ranged" and not is_ranged_u:
+				active_unit.acted = true
+				_advance_turn()
+				return
 	for u in units:
 		u.set_active_turn(u == active_unit)
 	pending_spell = ""
@@ -1851,8 +1862,9 @@ func _execute_attack(attacker: UnitNode, defender: UnitNode, move_cell: Vector2i
 		await attacker.animate_hit_flash("-%d" % ret_dmg, Color(1.0, 0.6, 0.2))
 		_set_log("↩️ %s відповів: %d урону (вбито %d)" % [str(defender.def.get("name", "")), ret_dmg, ret_killed])
 
-	# HoMM3 Morale check: extra turn once per round (constructs/elementals immune)
-	if attacker.count > 0 and not attacker.morale_used_this_round and not BattleEngine.is_morale_immune(attacker.def):
+	# HoMM3 Morale check: extra turn once per round (disabled during scripted tutorial steps so RNG never breaks step order!)
+	var allow_morale: bool = (not _tutorial_active) or (_get_tutorial_stage() == "done")
+	if allow_morale and attacker.count > 0 and not attacker.morale_used_this_round and not BattleEngine.is_morale_immune(attacker.def):
 		if randf() * 100.0 < float(side_morale[attacker.side]):
 			attacker.morale_used_this_round = true
 			attacker.acted = false
