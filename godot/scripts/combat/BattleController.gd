@@ -322,7 +322,9 @@ func _rebuild_spell_bar(owner_side: int) -> void:
 			continue
 		var btn: Button = Button.new()
 		btn.custom_minimum_size = Vector2(60, 60)
-		btn.icon = CardArt.get_spell_emblem(str(sp.get("school", "fire")))
+		var sp_art_path: String = "res://assets/spells/%s.png" % sid
+		var has_art: bool = ResourceLoader.exists(sp_art_path)
+		btn.icon = (load(sp_art_path) as Texture2D) if has_art else CardArt.get_spell_emblem(str(sp.get("school", "fire")), sid)
 		btn.expand_icon = true
 		btn.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		btn.text = ""
@@ -330,17 +332,18 @@ func _rebuild_spell_bar(owner_side: int) -> void:
 			str(sp.get("icon", "🔮")), str(sp.get("name", sid)), int(sp.get("mana", 10)), str(sp.get("desc", ""))
 		]
 
-		# Small emoji glyph in center + mana cost badge in bottom-right corner
-		var glyph: Label = Label.new()
-		glyph.text = str(sp.get("icon", "🔮"))
-		glyph.anchors_preset = Control.PRESET_FULL_RECT
-		glyph.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		glyph.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		glyph.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		glyph.add_theme_font_size_override("font_size", 22)
-		glyph.add_theme_color_override("font_outline_color", Color.BLACK)
-		glyph.add_theme_constant_override("outline_size", 3)
-		btn.add_child(glyph)
+		# Clean framed icon (custom PNG when present, or high-contrast framed CardArt silhouette)
+		if false and not has_art:
+			var glyph: Label = Label.new()
+			glyph.text = str(sp.get("icon", "🔮"))
+			glyph.anchors_preset = Control.PRESET_FULL_RECT
+			glyph.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			glyph.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+			glyph.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			glyph.add_theme_font_size_override("font_size", 22)
+			glyph.add_theme_color_override("font_outline_color", Color.BLACK)
+			glyph.add_theme_constant_override("outline_size", 3)
+			btn.add_child(glyph)
 
 		var cost_lbl: Label = Label.new()
 		cost_lbl.text = str(int(sp.get("mana", 10)))
@@ -434,12 +437,41 @@ func _start_battle() -> void:
 	_enter_deploy_phase(0)
 
 
+func _get_tutorial_stage() -> String:
+	if not _tutorial_active:
+		return "done"
+	for st_key in ["deploy", "inspect", "move", "ranged", "melee", "spell"]:
+		if not _tutorial_done_steps.has(st_key):
+			return st_key
+	return "done"
+
+
+func _is_tutorial_action_allowed(action_kind: String) -> bool:
+	if not _tutorial_active:
+		return true
+	var stage: String = _get_tutorial_stage()
+	if stage == "done":
+		return true
+	if stage == action_kind:
+		return true
+	var msgs: Dictionary = {
+		"deploy": "🎓 Крок 1/6: спершу перестав юніта (або натисни «⚔️ Почати бій!» / Space).",
+		"inspect": "🎓 Крок 2/6: спочатку відкрий Інспектор (ПКМ по юніту або довгий тап)!",
+		"move": "🎓 Крок 3/6: спочатку зроби рух на вільний підсвічений гекс!",
+		"ranged": "🎓 Крок 4/6: спочатку вистріли Штормовим Стрільцем по ворогу!",
+		"melee": "🎓 Крок 5/6: спочатку виконай ближню атаку під кутом по ворогу!",
+		"spell": "🎓 Крок 6/6: спочатку застосуй закляття Вогняної кулі (квадрат знизу або клавіша 1)!"
+	}
+	_set_log(str(msgs.get(stage, "🎓 Виконай поточний крок навчання!")))
+	return false
+
+
 func _setup_tutorial_battle() -> void:
 	var b1: Dictionary = {
 		"heroId": "lyra",
 		"army": [
-			{ "unitId": "iron_sentinel", "count": 6 },
-			{ "unitId": "storm_archer", "count": 12 }
+			{ "unitId": "iron_sentinel", "count": 8 },
+			{ "unitId": "storm_archer", "count": 14 }
 		],
 		"spellIds": ["fireball", "haste", "lightning_bolt", "cure"],
 		"artifactSetId": "gods_balance",
@@ -448,12 +480,12 @@ func _setup_tutorial_battle() -> void:
 	var b2: Dictionary = {
 		"heroId": "asmodeus",
 		"army": [
-			{ "unitId": "bearded_devil", "count": 6 },
-			{ "unitId": "imp_scout", "count": 8 }
+			{ "unitId": "stone_defender", "count": 6 },
+			{ "unitId": "bearded_devil", "count": 5 }
 		],
-		"spellIds": ["curse", "magic_arrow"],
-		"artifactSetId": "hellfire_pact",
-		"talentIds": ["armorer"]
+		"spellIds": ["curse"],
+		"artifactSetId": "",
+		"talentIds": []
 	}
 	_apply_resolved_side(0, b1)
 	_apply_resolved_side(1, b2)
@@ -461,10 +493,14 @@ func _setup_tutorial_battle() -> void:
 	hero_left = _spawn_hero_node("lyra", hero_names[0], 0, Vector2(-490, -55), "iron_sentinel")
 	hero_right = _spawn_hero_node("asmodeus", hero_names[1], 1, Vector2(490, -55), "bearded_devil")
 
-	_spawn_unit("iron_sentinel", 0, Vector2i(1, 4), 6)
-	_spawn_unit("storm_archer", 0, Vector2i(0, 2), 12)
-	_spawn_unit("bearded_devil", 1, Vector2i(6, 4), 6)
-	_spawn_unit("imp_scout", 1, Vector2i(7, 2), 8)
+	# Iron Sentinel goes 1st (haste +3 SPD -> Step 3: Move!), Storm Archer goes 2nd (Step 4: Ranged Shot!)
+	var tank: UnitNode = _spawn_unit("iron_sentinel", 0, Vector2i(1, 4), 8)
+	if tank:
+		tank.haste_turns = 1
+	_spawn_unit("storm_archer", 0, Vector2i(0, 2), 14)
+	# Enemies positioned at col 7 so they CANNOT rush-kill the Archer before Step 4!
+	_spawn_unit("stone_defender", 1, Vector2i(7, 4), 6)
+	_spawn_unit("bearded_devil", 1, Vector2i(8, 2), 5)
 
 
 func _enter_deploy_phase(side: int) -> void:
@@ -897,6 +933,8 @@ func _update_spell_buttons() -> void:
 func _select_spell(spell_id: String) -> void:
 	if is_busy or winner != -1 or not _is_human_turn():
 		return
+	if not _is_tutorial_action_allowed("spell"):
+		return
 	var s: int = active_unit.side
 	if side_cast_this_round[s]:
 		return
@@ -1231,6 +1269,8 @@ func _handle_board_click_at_world(world_pos: Vector2) -> void:
 	if clicked_enemy != null and clicked_enemy.side != active_unit.side and board.attackable.has(cell):
 		var atk_mode: String = str(board.attackable[cell])
 		var is_ranged: bool = (atk_mode == "ranged")
+		if not _is_tutorial_action_allowed("ranged" if is_ranged else "melee"):
+			return
 		var move_cell: Vector2i = _find_melee_approach_cell(active_unit.cell, cell, is_ranged, local_pos)
 		_clear_pending_attack()
 		board.queue_redraw()
@@ -1238,6 +1278,12 @@ func _handle_board_click_at_world(world_pos: Vector2) -> void:
 		return
 
 	if clicked_enemy == null and board.reachable.has(cell):
+		# Allow moving closer during melee step if no enemy is in melee reach yet
+		var tut_st: String = _get_tutorial_stage()
+		if _tutorial_active and tut_st != "done" and tut_st != "move":
+			if not (tut_st == "melee" and board.attackable.is_empty()):
+				_is_tutorial_action_allowed("move")
+				return
 		_clear_pending_attack()
 		board.queue_redraw()
 		await _execute_move(active_unit, cell)
@@ -1732,6 +1778,11 @@ func _execute_attack(attacker: UnitNode, defender: UnitNode, move_cell: Vector2i
 	var roll: Dictionary = _compute_damage(attacker, defender, is_ranged)
 	var dmg: int = int(roll["dmg"])
 	var lucky: bool = bool(roll["lucky"])
+	# During active Tutorial steps, protect player units from being wiped out before completing the tutorial!
+	if _tutorial_active and _get_tutorial_stage() != "done" and defender.side == 0:
+		var max_hp_d: int = int(defender.def.get("hp", 10))
+		var cur_tot: int = (defender.count - 1) * max_hp_d + defender.top_hp
+		dmg = mini(dmg, maxi(1, cur_tot - max_hp_d))
 	defender.blind_turns = 0
 	var res: Dictionary = defender.apply_damage(dmg)
 	var killed: int = int(res["killed"])

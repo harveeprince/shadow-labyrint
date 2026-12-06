@@ -200,7 +200,7 @@ func _render_step() -> void:
 				int(sp.get("level", 1)), int(sp.get("mana", 10)),
 				str(sp.get("desc", ""))
 			]
-			var card: Button = _make_card_button(txt, "", is_sel, 340, 195, CardArt.get_spell_emblem(str(sp.get("school", "fire"))))
+			var card: Button = _make_card_button(txt, "res://assets/spells/%s.png" % sid, is_sel, 340, 195, CardArt.get_spell_emblem(str(sp.get("school", "fire")), sid))
 			card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			card.pressed.connect(func() -> void:
 				SoundFX.play(self, "click")
