@@ -18,14 +18,16 @@ static func run_all(hex_radius: float = 50.0, loader: DataLoader = null) -> bool
 	else:
 		return false
 
-	# 2. Ground movement respects obstacles (BFS detours around wall)
+	# 2. Ground movement respects obstacles AND detours around a wall
 	total += 1
 	var blocked: Dictionary = { Vector2i(1, 0): true, Vector2i(0, 1): true }
 	var reach_ground: Dictionary = HexMath.get_reachable_hexes(Vector2i(0, 0), 2, false, blocked)
-	if reach_ground.is_empty():
+	var wall: Dictionary = { Vector2i(1, 4): true }
+	var detour: Dictionary = HexMath.get_reachable_hexes(Vector2i(0, 4), 3, false, wall)
+	if reach_ground.is_empty() and not detour.has(Vector2i(1, 4)) and detour.has(Vector2i(2, 4)):
 		passed += 1
 	else:
-		push_error("CombatTests FAILED: Ground unit walked through blocked neighbors!")
+		push_error("CombatTests FAILED: Ground BFS obstacle/detour check failed!")
 		return false
 
 	# 3. Flying movement jumps over blocked neighbors
@@ -186,6 +188,24 @@ static func run_all(hex_radius: float = 50.0, loader: DataLoader = null) -> bool
 		else:
 			push_error("CombatTests FAILED: AI spellcasting mismatch (pick=%s, oom=%s)" % [ai_pick, ai_oom])
 			return false
+
+	# 12. P0 Regression: Summon ID dwarf_earth_elem exists, Blind blocks retaliation, and ATK buffs/debuffs stack cleanly
+	total += 1
+	var ok_summon: bool = (loader == null) or (not loader.get_unit("dwarf_earth_elem").is_empty())
+	var blinded_def_state: Dictionary = { "retaliated": false, "blind_turns": 2 }
+	var ok_blind: bool = not CombatRules.will_retaliate({}, blinded_def_state, false)
+	var stack_u: UnitNode = UnitNode.new()
+	stack_u.buff_atk_val = 5
+	stack_u.buff_atk_turns = 3
+	stack_u.weakness_turns = 3
+	stack_u.prayer_turns = 3
+	var net_atk: int = stack_u.get_net_buff_atk() # +5 (Bloodlust) - 5 (Weakness) + 3 (Prayer) = +3
+	stack_u.free()
+	if ok_summon and ok_blind and net_atk == 3:
+		passed += 1
+	else:
+		push_error("CombatTests FAILED: P0 regression check failed (summon=%s, blind=%s, net_atk=%d)" % [ok_summon, ok_blind, net_atk])
+		return false
 
 	print("✅ FATEHEX Automated Tests: %d/%d PASSED" % [passed, total])
 	return passed == total

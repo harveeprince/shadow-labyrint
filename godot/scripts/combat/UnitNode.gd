@@ -86,17 +86,36 @@ var melee_dmg_pct: int = 0
 var ranged_dmg_pct: int = 0
 var dmg_taken_pct: int = 0
 
-# Combat spell buffs / debuffs
+# Combat spell buffs / debuffs (positive & negative tracked independently so they never overwrite!)
 var buff_atk_turns: int = 0
 var buff_atk_val: int = 0
+var weakness_turns: int = 0
 var buff_def_turns: int = 0
 var buff_def_val: int = 0
+var prayer_turns: int = 0
 var shield_turns: int = 0
 var fire_shield_turns: int = 0
 var curse_turns: int = 0
 var blind_turns: int = 0
 var fortune_turns: int = 0
 var precision_turns: int = 0
+
+
+func clear_all_effects() -> void:
+	haste_turns = 0
+	chill_turns = 0
+	buff_atk_turns = 0
+	buff_atk_val = 0
+	weakness_turns = 0
+	buff_def_turns = 0
+	buff_def_val = 0
+	prayer_turns = 0
+	shield_turns = 0
+	fire_shield_turns = 0
+	curse_turns = 0
+	blind_turns = 0
+	fortune_turns = 0
+	precision_turns = 0
 
 
 func apply_side_bonuses(resolved: Dictionary) -> void:
@@ -117,10 +136,12 @@ func tick_round_effects() -> void:
 		buff_atk_turns -= 1
 		if buff_atk_turns == 0:
 			buff_atk_val = 0
+	weakness_turns = maxi(0, weakness_turns - 1)
 	if buff_def_turns > 0:
 		buff_def_turns -= 1
 		if buff_def_turns == 0:
 			buff_def_val = 0
+	prayer_turns = maxi(0, prayer_turns - 1)
 	shield_turns = maxi(0, shield_turns - 1)
 	fire_shield_turns = maxi(0, fire_shield_turns - 1)
 	curse_turns = maxi(0, curse_turns - 1)
@@ -133,9 +154,33 @@ func get_effective_speed() -> int:
 	var spd: int = int(def.get("speed", 4)) + bonus_speed
 	if haste_turns > 0:
 		spd += 3
+	if prayer_turns > 0:
+		spd += 2
 	if chill_turns > 0:
 		spd -= 2
 	return maxi(2, spd)
+
+
+func get_net_buff_atk() -> int:
+	var v: int = 0
+	if buff_atk_turns > 0:
+		v += buff_atk_val
+	if prayer_turns > 0:
+		v += 3
+	if precision_turns > 0:
+		v += 3
+	if weakness_turns > 0:
+		v -= 5
+	return v
+
+
+func get_net_buff_def() -> int:
+	var v: int = 0
+	if buff_def_turns > 0:
+		v += buff_def_val
+	if prayer_turns > 0:
+		v += 3
+	return v
 
 
 func get_effective_magic_resist() -> int:
@@ -146,7 +191,12 @@ func revive(new_count: int, new_top_hp: int) -> void:
 	count = new_count
 	top_hp = new_top_hp
 	visible = true
+	z_index = 0
 	modulate = Color.WHITE
+	if _visual_root:
+		_visual_root.scale = Vector2.ONE
+		_visual_root.position = Vector2(0, 0) if _is_full_body else Vector2(0, -32)
+		_visual_root.rotation = 0.0
 	if _anim_sprite and _anim_sprite.sprite_frames and _anim_sprite.sprite_frames.has_animation("idle"):
 		_anim_sprite.play("idle")
 	elif _sprite and _tex_idle:
@@ -169,6 +219,8 @@ var _sprite: Sprite2D = null
 var _anim_sprite: AnimatedSprite2D = null
 var _walk_mat: ShaderMaterial = null
 var _count_label: Label
+var _pill_bg: ColorRect
+var _hp_bg: ColorRect
 var _status_bg: ColorRect
 var _status_label: Label
 var _active_ring: Polygon2D
@@ -348,11 +400,11 @@ func _build_visuals() -> void:
 		_visual_root.add_child(_sprite)
 
 	# 3. HP bar + Stack count pill
-	var hp_bg := ColorRect.new()
-	hp_bg.size = Vector2(46, 5)
-	hp_bg.position = Vector2(-23, 6)
-	hp_bg.color = Color(0.05, 0.06, 0.09, 0.88)
-	add_child(hp_bg)
+	_hp_bg = ColorRect.new()
+	_hp_bg.size = Vector2(46, 5)
+	_hp_bg.position = Vector2(-23, 6)
+	_hp_bg.color = Color(0.05, 0.06, 0.09, 0.88)
+	add_child(_hp_bg)
 
 	_hp_fill = ColorRect.new()
 	_hp_fill.size = Vector2(46, 5)
@@ -360,11 +412,11 @@ func _build_visuals() -> void:
 	_hp_fill.color = Color(0.28, 0.88, 0.50) if side == 0 else Color(0.96, 0.34, 0.34)
 	add_child(_hp_fill)
 
-	var pill_bg := ColorRect.new()
-	pill_bg.size = Vector2(28, 18)
-	pill_bg.position = Vector2(12, -14)
-	pill_bg.color = Color(0.78, 0.54, 0.04, 0.96) if side == 0 else Color(0.74, 0.12, 0.14, 0.96)
-	add_child(pill_bg)
+	_pill_bg = ColorRect.new()
+	_pill_bg.size = Vector2(28, 18)
+	_pill_bg.position = Vector2(12, -14)
+	_pill_bg.color = Color(0.78, 0.54, 0.04, 0.96) if side == 0 else Color(0.74, 0.12, 0.14, 0.96)
+	add_child(_pill_bg)
 
 	_count_label = Label.new()
 	_count_label.position = Vector2(12, -16)
@@ -431,8 +483,8 @@ func to_rule_state() -> Dictionary:
 		"retaliated": retaliated_this_round,
 		"hero_atk": hero_atk,
 		"hero_def": hero_def,
-		"buff_atk": buff_atk_val if buff_atk_turns > 0 else 0,
-		"buff_def": buff_def_val if buff_def_turns > 0 else 0,
+		"buff_atk": get_net_buff_atk(),
+		"buff_def": get_net_buff_def(),
 		"melee_dmg_pct": melee_dmg_pct,
 		"ranged_dmg_pct": eff_ranged_pct,
 		"dmg_taken_pct": eff_taken_pct,
@@ -529,8 +581,10 @@ func refresh_badges() -> void:
 		if count > 0:
 			if haste_turns > 0: parts.append("💨%d" % haste_turns)
 			if chill_turns > 0: parts.append("❄️%d" % chill_turns)
-			if buff_atk_turns > 0: parts.append(("🩸%d" if buff_atk_val > 0 else "💧%d") % buff_atk_turns)
+			if buff_atk_turns > 0: parts.append("🩸%d" % buff_atk_turns)
+			if weakness_turns > 0: parts.append("💧%d" % weakness_turns)
 			if buff_def_turns > 0: parts.append("🪨%d" % buff_def_turns)
+			if prayer_turns > 0: parts.append("🙏%d" % prayer_turns)
 			if shield_turns > 0: parts.append("🛡️%d" % shield_turns)
 			if fire_shield_turns > 0: parts.append("🔥%d" % fire_shield_turns)
 			if curse_turns > 0: parts.append("☠️%d" % curse_turns)
@@ -544,19 +598,29 @@ func refresh_badges() -> void:
 	if _hp_fill:
 		var max_hp: float = maxf(1.0, float(def.get("hp", 10)))
 		_hp_fill.size.x = 46.0 * clampf(float(top_hp) / max_hp, 0.0, 1.0)
-	if count <= 0:
+	var is_alive: bool = (count > 0)
+	if _hp_bg: _hp_bg.visible = is_alive
+	if _hp_fill: _hp_fill.visible = is_alive
+	if _pill_bg: _pill_bg.visible = is_alive
+	if _count_label: _count_label.visible = is_alive
+	if not is_alive:
 		_is_walking = false
 		set_active_turn(false)
+		clear_all_effects()
+		z_index = -5 # Keep corpses flat on the ground BEHIND all walking/standing alive units!
+		if _status_bg: _status_bg.visible = false
 		if _is_full_body and _anim_sprite:
 			_play_anim("death")
-			_visual_root.scale = Vector2(1.0, 0.88)
-			_visual_root.position = Vector2(0, 8)
+			_visual_root.scale = Vector2(0.86, 0.72)
+			_visual_root.position = Vector2(0, 12)
 			_visual_root.rotation = 0.0
-			modulate = Color(0.65, 0.65, 0.70, 0.82)
+			modulate = Color(0.55, 0.55, 0.60, 0.62)
 		else:
-			modulate = Color(0.45, 0.45, 0.5, 0.45)
-			_visual_root.scale = Vector2(0.82, 0.82)
-			_visual_root.position = Vector2(0, -14)
+			modulate = Color(0.42, 0.42, 0.48, 0.42)
+			_visual_root.scale = Vector2(0.75, 0.60)
+			_visual_root.position = Vector2(0, -6)
+	else:
+		z_index = 0
 
 
 func apply_damage(dmg: int) -> Dictionary:

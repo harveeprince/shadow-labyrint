@@ -232,20 +232,35 @@ static func choose_spell(
 							best_choice = { "spell_id": sid, "cell": al.cell }
 
 		elif sp_type == "buff":
+			var eff: String = str(sp.get("effect", ""))
 			if target_mode == "all_allies" and not allies.is_empty():
-				var sc: float = float(allies.size()) * 14.0
-				if sc > best_score:
-					best_score = sc
-					best_choice = { "spell_id": sid, "cell": allies[0].cell }
-			elif not allies.is_empty():
-				var top_ally: UnitNode = allies[0]
+				var unbuffed: int = 0
 				for al in allies:
-					if int(al.def.get("tier", 1)) > int(top_ally.def.get("tier", 1)):
-						top_ally = al
-				var sc: float = 24.0 + float(top_ally.def.get("tier", 1)) * 3.0
-				if sc > best_score:
-					best_score = sc
-					best_choice = { "spell_id": sid, "cell": top_ally.cell }
+					if not _unit_has_buff(al, eff):
+						unbuffed += 1
+				if unbuffed > 0:
+					var sc: float = float(unbuffed) * 14.0
+					if sc > best_score:
+						best_score = sc
+						best_choice = { "spell_id": sid, "cell": allies[0].cell }
+			elif not allies.is_empty():
+				var best_al: UnitNode = null
+				var best_al_sc: float = -1.0
+				for al in allies:
+					if _unit_has_buff(al, eff):
+						continue
+					var is_r: bool = bool(al.def.get("isRanged", false))
+					if eff == "precision" and not is_r:
+						continue
+					if (eff == "bloodlust" or eff == "fire_shield") and is_r:
+						continue
+					var al_sc: float = 24.0 + float(al.def.get("tier", 1)) * 3.5
+					if al_sc > best_al_sc:
+						best_al_sc = al_sc
+						best_al = al
+				if best_al != null and best_al_sc > best_score:
+					best_score = best_al_sc
+					best_choice = { "spell_id": sid, "cell": best_al.cell }
 
 		elif sp_type == "debuff":
 			var eff: String = str(sp.get("effect", ""))
@@ -290,3 +305,16 @@ static func choose_spell(
 					best_choice = { "spell_id": sid, "cell": spawn_cell }
 
 	return best_choice
+
+
+static func _unit_has_buff(u: UnitNode, eff: String) -> bool:
+	match eff:
+		"haste": return u.haste_turns > 0
+		"bloodlust", "slayer": return u.buff_atk_turns > 0
+		"stone_skin": return u.buff_def_turns > 0
+		"prayer": return u.prayer_turns > 0
+		"shield": return u.shield_turns > 0
+		"fire_shield": return u.fire_shield_turns > 0
+		"fortune": return u.fortune_turns > 0
+		"precision": return u.precision_turns > 0
+		_: return false

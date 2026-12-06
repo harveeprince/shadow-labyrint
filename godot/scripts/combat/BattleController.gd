@@ -216,8 +216,10 @@ func _show_inspector_at_screen_pos(screen_pos: Vector2) -> void:
 	var effects: Array[String] = []
 	if u.haste_turns > 0: effects.append("💨 Прискорення (%d х.)" % u.haste_turns)
 	if u.chill_turns > 0: effects.append("❄️ Сповільнення (%d х.)" % u.chill_turns)
-	if u.buff_atk_turns > 0: effects.append("%s Атака %+d (%d х.)" % ["🩸" if u.buff_atk_val > 0 else "💧", u.buff_atk_val, u.buff_atk_turns])
+	if u.buff_atk_turns > 0: effects.append("🩸 Атака +%d (%d х.)" % [u.buff_atk_val, u.buff_atk_turns])
+	if u.weakness_turns > 0: effects.append("💧 Слабкість -5 ATK (%d х.)" % u.weakness_turns)
 	if u.buff_def_turns > 0: effects.append("🪨 Захист +%d (%d х.)" % [u.buff_def_val, u.buff_def_turns])
+	if u.prayer_turns > 0: effects.append("🙏 Молитва +3/+3/+2 SPD (%d х.)" % u.prayer_turns)
 	if u.shield_turns > 0: effects.append("🛡️ Кам'яний щит -25%% (%d х.)" % u.shield_turns)
 	if u.fire_shield_turns > 0: effects.append("🔥 Вогняний щит 25%% (%d х.)" % u.fire_shield_turns)
 	if u.curse_turns > 0: effects.append("☠️ Прокляття: мін. урон (%d х.)" % u.curse_turns)
@@ -604,10 +606,24 @@ func _advance_turn() -> void:
 	unacted.sort_custom(func(a: UnitNode, b: UnitNode) -> bool:
 		var sa: int = a.get_effective_speed()
 		var sb: int = b.get_effective_speed()
-		return sa > sb if sa != sb else a.side < b.side
+		if sa != sb:
+			return sa > sb
+		var ta: int = int(a.def.get("tier", 1))
+		var tb: int = int(b.def.get("tier", 1))
+		if ta != tb:
+			return ta > tb
+		return a.side < b.side
 	)
 	waited.sort_custom(func(a: UnitNode, b: UnitNode) -> bool:
-		return a.get_effective_speed() < b.get_effective_speed()
+		var sa: int = a.get_effective_speed()
+		var sb: int = b.get_effective_speed()
+		if sa != sb:
+			return sa < sb
+		var ta: int = int(a.def.get("tier", 1))
+		var tb: int = int(b.def.get("tier", 1))
+		if ta != tb:
+			return ta < tb
+		return a.side < b.side
 	)
 
 	active_unit = unacted[0] if not unacted.is_empty() else waited[0]
@@ -847,9 +863,13 @@ func _unhandled_input(event: InputEvent) -> void:
 		else:
 			_touch_points.erase(te.index)
 			_long_press_active = false
-			if inspector_card.visible:
+			var was_insp: bool = inspector_card.visible
+			if was_insp:
 				_hide_inspector()
-				_touch_dragged = true
+			elif _touch_points.is_empty() and not _touch_dragged:
+				# Clean tap-on-release for touchscreens (never triggers on drag or long-press!)
+				var world_p: Vector2 = get_canvas_transform().affine_inverse() * te.position
+				_handle_board_click_at_world(world_p)
 			if _touch_points.size() < 2:
 				_pinch_start_dist = 0.0
 		return
@@ -889,6 +909,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			_pan_start_mouse = mb.position
 			_pan_start_cam = camera.position
 		elif mb.button_index == MOUSE_BUTTON_LEFT and mb.pressed:
+			# Ignore synthesized mouse events from touchscreens (handled cleanly on touch release)
+			if mb.device == -1 and OS.has_feature("mobile"):
+				return
 			if _touch_dragged:
 				_touch_dragged = false
 				return
@@ -958,13 +981,17 @@ func _find_melee_approach_cell(from_cell: Vector2i, target_cell: Vector2i, is_ra
 
 
 func _handle_board_click() -> void:
+	await _handle_board_click_at_world(get_global_mouse_position())
+
+
+func _handle_board_click_at_world(world_pos: Vector2) -> void:
 	if is_deploying:
-		_handle_deploy_click()
+		_handle_deploy_click_at_world(world_pos)
 		return
 	if is_busy or winner != -1 or not _is_human_turn():
 		return
 
-	var local_pos: Vector2 = board.to_local(get_global_mouse_position())
+	var local_pos: Vector2 = board.to_local(world_pos)
 	var cell: Vector2i = HexMath.iso_to_hex(local_pos, board.hex_radius)
 	if not HexMath.in_bounds(cell):
 		return
@@ -989,8 +1016,8 @@ func _handle_board_click() -> void:
 		await _execute_move(active_unit, cell)
 
 
-func _handle_deploy_click() -> void:
-	var local_pos: Vector2 = board.to_local(get_global_mouse_position())
+func _handle_deploy_click_at_world(world_pos: Vector2) -> void:
+	var local_pos: Vector2 = board.to_local(world_pos)
 	var cell: Vector2i = HexMath.iso_to_hex(local_pos, board.hex_radius)
 	if not board.deploy_cells.has(cell):
 		deploy_selected_unit = null
@@ -1070,53 +1097,46 @@ func _apply_status_effect(u: UnitNode, effect: String, duration: int, col: Color
 	var label_txt: String = effect
 	match effect:
 		"bloodlust":
-			u.buff_atk_val = 5
-			u.buff_atk_turns = duration
+			u.buff_atk_val = maxi(u.buff_atk_val, 5)
+			u.buff_atk_turns = maxi(u.buff_atk_turns, duration)
 			label_txt = "🩸 +5 ATK"
 		"slayer":
-			u.buff_atk_val = 6
-			u.buff_atk_turns = duration
+			u.buff_atk_val = maxi(u.buff_atk_val, 6)
+			u.buff_atk_turns = maxi(u.buff_atk_turns, duration)
 			label_txt = "🗡️ +6 ATK"
 		"weakness":
-			u.buff_atk_val = -5
-			u.buff_atk_turns = duration
+			u.weakness_turns = maxi(u.weakness_turns, duration)
 			label_txt = "💧 -5 ATK"
 		"stone_skin":
-			u.buff_def_val = 6
-			u.buff_def_turns = duration
+			u.buff_def_val = maxi(u.buff_def_val, 6)
+			u.buff_def_turns = maxi(u.buff_def_turns, duration)
 			label_txt = "🪨 +6 DEF"
 		"prayer":
-			u.buff_atk_val = 3
-			u.buff_atk_turns = duration
-			u.buff_def_val = 3
-			u.buff_def_turns = duration
-			u.haste_turns = maxi(u.haste_turns, duration)
-			label_txt = "🙏 +3/+3/+SPD"
+			u.prayer_turns = maxi(u.prayer_turns, duration)
+			label_txt = "🙏 +3/+3/+2 SPD"
 		"haste":
-			u.haste_turns = duration
+			u.haste_turns = maxi(u.haste_turns, duration)
 			label_txt = "💨 +3 SPD"
 		"slow":
-			u.chill_turns = duration
+			u.chill_turns = maxi(u.chill_turns, duration)
 			label_txt = "🐌 -2 SPD"
 		"curse":
-			u.curse_turns = duration
+			u.curse_turns = maxi(u.curse_turns, duration)
 			label_txt = "☠️ Прокляття"
 		"blind":
-			u.blind_turns = duration
+			u.blind_turns = maxi(u.blind_turns, duration)
 			label_txt = "🙈 Осліплення"
 		"fire_shield":
-			u.fire_shield_turns = duration
+			u.fire_shield_turns = maxi(u.fire_shield_turns, duration)
 			label_txt = "🔥 Щит"
 		"fortune":
-			u.fortune_turns = duration
+			u.fortune_turns = maxi(u.fortune_turns, duration)
 			label_txt = "🍀 +35% Удача"
 		"precision":
-			u.precision_turns = duration
-			u.buff_atk_val = maxi(u.buff_atk_val, 3)
-			u.buff_atk_turns = maxi(u.buff_atk_turns, duration)
+			u.precision_turns = maxi(u.precision_turns, duration)
 			label_txt = "🎯 +30% Стріл."
 		"shield":
-			u.shield_turns = duration
+			u.shield_turns = maxi(u.shield_turns, duration)
 			label_txt = "🛡️ -25% ур."
 	u.refresh_badges()
 	u.spawn_impact_sparks(col)
@@ -1244,21 +1264,31 @@ func _cast_pending_spell(cell: Vector2i) -> void:
 					targets.append(u)
 		elif target != null:
 			targets.append(target)
+		var total_healed_all: int = 0
 		for u in targets:
 			var max_hp: int = maxi(1, int(u.def.get("hp", 10)))
+			var actual_heal: int = 0
 			if sp_type == "resurrect":
+				var before_total: int = 0 if u.count <= 0 else (u.count - 1) * max_hp + u.top_hp
 				var r_res: Dictionary = CombatRules.calculate_resurrection(u.count, u.top_hp, u.initial_count, max_hp, power)
 				u.revive(int(r_res["new_count"]), int(r_res["new_top_hp"]))
+				var after_total: int = (u.count - 1) * max_hp + u.top_hp
+				actual_heal = maxi(0, after_total - before_total)
 			else:
+				var before_hp: int = u.top_hp
 				u.top_hp = mini(max_hp, u.top_hp + power)
+				actual_heal = maxi(0, u.top_hp - before_hp)
 				u.refresh_badges()
+			total_healed_all += actual_heal
 			u.chill_turns = 0
 			u.curse_turns = 0
 			u.blind_turns = 0
+			u.weakness_turns = 0
+			u.refresh_badges()
 			u.spawn_impact_sparks(Color(0.35, 0.95, 0.55))
-			u.animate_hit_flash("+%d HP" % power, Color(0.35, 0.95, 0.55))
+			u.animate_hit_flash("+%d HP" % actual_heal, Color(0.35, 0.95, 0.55))
 		await get_tree().create_timer(0.35).timeout
-		_set_log("%s %s застосував %s (+%d HP)!" % [sp_icon, caster_name, sp_name, power])
+		_set_log("%s %s застосував %s (+%d HP)!" % [sp_icon, caster_name, sp_name, total_healed_all])
 
 	elif sp_type == "buff" or sp_type == "debuff":
 		SoundFX.play(self, "buff", -4.0)
@@ -1282,12 +1312,11 @@ func _cast_pending_spell(cell: Vector2i) -> void:
 
 	elif sp_type == "summon":
 		var cnt: int = maxi(1, int(round(float(sp.get("basePower", 2)) + float(side_spell_power[caster_side]) * float(sp.get("spMult", 0.6)))))
-		var summoned: UnitNode = _spawn_unit("earth_elemental", caster_side, cell, cnt)
-		if summoned == null:
-			summoned = _spawn_unit("stone_defender", caster_side, cell, cnt)
+		var summoned: UnitNode = _spawn_unit("dwarf_earth_elem", caster_side, cell, cnt)
 		if summoned:
+			summoned.acted = true # Newly summoned stack acts starting next round
 			summoned.spawn_impact_sparks(col)
-		_set_log("%s %s прикликав підкріплення (×%d)!" % [sp_icon, caster_name, cnt])
+		_set_log("%s %s прикликав Елементалів Землі (×%d)!" % [sp_icon, caster_name, cnt])
 
 	is_busy = false
 	if not _check_winner():
@@ -1455,6 +1484,8 @@ func _execute_attack(attacker: UnitNode, defender: UnitNode, move_cell: Vector2i
 	board.queue_redraw()
 
 	_shake_camera(5.5)
+	# Check retaliation eligibility BEFORE waking up a blinded defender (HoMM3 rule: blinded unit does NOT retaliate on waking hit!)
+	var can_retaliate: bool = CombatRules.will_retaliate(attacker.def, defender.to_rule_state(), is_ranged)
 	var roll: Dictionary = _compute_damage(attacker, defender, is_ranged)
 	var dmg: int = int(roll["dmg"])
 	var lucky: bool = bool(roll["lucky"])
@@ -1486,8 +1517,8 @@ func _execute_attack(attacker: UnitNode, defender: UnitNode, move_cell: Vector2i
 			attacker.apply_damage(ref_dmg)
 			await attacker.animate_hit_flash("🔥-%d" % ref_dmg, Color(1.0, 0.55, 0.15))
 
-	# Retaliation in melee
-	if not destroyed and attacker.count > 0 and CombatRules.will_retaliate(attacker.def, defender.to_rule_state(), is_ranged):
+	# Retaliation in melee (evaluated before Blind was cleared!)
+	if not destroyed and attacker.count > 0 and can_retaliate:
 		defender.retaliated_this_round = true
 		await get_tree().create_timer(0.24).timeout
 		await defender.animate_attack_lunge(attacker.position)
