@@ -14,6 +14,10 @@ extends Control
 @onready var btn_arena_prev: Button = $CenterBox/Card/VBox/ArenaPanel/ArenaRow/BtnArenaPrev
 @onready var btn_arena_cycle: Button = $CenterBox/Card/VBox/ArenaPanel/ArenaRow/BtnArenaCycle
 @onready var btn_arena_next: Button = $CenterBox/Card/VBox/ArenaPanel/ArenaRow/BtnArenaNext
+@onready var ai_panel: PanelContainer = $CenterBox/Card/VBox/AiPanel
+@onready var btn_ai_prev: Button = $CenterBox/Card/VBox/AiPanel/AiRow/BtnAiPrev
+@onready var btn_ai_cycle: Button = $CenterBox/Card/VBox/AiPanel/AiRow/BtnAiCycle
+@onready var btn_ai_next: Button = $CenterBox/Card/VBox/AiPanel/AiRow/BtnAiNext
 @onready var vol_panel: PanelContainer = $CenterBox/Card/VBox/VolPanel
 @onready var vol_label: Label = $CenterBox/Card/VBox/VolPanel/VolRow/VolLabel
 @onready var vol_slider: HSlider = $CenterBox/Card/VBox/VolPanel/VolRow/VolSlider
@@ -35,6 +39,10 @@ func _ready() -> void:
 	btn_arena_next.pressed.connect(func() -> void: _step_arena(1))
 	btn_arena_cycle.pressed.connect(func() -> void: _step_arena(1))
 	_refresh_arena_button()
+	btn_ai_prev.pressed.connect(func() -> void: _step_ai_diff(-1))
+	btn_ai_next.pressed.connect(func() -> void: _step_ai_diff(1))
+	btn_ai_cycle.pressed.connect(func() -> void: _step_ai_diff(1))
+	_refresh_ai_button()
 
 	vol_slider.value = round(SoundFX.master_volume * 100.0)
 	_update_vol_label(vol_slider.value)
@@ -79,6 +87,7 @@ func _apply_ornate_menu_styling() -> void:
 	vol_sb.content_margin_bottom = 8
 	vol_panel.add_theme_stylebox_override("panel", vol_sb)
 	arena_panel.add_theme_stylebox_override("panel", vol_sb.duplicate() as StyleBoxFlat)
+	ai_panel.add_theme_stylebox_override("panel", vol_sb.duplicate() as StyleBoxFlat)
 
 	# Primary Hero CTA: Royal Crimson & Gilded Gold
 	ThemeBuilder.apply_button_variant(
@@ -167,6 +176,29 @@ func _refresh_arena_button() -> void:
 		var bg_p: String = str(sc.get("bg_path", ""))
 		if bg_tex and bg_p != "" and ResourceLoader.exists(bg_p):
 			bg_tex.texture = load(bg_p) as Texture2D
+
+
+func _step_ai_diff(delta_idx: int) -> void:
+	SoundFX.play(self, "click", -5.0)
+	var order: Array[String] = ["novice", "tactician", "veteran"]
+	var cur: int = order.find(MatchState.ai_difficulty)
+	if cur < 0:
+		cur = 1
+	var nxt: int = (cur + delta_idx + order.size()) % order.size()
+	MatchState.ai_difficulty = order[nxt]
+	_refresh_ai_button()
+
+
+func _refresh_ai_button() -> void:
+	var d: String = MatchState.ai_difficulty
+	btn_ai_cycle.text = SimpleAI.get_difficulty_label(d)
+	match d:
+		"novice":
+			btn_ai_cycle.tooltip_text = "Спокійний суперник: менше фокусить стрільців, іноді пропускає закляття"
+		"veteran":
+			btn_ai_cycle.tooltip_text = "Жорсткий суперник: фокусить стрільців, ловить без відповіді, активно кастує"
+		_:
+			btn_ai_cycle.tooltip_text = "Збалансований тактичний ШІ"
 
 
 func _update_vol_label(pct: float) -> void:

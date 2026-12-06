@@ -26,7 +26,16 @@ extends Node2D
 @onready var end_stats: Label = $HUD/EndOverlay/Center/Card/VBox/EndStats
 @onready var btn_rematch: Button = $HUD/EndOverlay/Center/Card/VBox/BtnRematch
 @onready var btn_new_draft: Button = $HUD/EndOverlay/Center/Card/VBox/BtnNewDraft
+@onready var btn_end_feedback: Button = $HUD/EndOverlay/Center/Card/VBox/BtnEndFeedback
 @onready var btn_end_menu: Button = $HUD/EndOverlay/Center/Card/VBox/BtnEndMenu
+
+@onready var feedback_overlay: ColorRect = $HUD/FeedbackOverlay
+@onready var fb_meta: Label = $HUD/FeedbackOverlay/Center/Card/VBox/FbMeta
+@onready var fb_text: TextEdit = $HUD/FeedbackOverlay/Center/Card/VBox/FbText
+@onready var fb_status: Label = $HUD/FeedbackOverlay/Center/Card/VBox/FbStatus
+@onready var btn_fb_shot: Button = $HUD/FeedbackOverlay/Center/Card/VBox/FbBtns/BtnFbShot
+@onready var btn_fb_save: Button = $HUD/FeedbackOverlay/Center/Card/VBox/FbBtns/BtnFbSave
+@onready var btn_fb_close: Button = $HUD/FeedbackOverlay/Center/Card/VBox/FbBtns/BtnFbClose
 
 @onready var mini_log_label: Label = $HUD/MiniLogBg/MiniLogLabel
 @onready var inspector_card: PanelContainer = $HUD/InspectorCard
@@ -50,6 +59,9 @@ var auto_battle_enabled: bool = false
 var _shift_threat_held: bool = false
 var winner: int = -1
 var active_scenario_id: String = "ruins"
+var current_match_seed: int = 0
+var replay_actions: Array[Dictionary] = []
+var _last_feedback_shot: String = ""
 var is_deploying: bool = false
 var deploy_side: int = 0
 var deploy_selected_unit: UnitNode = null
@@ -115,12 +127,17 @@ func _ready() -> void:
 		tutorial_bar.visible = false
 	)
 	$HUD/BottomBar/BtnRestart.pressed.connect(_start_battle)
+	$HUD/BottomBar/BtnFeedback.pressed.connect(_open_feedback_modal)
 	$HUD/BottomBar/BtnMenu.pressed.connect(func() -> void:
 		get_tree().change_scene_to_file("res://scenes/menus/MainMenu.tscn")
 	)
 
 	btn_start_battle.pressed.connect(_on_start_battle_pressed)
 	btn_rematch.pressed.connect(_start_battle)
+	btn_end_feedback.pressed.connect(_open_feedback_modal)
+	btn_fb_shot.pressed.connect(_on_feedback_screenshot)
+	btn_fb_save.pressed.connect(_on_feedback_save)
+	btn_fb_close.pressed.connect(func() -> void: feedback_overlay.visible = false)
 	btn_new_draft.pressed.connect(func() -> void:
 		var next_mode: String = "hotseat" if MatchState.mode == "hotseat" else "ai"
 		MatchState.reset()
@@ -541,6 +558,11 @@ func _start_battle() -> void:
 	round_num = 1
 	spells_cast_count = 0
 	battle_start_msec = Time.get_ticks_msec()
+	current_match_seed = MatchState.forced_seed if MatchState.forced_seed > 0 else randi_range(100000, 999999)
+	seed(current_match_seed)
+	replay_actions.clear()
+	_last_feedback_shot = ""
+	feedback_overlay.visible = false
 	side_damage_dealt = [0, 0]
 	side_healing_done = [0, 0]
 	side_stacks_killed = [0, 0]
@@ -1214,14 +1236,16 @@ func _show_end_overlay(win_side: int) -> void:
 			mvp_name = "%s %s" % [tag_s, str(rec["name"])]
 	var mvp_line: String = ("🏅 MVP бою: %s (%d ур., %d вбито)" % [mvp_name, mvp_dmg, mvp_kills]) if mvp_dmg > 0 else "🏅 MVP бою: —"
 
-	end_stats.text = "⏱️ Час: %s  •  Раундів: %d  •  🔮 Заклять: %d\n%s\n⚔️ Шкода: %d vs %d  •  💚 Зцілення: %d vs %d\n☠️ Знищено стеків: %d vs %d\n%s: %d стеків (%d бійців)  |  %s: %d стеків (%d бійців)" % [
-		dur_str, round_num, spells_cast_count,
+	var replay_path: String = _save_replay_file()
+	end_stats.text = "⏱️ Час: %s  •  Раундів: %d  •  🔮 Заклять: %d  •  🎲 Seed: #%d\n%s\n⚔️ Шкода: %d vs %d  •  💚 Зцілення: %d vs %d\n☠️ Знищено стеків: %d vs %d\n%s: %d стеків (%d бійців)  |  %s: %d стеків (%d бійців)\n💾 Повтор збережено: %s" % [
+		dur_str, round_num, spells_cast_count, current_match_seed,
 		mvp_line,
 		side_damage_dealt[0], side_damage_dealt[1],
 		side_healing_done[0], side_healing_done[1],
 		side_stacks_killed[0], side_stacks_killed[1],
 		hero_names[0], p1_stacks, p1_units,
-		hero_names[1], p2_stacks, p2_units
+		hero_names[1], p2_stacks, p2_units,
+		replay_path.get_file()
 	]
 	auto_battle_enabled = false
 	_refresh_auto_button()
@@ -1561,7 +1585,9 @@ func _unhandled_input(event: InputEvent) -> void:
 					_on_defend_pressed()
 					return
 				KEY_ESCAPE:
-					if auto_battle_enabled:
+					if feedback_overlay.visible:
+						feedback_overlay.visible = false
+					elif auto_battle_enabled:
 						auto_battle_enabled = false
 						_refresh_auto_button()
 						_set_log("🤖 Автобій зупинено.")
@@ -1996,6 +2022,7 @@ func _cast_pending_spell(cell: Vector2i) -> void:
 	side_mana[caster_side] -= cost
 	side_cast_this_round[caster_side] = true
 	spells_cast_count += 1
+	_record_replay_action("spell", { "side": caster_side, "spell": spell_id, "cell": [cell.x, cell.y] })
 	if caster_side == 0:
 		_mark_tutorial_step("spell")
 	_update_spell_buttons()
@@ -2375,6 +2402,7 @@ func _shake_camera(intensity: float = 6.0) -> void:
 
 func _execute_move(unit: UnitNode, dest: Vector2i) -> void:
 	is_busy = true
+	_record_replay_action("move", { "side": unit.side, "unit": unit.unit_id, "from": [unit.cell.x, unit.cell.y], "to": [dest.x, dest.y] })
 	var path: Array[Vector2i] = HexMath.reconstruct_path(unit.cell, dest, board.reachable)
 	await unit.animate_walk_path(path, board.hex_radius)
 	_sync_unit_runes()
@@ -2448,6 +2476,7 @@ func _execute_attack(attacker: UnitNode, defender: UnitNode, move_cell: Vector2i
 	var killed: int = int(res["killed"])
 	var destroyed: bool = bool(res["destroyed"])
 	_record_combat_damage(attacker.side, str(attacker.def.get("name", "")), dmg, killed, destroyed)
+	_record_replay_action("attack", { "side": attacker.side, "unit": attacker.unit_id, "target": defender.unit_id, "ranged": is_ranged, "dmg": dmg, "killed": killed, "lucky": lucky })
 	var tag: String = "%s-%d%s" % ["🍀 КРІТ! " if lucky else "", dmg, " (☠%d)" % killed if killed > 0 else ""]
 	await defender.animate_hit_flash(tag, Color(1.0, 0.92, 0.30) if lucky else Color(1.0, 0.35, 0.30), lucky)
 	_set_log("%s %s → %s: %d урону%s (вбито %d)" % [
@@ -2518,6 +2547,7 @@ func _run_ai_turn() -> void:
 		return
 
 	var ai_side: int = active_unit.side
+	var diff_mode: String = MatchState.ai_difficulty if ai_side == 1 else "tactician"
 	# AI Tactical Spellcasting (once per round, using side's drafted spellbook & mana!)
 	if not side_cast_this_round[ai_side]:
 		var ai_spell: Dictionary = SimpleAI.choose_spell(
@@ -2528,7 +2558,8 @@ func _run_ai_turn() -> void:
 			units,
 			board.obstacles,
 			side_spell_power[ai_side],
-			side_spell_dmg_pct[ai_side]
+			side_spell_dmg_pct[ai_side],
+			diff_mode
 		)
 		if not ai_spell.is_empty():
 			pending_spell = str(ai_spell["spell_id"])
@@ -2541,7 +2572,7 @@ func _run_ai_turn() -> void:
 			is_busy = true
 			await get_tree().create_timer(0.25).timeout
 
-	var act: Dictionary = SimpleAI.choose_action(active_unit, units, board.obstacles)
+	var act: Dictionary = SimpleAI.choose_action(active_unit, units, board.obstacles, diff_mode)
 	var act_type: String = str(act.get("type", "defend"))
 	match act_type:
 		"attack":
@@ -2560,6 +2591,7 @@ func _on_wait_pressed() -> void:
 	if is_busy or not _is_human_turn() or active_unit.waited:
 		return
 	_clear_pending_attack()
+	_record_replay_action("wait", { "side": active_unit.side, "unit": active_unit.unit_id })
 	active_unit.waited = true
 	_set_log("⏳ %s очікує." % str(active_unit.def.get("name", "")))
 	_advance_turn()
@@ -2569,10 +2601,90 @@ func _on_defend_pressed() -> void:
 	if is_busy or not _is_human_turn():
 		return
 	_clear_pending_attack()
+	_record_replay_action("defend", { "side": active_unit.side, "unit": active_unit.unit_id })
 	active_unit.defending = true
 	active_unit.acted = true
 	_set_log("🛡️ %s зайняв оборону (+25%% захисту)." % str(active_unit.def.get("name", "")))
 	_advance_turn()
+
+
+func _record_replay_action(kind: String, payload: Dictionary) -> void:
+	var entry: Dictionary = { "round": round_num, "type": kind }
+	for k in payload.keys():
+		entry[k] = payload[k]
+	replay_actions.append(entry)
+
+
+func _save_replay_file() -> String:
+	DirAccess.make_dir_recursive_absolute("user://replays")
+	var data: Dictionary = {
+		"seed": current_match_seed,
+		"mode": MatchState.mode,
+		"arena": active_scenario_id,
+		"ai_difficulty": MatchState.ai_difficulty,
+		"rounds": round_num,
+		"winner": winner,
+		"p1_hero": hero_names[0],
+		"p2_hero": hero_names[1],
+		"actions": replay_actions
+	}
+	var json_str: String = JSON.stringify(data, "\t")
+	var last_path: String = "user://replays/last_match.json"
+	var f: FileAccess = FileAccess.open(last_path, FileAccess.WRITE)
+	if f:
+		f.store_string(json_str)
+		f.close()
+	var seed_path: String = "user://replays/match_%d.json" % current_match_seed
+	var f2: FileAccess = FileAccess.open(seed_path, FileAccess.WRITE)
+	if f2:
+		f2.store_string(json_str)
+		f2.close()
+	return seed_path
+
+
+func _open_feedback_modal() -> void:
+	if feedback_overlay == null:
+		return
+	fb_meta.text = "Режим: %s  •  Арена: %s  •  ШІ: %s  •  Раунд: %d  •  Seed: #%d" % [
+		MatchState.mode, active_scenario_id, SimpleAI.get_difficulty_label(MatchState.ai_difficulty),
+		round_num, current_match_seed
+	]
+	fb_status.text = ""
+	feedback_overlay.visible = true
+	fb_text.grab_focus()
+
+
+func _on_feedback_screenshot() -> void:
+	DirAccess.make_dir_recursive_absolute("user://feedback")
+	feedback_overlay.visible = false
+	await RenderingServer.frame_post_draw
+	var img: Image = get_viewport().get_texture().get_image()
+	feedback_overlay.visible = true
+	if img != null:
+		var path: String = "user://feedback/shot_%d.png" % current_match_seed
+		img.save_png(path)
+		_last_feedback_shot = ProjectSettings.globalize_path(path)
+		fb_status.text = "📸 Скріншот збережено: %s" % _last_feedback_shot
+
+
+func _on_feedback_save() -> void:
+	DirAccess.make_dir_recursive_absolute("user://feedback")
+	var replay_p: String = _save_replay_file()
+	var comment: String = fb_text.text.strip_edges()
+	var report: String = "=== FATEHEX ВІДГУК ТЕСТУВАЛЬНИКА ===\nРежим: %s | Арена: %s | ШІ: %s | Раунд: %d | Seed: #%d\nКоментар: %s\nПовтор: %s%s\n" % [
+		MatchState.mode, active_scenario_id, MatchState.ai_difficulty, round_num, current_match_seed,
+		comment if comment != "" else "(без коментаря)",
+		ProjectSettings.globalize_path(replay_p),
+		("\nСкріншот: " + _last_feedback_shot) if _last_feedback_shot != "" else ""
+	]
+	var out_path: String = "user://feedback/feedback_%d.txt" % current_match_seed
+	var f: FileAccess = FileAccess.open(out_path, FileAccess.WRITE)
+	if f:
+		f.store_string(report)
+		f.close()
+	DisplayServer.clipboard_set(report)
+	fb_status.text = "✅ Збережено та скопійовано в буфер! (Ctrl+V у чат)"
+	SoundFX.play(self, "click", -4.0)
 
 
 func _set_log(msg: String) -> void:

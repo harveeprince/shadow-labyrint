@@ -206,6 +206,12 @@ custom_minimum_size = Vector2(96, 46)
 layout_mode = 2
 text = "🔄 Бій"
 
+[node name="BtnFeedback" type="Button" parent="HUD/BottomBar"]
+custom_minimum_size = Vector2(48, 46)
+layout_mode = 2
+tooltip_text = "Залишити відгук тестувальника (Seed + репорт)"
+text = "💬"
+
 [node name="BtnMenu" type="Button" parent="HUD/BottomBar"]
 custom_minimum_size = Vector2(96, 46)
 layout_mode = 2
@@ -292,6 +298,12 @@ custom_minimum_size = Vector2(0, 48)
 layout_mode = 2
 theme_override_font_sizes/font_size = 17
 text = "🎲 Новий Драфт"
+
+[node name="BtnEndFeedback" type="Button" parent="HUD/EndOverlay/Center/Card/VBox"]
+custom_minimum_size = Vector2(0, 44)
+layout_mode = 2
+theme_override_font_sizes/font_size = 15
+text = "💬 Залишити відгук (Seed + Лог)"
 
 [node name="BtnEndMenu" type="Button" parent="HUD/EndOverlay/Center/Card/VBox"]
 custom_minimum_size = Vector2(0, 44)
@@ -407,3 +419,76 @@ layout_mode = 2
 mouse_filter = 2
 theme_override_constants/separation = 6
 alignment = 2
+
+[node name="FeedbackOverlay" type="ColorRect" parent="HUD"]
+visible = false
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.02, 0.025, 0.04, 0.80)
+
+[node name="Center" type="CenterContainer" parent="HUD/FeedbackOverlay"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Card" type="PanelContainer" parent="HUD/FeedbackOverlay/Center"]
+custom_minimum_size = Vector2(540, 380)
+layout_mode = 2
+
+[node name="VBox" type="VBoxContainer" parent="HUD/FeedbackOverlay/Center/Card"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="FbTitle" type="Label" parent="HUD/FeedbackOverlay/Center/Card/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.92, 0.54, 1)
+theme_override_font_sizes/font_size = 22
+text = "💬 Відгук тестувальника"
+horizontal_alignment = 1
+
+[node name="FbMeta" type="Label" parent="HUD/FeedbackOverlay/Center/Card/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.76, 0.86, 0.96, 1)
+theme_override_font_sizes/font_size = 13
+text = "Режим • Арена • ШІ • Seed"
+horizontal_alignment = 1
+
+[node name="FbText" type="TextEdit" parent="HUD/FeedbackOverlay/Center/Card/VBox"]
+custom_minimum_size = Vector2(0, 165)
+layout_mode = 2
+size_flags_vertical = 3
+placeholder_text = "Опиши баг, баланс чи враження... Режим, арена і Seed додаються автоматично. Скріншот можна зберегти кнопкою нижче або прикласти вручну."
+wrap_mode = 1
+
+[node name="FbStatus" type="Label" parent="HUD/FeedbackOverlay/Center/Card/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.55, 0.94, 0.65, 1)
+theme_override_font_sizes/font_size = 13
+text = ""
+horizontal_alignment = 1
+
+[node name="FbBtns" type="HBoxContainer" parent="HUD/FeedbackOverlay/Center/Card/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 10
+alignment = 1
+
+[node name="BtnFbShot" type="Button" parent="HUD/FeedbackOverlay/Center/Card/VBox/FbBtns"]
+custom_minimum_size = Vector2(140, 42)
+layout_mode = 2
+text = "📸 Скріншот"
+
+[node name="BtnFbSave" type="Button" parent="HUD/FeedbackOverlay/Center/Card/VBox/FbBtns"]
+custom_minimum_size = Vector2(210, 42)
+layout_mode = 2
+text = "📋 Зберегти і скопіювати"
+
+[node name="BtnFbClose" type="Button" parent="HUD/FeedbackOverlay/Center/Card/VBox/FbBtns"]
+custom_minimum_size = Vector2(100, 42)
+layout_mode = 2
+text = "✕ Закрити"

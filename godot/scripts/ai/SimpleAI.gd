@@ -5,26 +5,38 @@ extends RefCounted
 ## Evaluates attack value (expected kills * tier value - retaliation risk) using CombatRules.
 
 
-static func score_attack(attacker_state: Dictionary, defender_state: Dictionary, is_ranged: bool) -> float:
+static func get_difficulty_label(diff: String) -> String:
+	match diff:
+		"novice":    return "🌱 Новачок"
+		"veteran":   return "🔥 Ветеран"
+		_:           return "⚔️ Тактик"
+
+
+static func score_attack(attacker_state: Dictionary, defender_state: Dictionary, is_ranged: bool, difficulty: String = "tactician") -> float:
 	var est: Dictionary = CombatRules.estimate_attack(attacker_state, defender_state, is_ranged)
 	var avg_kills: float = (float(est["min_kills"]) + float(est["max_kills"])) * 0.5
 	var def_def: Dictionary = defender_state["def"]
 	var def_tier: float = float(def_def.get("tier", 1))
 	var score: float = avg_kills * (10.0 + def_tier * 4.5) + float(est["min_dmg"]) * 0.08
 	if bool(def_def.get("isRanged", false)):
-		score *= 1.22
+		score *= (1.40 if difficulty == "veteran" else (1.05 if difficulty == "novice" else 1.22))
 	if int(est["min_kills"]) >= int(defender_state["count"]):
-		score += 45.0 # Finishing off a stack avoids retaliation & removes an actor
+		score += (55.0 if difficulty == "veteran" else 45.0)
 	if bool(est["retaliates"]):
 		var ret_est: Dictionary = CombatRules.estimate_attack(defender_state, attacker_state, false)
 		var atk_def: Dictionary = attacker_state["def"]
 		var atk_tier: float = float(atk_def.get("tier", 1))
 		var ret_kills: float = (float(ret_est["min_kills"]) + float(ret_est["max_kills"])) * 0.5
-		score -= ret_kills * (8.0 + atk_tier * 3.5)
+		var ret_mult: float = 11.0 if difficulty == "veteran" else (5.0 if difficulty == "novice" else 8.0)
+		score -= ret_kills * (ret_mult + atk_tier * 3.5)
+	elif difficulty == "veteran" and not is_ranged:
+		score += 30.0 # Veteran exploits targets that already spent retaliation!
+	if difficulty == "novice":
+		score += randf_range(-26.0, 26.0)
 	return score
 
 
-static func choose_action(active: UnitNode, units: Array[UnitNode], obstacles: Dictionary) -> Dictionary:
+static func choose_action(active: UnitNode, units: Array[UnitNode], obstacles: Dictionary, difficulty: String = "tactician") -> Dictionary:
 	var enemies: Array[UnitNode] = []
 	for u in units:
 		if u.count > 0 and u.side != active.side:
@@ -53,7 +65,7 @@ static func choose_action(active: UnitNode, units: Array[UnitNode], obstacles: D
 		var best_target: UnitNode = enemies[0]
 		var best_score: float = -1e9
 		for e in enemies:
-			var sc: float = score_attack(atk_state, e.to_rule_state(), true)
+			var sc: float = score_attack(atk_state, e.to_rule_state(), true, difficulty)
 			if sc > best_score:
 				best_score = sc
 				best_target = e
@@ -64,7 +76,7 @@ static func choose_action(active: UnitNode, units: Array[UnitNode], obstacles: D
 		var best_adj: UnitNode = adj_enemies[0]
 		var best_sc: float = -1e9
 		for e in adj_enemies:
-			var sc: float = score_attack(atk_state, e.to_rule_state(), false)
+			var sc: float = score_attack(atk_state, e.to_rule_state(), false, difficulty)
 			if sc > best_sc:
 				best_sc = sc
 				best_adj = e
@@ -80,7 +92,7 @@ static func choose_action(active: UnitNode, units: Array[UnitNode], obstacles: D
 		var e_state: Dictionary = e.to_rule_state()
 		for n in HexMath.get_neighbors(e.cell):
 			if reachable.has(n):
-				var sc: float = score_attack(atk_state, e_state, false)
+				var sc: float = score_attack(atk_state, e_state, false, difficulty)
 				if sc > best_melee_score:
 					best_melee_score = sc
 					best_melee_target = e
@@ -122,8 +134,11 @@ static func choose_spell(
 	units: Array[UnitNode],
 	obstacles: Dictionary,
 	spell_power: int,
-	spell_dmg_pct: int
+	spell_dmg_pct: int,
+	difficulty: String = "tactician"
 ) -> Dictionary:
+	if difficulty == "novice" and randf() < 0.35:
+		return {}
 	var allies: Array[UnitNode] = []
 	var dead_allies: Array[UnitNode] = []
 	var enemies: Array[UnitNode] = []

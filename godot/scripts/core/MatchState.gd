@@ -9,6 +9,8 @@ const DRAFT_TALENT_PICKS: int = 2
 
 static var mode: String = "ai"             # "ai" | "hotseat" | "quick3v3" | "tutorial"
 static var arena_scenario: String = "ruins" # "random" | "ruins" | "pass" | "plains" | "altar"
+static var ai_difficulty: String = "tactician" # "novice" | "tactician" | "veteran"
+static var forced_seed: int = 0             # 0 = random 6-digit seed, >0 = deterministic replay seed
 static var p1_build: Dictionary = {}
 static var p2_build: Dictionary = {}
 

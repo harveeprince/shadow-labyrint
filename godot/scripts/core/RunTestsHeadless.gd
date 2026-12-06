@@ -192,10 +192,26 @@ func _run_suite() -> void:
 		push_error("RunTestsHeadless: No-Retaliation tactical marker did not show after retaliation")
 		quit(1)
 		return
+	# Verify Match Seed, Replay file saver, and Feedback modal
+	if int(altar_node.get("current_match_seed")) < 100000:
+		push_error("RunTestsHeadless: Match seed not initialized")
+		quit(1)
+		return
+	var saved_rp: String = str(altar_node.call("_save_replay_file"))
+	if not FileAccess.file_exists(saved_rp):
+		push_error("RunTestsHeadless: Replay file was not written: %s" % saved_rp)
+		quit(1)
+		return
+	altar_node.call("_open_feedback_modal")
+	if not (altar_node.get_node("HUD/FeedbackOverlay") as Control).visible:
+		push_error("RunTestsHeadless: Feedback modal did not open")
+		quit(1)
+		return
+	(altar_node.get_node("HUD/FeedbackOverlay") as Control).visible = false
 	MatchState.arena_scenario = "ruins"
 	altar_node.queue_free()
 	await process_frame
-	print("✅ Scene Smoke-Test PASSED: Altar 3 Runes + 4-Faction Hero Casters + Hero Card + Tab Order + No-Retal Marker")
+	print("✅ Scene Smoke-Test PASSED: Altar 3 Runes + 4-Faction Hero Casters + Hero Card + Tab Order + No-Retal + Seed/Replay/Feedback")
 
 	print("🎉 RunTestsHeadless: ALL LOGIC + SCENE SMOKE TESTS PASSED")
 	quit(0)
