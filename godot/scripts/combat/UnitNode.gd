@@ -22,6 +22,7 @@ void fragment() {
 static var _circle_shader: Shader = null
 static var _walk_shader: Shader = null
 static var _ranged_icon_tex: ImageTexture = null
+static var _global_popup_seq: int = 0
 static var anim_speed: float = 1.0 # 1.0 or 2.0 (safe tween/timer speed multiplier)
 
 const WALK_SHADER_CODE := """
@@ -245,6 +246,7 @@ var is_active_turn: bool = false
 var _is_hovered: bool = false
 var _is_walking: bool = false
 var _walk_timer: float = 0.0
+var _active_popups: int = 0
 
 
 func set_hovered(val: bool) -> void:
@@ -870,20 +872,32 @@ func animate_hit_flash(dmg_text: String, text_color: Color = Color(1.0, 0.35, 0.
 		kt.tween_property(_visual_root, "position:x", orig_vx + knock_dir, 0.06).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
 		kt.tween_property(_visual_root, "position:x", orig_vx, 0.14).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN_OUT)
 
+	var slot_idx: int = _active_popups
+	_active_popups += 1
+	_global_popup_seq += 1
+	var h_jitter: float = float((_global_popup_seq % 3) - 1) * 18.0
+	var base_y: float = (-108.0 if _is_full_body else -82.0) - float(slot_idx) * 24.0
+
 	var lbl: Label = Label.new()
 	lbl.text = dmg_text
-	lbl.position = Vector2(-36, -104 if _is_full_body else -78)
+	lbl.position = Vector2(-60.0 + h_jitter, base_y)
+	lbl.size = Vector2(120.0, 28.0)
+	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lbl.z_index = 45
 	lbl.add_theme_font_size_override("font_size", 20)
 	lbl.add_theme_color_override("font_color", text_color)
 	lbl.add_theme_color_override("font_outline_color", Color.BLACK)
-	lbl.add_theme_constant_override("outline_size", 4)
+	lbl.add_theme_constant_override("outline_size", 5)
 	add_child(lbl)
 
 	var tw: Tween = create_tween()
 	tw.set_parallel(true)
-	tw.tween_property(lbl, "position:y", lbl.position.y - 42.0, 0.82)
-	tw.tween_property(lbl, "modulate:a", 0.0, 0.82)
-	tw.chain().tween_callback(lbl.queue_free)
+	tw.tween_property(lbl, "position:y", base_y - 44.0, 0.85)
+	tw.tween_property(lbl, "modulate:a", 0.0, 0.85)
+	tw.chain().tween_callback(func() -> void:
+		_active_popups = maxi(0, _active_popups - 1)
+		lbl.queue_free()
+	)
 
 	await get_tree().create_timer(0.08).timeout
 	if count > 0:

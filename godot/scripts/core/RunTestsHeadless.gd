@@ -125,5 +125,49 @@ func _run_suite() -> void:
 	await process_frame
 	print("✅ Scene Smoke-Test PASSED: Interactive 2v2 Tutorial")
 
+	# 7. Scene test: Runic Altar 3-Rune stability + 4-Faction Hero Caster Pose Switching (idle -> cast -> idle)
+	MatchState.reset()
+	MatchState.mode = "quick3v3"
+	MatchState.arena_scenario = "altar"
+	var prev_speed: float = UnitNode.anim_speed
+	UnitNode.anim_speed = 2.0
+	var altar_node: Node = battle_packed.instantiate()
+	root.add_child(altar_node)
+	await process_frame
+	var altar_board: IsoHexBoard = altar_node.get("board") as IsoHexBoard
+	if str(altar_node.get("active_scenario_id")) != "altar" or altar_board == null or altar_board.rune_hexes.size() != 3:
+		push_error("RunTestsHeadless: Altar arena failed rune check (sc=%s, runes=%d)" % [str(altar_node.get("active_scenario_id")), altar_board.rune_hexes.size() if altar_board else -1])
+		quit(1)
+		return
+	for test_hero_id in ["lyra", "asmodeus", "eldrin", "brinn"]:
+		var h_node: Node2D = altar_node.call("_spawn_hero_node", test_hero_id, test_hero_id, 0, Vector2(-490, -55), "") as Node2D
+		if h_node == null or not h_node.has_meta("hero_spr") or not h_node.has_meta("idle_tex") or not h_node.has_meta("cast_tex"):
+			push_error("RunTestsHeadless: Hero '%s' missing full-body caster sprite metadata" % test_hero_id)
+			quit(1)
+			return
+		var h_spr: Sprite2D = h_node.get_meta("hero_spr") as Sprite2D
+		var idle_t: Texture2D = h_node.get_meta("idle_tex") as Texture2D
+		var cast_t: Texture2D = h_node.get_meta("cast_tex") as Texture2D
+		if idle_t == null or cast_t == null or idle_t == cast_t or h_spr.texture != idle_t:
+			push_error("RunTestsHeadless: Hero '%s' initial idle/cast textures invalid" % test_hero_id)
+			quit(1)
+			return
+		# Start cast coroutine and verify immediate switch to cast_tex, then clean return to idle_tex
+		var cast_state: Variant = altar_node.call("_animate_hero_cast", h_node, Color(1.0, 0.6, 0.2))
+		if h_spr.texture != cast_t:
+			push_error("RunTestsHeadless: Hero '%s' did not switch to cast_tex during cast" % test_hero_id)
+			quit(1)
+			return
+		await cast_state
+		if h_spr.texture != idle_t:
+			push_error("RunTestsHeadless: Hero '%s' did not return to idle_tex after cast" % test_hero_id)
+			quit(1)
+			return
+	UnitNode.anim_speed = prev_speed
+	MatchState.arena_scenario = "ruins"
+	altar_node.queue_free()
+	await process_frame
+	print("✅ Scene Smoke-Test PASSED: Altar 3 Runes + 4-Faction Hero Caster Pose Switching (idle -> cast -> idle)")
+
 	print("🎉 RunTestsHeadless: ALL LOGIC + SCENE SMOKE TESTS PASSED")
 	quit(0)

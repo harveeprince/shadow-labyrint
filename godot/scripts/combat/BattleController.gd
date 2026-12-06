@@ -44,6 +44,7 @@ var hero_right: Node2D = null
 var round_num: int = 1
 var is_busy: bool = false
 var winner: int = -1
+var active_scenario_id: String = "ruins"
 var is_deploying: bool = false
 var deploy_side: int = 0
 var deploy_selected_unit: UnitNode = null
@@ -437,6 +438,7 @@ func _start_battle() -> void:
 	units.clear()
 
 	var sc_id: String = "ruins" if MatchState.mode == "tutorial" else ArenaScenarios.resolve_id(MatchState.arena_scenario)
+	active_scenario_id = sc_id
 	var scenario: Dictionary = ArenaScenarios.get_scenario(sc_id)
 	if arena_bg:
 		var bg_path: String = str(scenario.get("bg_path", "res://assets/environments/forest_ruins_arena.png"))
