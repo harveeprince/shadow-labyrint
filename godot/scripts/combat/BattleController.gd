@@ -378,8 +378,8 @@ func _setup_quick_3v3_battle() -> void:
 	_apply_resolved_side(0, b1)
 	_apply_resolved_side(1, b2)
 
-	hero_left = _spawn_hero_node("lyra", hero_names[0], 0, Vector2(-525, -55), "iron_sentinel")
-	hero_right = _spawn_hero_node("asmodeus", hero_names[1], 1, Vector2(525, -55), "bearded_devil")
+	hero_left = _spawn_hero_node("lyra", hero_names[0], 0, Vector2(-490, -55), "iron_sentinel")
+	hero_right = _spawn_hero_node("asmodeus", hero_names[1], 1, Vector2(490, -55), "bearded_devil")
 
 	_spawn_unit("iron_sentinel", 0, Vector2i(0, 4), 6)
 	_spawn_unit("storm_archer", 0, Vector2i(0, 2), 14)
@@ -401,8 +401,8 @@ func _setup_drafted_battle() -> void:
 	var fb1: String = str((army1[0] as Dictionary).get("unitId", "iron_sentinel")) if not army1.is_empty() else "iron_sentinel"
 	var fb2: String = str((army2[0] as Dictionary).get("unitId", "bearded_devil")) if not army2.is_empty() else "bearded_devil"
 
-	hero_left = _spawn_hero_node(h1_id, hero_names[0], 0, Vector2(-525, -55), fb1)
-	hero_right = _spawn_hero_node(h2_id, hero_names[1], 1, Vector2(525, -55), fb2)
+	hero_left = _spawn_hero_node(h1_id, hero_names[0], 0, Vector2(-490, -55), fb1)
+	hero_right = _spawn_hero_node(h2_id, hero_names[1], 1, Vector2(490, -55), fb2)
 
 	var rows: Array[int] = [1, 2, 3, 4, 5, 6, 7]
 	for i in range(mini(army1.size(), rows.size())):
@@ -937,11 +937,17 @@ func _unhandled_input(event: InputEvent) -> void:
 		else:
 			var local_pos: Vector2 = board.to_local(get_global_mouse_position())
 			var h: Vector2i = HexMath.iso_to_hex(local_pos, board.hex_radius)
-			if h != board.hover_cell:
+			var cell_changed: bool = (h != board.hover_cell)
+			var is_hovering_melee_enemy: bool = (
+				not is_busy and winner == -1 and _is_human_turn() and pending_spell == ""
+				and HexMath.in_bounds(h) and board.attackable.has(h) and str(board.attackable[h]) == "melee"
+			)
+			if cell_changed or is_hovering_melee_enemy:
 				board.hover_cell = h
 				var hov_u: UnitNode = _get_unit_at(h)
-				for u in units:
-					u.set_hovered(u == hov_u)
+				if cell_changed:
+					for u in units:
+						u.set_hovered(u == hov_u)
 				board.aoe_preview.clear()
 				board.clear_hover_arrows()
 				if pending_spell == "":
@@ -961,7 +967,7 @@ func _unhandled_input(event: InputEvent) -> void:
 					if hovered_enemy != null and hovered_enemy.side != active_unit.side and board.attackable.has(h):
 						var atk_mode: String = str(board.attackable[h])
 						var is_ranged: bool = (atk_mode == "ranged")
-						var move_cell: Vector2i = _find_melee_approach_cell(active_unit.cell, h, is_ranged)
+						var move_cell: Vector2i = _find_melee_approach_cell(active_unit.cell, h, is_ranged, local_pos)
 						if not is_ranged and move_cell != active_unit.cell:
 							board.path_preview = HexMath.reconstruct_path(active_unit.cell, move_cell, board.reachable)
 						board.attack_arrow_from = move_cell
@@ -984,18 +990,38 @@ func _unhandled_input(event: InputEvent) -> void:
 				board.queue_redraw()
 
 
-func _find_melee_approach_cell(from_cell: Vector2i, target_cell: Vector2i, is_ranged: bool) -> Vector2i:
-	if is_ranged or HexMath.distance(from_cell, target_cell) <= 1:
+## HoMM3-style directional melee approach: lets the player choose ANY reachable adjacent hex angle around the enemy!
+func _find_melee_approach_cell(from_cell: Vector2i, target_cell: Vector2i, is_ranged: bool, mouse_local_pos: Vector2 = Vector2.INF) -> Vector2i:
+	if is_ranged:
 		return from_cell
-	var best_cell: Vector2i = from_cell
-	var best_d: int = 999
+	var candidates: Array[Vector2i] = []
+	if HexMath.distance(from_cell, target_cell) == 1:
+		candidates.append(from_cell)
 	for n in HexMath.get_neighbors(target_cell):
-		if board.reachable.has(n):
-			var node_info: Dictionary = board.reachable[n]
-			var d_val: int = int(node_info["dist"])
-			if d_val < best_d:
-				best_d = d_val
-				best_cell = n
+		if board.reachable.has(n) and not candidates.has(n):
+			candidates.append(n)
+	if candidates.is_empty():
+		return from_cell
+	if mouse_local_pos != Vector2.INF:
+		var best_angle_cell: Vector2i = candidates[0]
+		var best_dist_sq: float = 1e18
+		for cand in candidates:
+			var c_pos: Vector2 = HexMath.hex_to_iso(cand, board.hex_radius)
+			var d_sq: float = mouse_local_pos.distance_squared_to(c_pos)
+			if d_sq < best_dist_sq:
+				best_dist_sq = d_sq
+				best_angle_cell = cand
+		return best_angle_cell
+	var best_cell: Vector2i = candidates[0]
+	var best_d: int = 999
+	for cand in candidates:
+		if cand == from_cell:
+			return from_cell
+		var node_info: Dictionary = board.reachable[cand]
+		var d_val: int = int(node_info["dist"])
+		if d_val < best_d:
+			best_d = d_val
+			best_cell = cand
 	return best_cell
 
 
@@ -1023,7 +1049,7 @@ func _handle_board_click_at_world(world_pos: Vector2) -> void:
 	if clicked_enemy != null and clicked_enemy.side != active_unit.side and board.attackable.has(cell):
 		var atk_mode: String = str(board.attackable[cell])
 		var is_ranged: bool = (atk_mode == "ranged")
-		var move_cell: Vector2i = _find_melee_approach_cell(active_unit.cell, cell, is_ranged)
+		var move_cell: Vector2i = _find_melee_approach_cell(active_unit.cell, cell, is_ranged, local_pos)
 		_clear_pending_attack()
 		board.queue_redraw()
 		await _execute_attack(active_unit, clicked_enemy, move_cell, is_ranged)

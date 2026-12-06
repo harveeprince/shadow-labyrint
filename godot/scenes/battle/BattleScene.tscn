@@ -290,16 +290,13 @@ theme_override_font_sizes/font_size = 15
 text = "🏠 Головне Меню"
 
 [node name="MiniLogBg" type="ColorRect" parent="HUD"]
-anchors_preset = 2
-anchor_top = 1.0
-anchor_bottom = 1.0
+anchors_preset = 0
 offset_left = 14.0
-offset_top = -172.0
-offset_right = 450.0
-offset_bottom = -70.0
-grow_vertical = 0
+offset_top = 54.0
+offset_right = 390.0
+offset_bottom = 134.0
 mouse_filter = 2
-color = Color(0.05, 0.045, 0.04, 0.68)
+color = Color(0.05, 0.045, 0.04, 0.62)
 
 [node name="MiniLogLabel" type="Label" parent="HUD/MiniLogBg"]
 layout_mode = 1
