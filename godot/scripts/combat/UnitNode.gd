@@ -169,6 +169,7 @@ var _sprite: Sprite2D = null
 var _anim_sprite: AnimatedSprite2D = null
 var _walk_mat: ShaderMaterial = null
 var _count_label: Label
+var _status_label: Label
 var _hp_fill: ColorRect
 var _idle_phase: float = 0.0
 var _is_walking: bool = false
@@ -348,6 +349,15 @@ func _build_visuals() -> void:
 	_count_label.add_theme_font_size_override("font_size", 12)
 	add_child(_count_label)
 
+	_status_label = Label.new()
+	_status_label.position = Vector2(-40, 12)
+	_status_label.size = Vector2(80, 18)
+	_status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_status_label.add_theme_font_size_override("font_size", 11)
+	_status_label.add_theme_color_override("font_outline_color", Color.BLACK)
+	_status_label.add_theme_constant_override("outline_size", 2)
+	add_child(_status_label)
+
 
 func set_facing_toward(target_pos: Vector2) -> void:
 	var dx := target_pos.x - position.x
@@ -451,6 +461,20 @@ func _process(delta: float) -> void:
 func refresh_badges() -> void:
 	if _count_label:
 		_count_label.text = str(count)
+	if _status_label:
+		var icons: String = ""
+		if count > 0:
+			if haste_turns > 0: icons += "💨"
+			if chill_turns > 0: icons += "❄️"
+			if buff_atk_turns > 0: icons += ("🩸" if buff_atk_val > 0 else "💧")
+			if buff_def_turns > 0: icons += "🪨"
+			if shield_turns > 0: icons += "🛡️"
+			if fire_shield_turns > 0: icons += "🔥"
+			if curse_turns > 0: icons += "☠️"
+			if blind_turns > 0: icons += "🙈"
+			if fortune_turns > 0: icons += "🍀"
+			if precision_turns > 0: icons += "🎯"
+		_status_label.text = icons
 	if _hp_fill:
 		var max_hp := maxf(1.0, float(def.get("hp", 10)))
 		_hp_fill.size.x = 46.0 * clampf(float(top_hp) / max_hp, 0.0, 1.0)
@@ -585,13 +609,20 @@ func animate_attack_lunge(target_pos: Vector2) -> void:
 
 
 func animate_hit_flash(dmg_text: String, text_color: Color = Color(1.0, 0.35, 0.35)) -> void:
-	var orig := modulate
-	modulate = Color(1.6, 0.55, 0.55, 1.0)
+	var orig_mod: Color = modulate
+	var orig_vx: float = _visual_root.position.x
+	var knock_dir: float = 9.0 if _is_facing_left() else -9.0
+
+	# Crisp bright flash + knockback recoil (classic sprite hit-feel)
+	modulate = Color(2.1, 1.75, 1.55, 1.0)
 	spawn_impact_sparks(text_color)
 	if count > 0:
 		_play_anim("hit")
+		var kt: Tween = create_tween()
+		kt.tween_property(_visual_root, "position:x", orig_vx + knock_dir, 0.06).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
+		kt.tween_property(_visual_root, "position:x", orig_vx, 0.14).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN_OUT)
 
-	var lbl := Label.new()
+	var lbl: Label = Label.new()
 	lbl.text = dmg_text
 	lbl.position = Vector2(-36, -104 if _is_full_body else -78)
 	lbl.add_theme_font_size_override("font_size", 20)
@@ -600,15 +631,18 @@ func animate_hit_flash(dmg_text: String, text_color: Color = Color(1.0, 0.35, 0.
 	lbl.add_theme_constant_override("outline_size", 4)
 	add_child(lbl)
 
-	var tw := create_tween()
+	var tw: Tween = create_tween()
 	tw.set_parallel(true)
-	tw.tween_property(lbl, "position:y", lbl.position.y - 40.0, 0.8)
-	tw.tween_property(lbl, "modulate:a", 0.0, 0.8)
+	tw.tween_property(lbl, "position:y", lbl.position.y - 42.0, 0.82)
+	tw.tween_property(lbl, "modulate:a", 0.0, 0.82)
 	tw.chain().tween_callback(lbl.queue_free)
 
-	await get_tree().create_timer(0.24).timeout
+	await get_tree().create_timer(0.08).timeout
 	if count > 0:
-		modulate = orig
+		modulate = Color(1.45, 0.60, 0.60, 1.0)
+	await get_tree().create_timer(0.16).timeout
+	if count > 0:
+		modulate = orig_mod
 		_play_anim("idle")
 	else:
 		refresh_badges()

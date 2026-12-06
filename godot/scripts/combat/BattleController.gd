@@ -501,6 +501,7 @@ func _start_new_round(is_first: bool) -> void:
 		u.retaliated_this_round = false
 		if not is_first:
 			u.tick_round_effects()
+			u.refresh_badges()
 	_advance_turn()
 
 
@@ -999,6 +1000,7 @@ func _apply_status_effect(u: UnitNode, effect: String, duration: int, col: Color
 		"shield":
 			u.shield_turns = duration
 			label_txt = "🛡️ -25% ур."
+	u.refresh_badges()
 	u.spawn_impact_sparks(col)
 	u.animate_hit_flash(label_txt, col)
 
@@ -1113,6 +1115,7 @@ func _cast_pending_spell(cell: Vector2i) -> void:
 		_set_log("%s %s застосував %s по %d стеках!" % [sp_icon, caster_name, sp_name, hits])
 
 	elif sp_type == "heal" or sp_type == "resurrect":
+		SoundFX.play(self, "buff", -3.5)
 		var targets: Array[UnitNode] = []
 		if target_mode == "all_allies":
 			for u in units:
@@ -1137,6 +1140,7 @@ func _cast_pending_spell(cell: Vector2i) -> void:
 		_set_log("%s %s застосував %s (+%d HP)!" % [sp_icon, caster_name, sp_name, power])
 
 	elif sp_type == "buff" or sp_type == "debuff":
+		SoundFX.play(self, "buff", -4.0)
 		var effect: String = str(sp.get("effect", "haste"))
 		var dur: int = int(sp.get("duration", 3))
 		var targets: Array[UnitNode] = []
