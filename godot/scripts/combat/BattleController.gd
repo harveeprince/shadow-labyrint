@@ -27,6 +27,7 @@ extends Node2D
 @onready var btn_rematch: Button = $HUD/EndOverlay/Center/Card/VBox/BtnRematch
 @onready var btn_new_draft: Button = $HUD/EndOverlay/Center/Card/VBox/BtnNewDraft
 @onready var btn_end_feedback: Button = $HUD/EndOverlay/Center/Card/VBox/BtnEndFeedback
+@onready var btn_copy_build: Button = $HUD/EndOverlay/Center/Card/VBox/BtnCopyBuild
 @onready var btn_end_menu: Button = $HUD/EndOverlay/Center/Card/VBox/BtnEndMenu
 
 @onready var feedback_overlay: ColorRect = $HUD/FeedbackOverlay
@@ -40,6 +41,8 @@ extends Node2D
 @onready var pause_overlay: ColorRect = $HUD/PauseOverlay
 @onready var pause_vol_label: Label = $HUD/PauseOverlay/Center/Card/VBox/VolRow/PauseVolLabel
 @onready var pause_vol_slider: HSlider = $HUD/PauseOverlay/Center/Card/VBox/VolRow/PauseVolSlider
+@onready var pause_music_label: Label = $HUD/PauseOverlay/Center/Card/VBox/MusicRow/PauseMusicLabel
+@onready var pause_music_slider: HSlider = $HUD/PauseOverlay/Center/Card/VBox/MusicRow/PauseMusicSlider
 @onready var btn_pause_resume: Button = $HUD/PauseOverlay/Center/Card/VBox/BtnPauseResume
 @onready var btn_pause_speed: Button = $HUD/PauseOverlay/Center/Card/VBox/BtnPauseSpeed
 @onready var btn_pause_restart: Button = $HUD/PauseOverlay/Center/Card/VBox/BtnPauseRestart
@@ -158,8 +161,15 @@ func _ready() -> void:
 	pause_vol_slider.value_changed.connect(func(val: float) -> void:
 		SoundFX.set_master_volume(val / 100.0)
 		var ic: String = "🔇" if val <= 1.0 else "🔊"
-		pause_vol_label.text = "%s Гучність: %d%%" % [ic, int(round(val))]
+		pause_vol_label.text = "%s Ефекти: %d%%" % [ic, int(round(val))]
 	)
+	pause_music_slider.value_changed.connect(func(val: float) -> void:
+		SoundFX.set_music_volume(val / 100.0)
+		var ic: String = "🔇" if val <= 1.0 else "🎵"
+		pause_music_label.text = "%s Музика: %d%%" % [ic, int(round(val))]
+	)
+	btn_copy_build.pressed.connect(_on_copy_my_build_code)
+	SoundFX.ensure_ambient_music(self)
 
 	btn_start_battle.pressed.connect(_on_start_battle_pressed)
 	btn_rematch.pressed.connect(_start_battle)
@@ -1065,6 +1075,7 @@ func _start_new_round(is_first: bool) -> void:
 			status_label.text = "⚖️ НІЧИЯ! Досягнуто ліміт %d раундів." % MAX_ROUNDS
 			end_title.text = "⚖️ НІЧИЯ (Ліміт раундів)"
 			end_stats.text = "Бій досяг максимального ліміту (%d раундів)." % MAX_ROUNDS
+			btn_copy_build.visible = (MatchState.mode != "tutorial") and not side_builds[0].is_empty()
 			btn_new_draft.visible = (MatchState.mode != "tutorial")
 			end_overlay.visible = true
 			return
@@ -1286,6 +1297,11 @@ func _show_end_overlay(win_side: int) -> void:
 	auto_battle_enabled = false
 	_refresh_auto_button()
 	turn_order_bg.visible = false
+	if MatchState.mode != "tutorial" and MatchState.mode != "hotseat" and not MatchState.is_automated_test_runner(get_tree()):
+		var p1_hid: String = str(side_stats[0].get("hero_id", ""))
+		PlayerStats.record_match(win_side == 0, p1_hid)
+	btn_copy_build.visible = (MatchState.mode != "tutorial") and not side_builds[0].is_empty()
+	btn_copy_build.text = "📋 Скопіювати код моєї армії (для друга)"
 	btn_new_draft.visible = (MatchState.mode != "tutorial")
 	end_overlay.visible = true
 	if MatchState.mode == "tutorial" and win_side == 0 and not MatchState.is_automated_test_runner(get_tree()):
@@ -2807,12 +2823,25 @@ func _save_replay_file() -> String:
 	return seed_path
 
 
+func _on_copy_my_build_code() -> void:
+	var code: String = MatchState.encode_build_code(side_builds[0])
+	if code == "":
+		return
+	DisplayServer.clipboard_set(code)
+	btn_copy_build.text = "✅ Код армії скопійовано! (Ctrl+V другу)"
+	SoundFX.play(self, "click", -4.0)
+
+
 func _open_pause_menu() -> void:
 	if pause_overlay == null:
 		return
+	SoundFX.load_settings()
 	var pct: float = round(SoundFX.master_volume * 100.0)
 	pause_vol_slider.set_value_no_signal(pct)
-	pause_vol_label.text = "%s Гучність: %d%%" % ["🔇" if pct <= 1.0 else "🔊", int(pct)]
+	pause_vol_label.text = "%s Ефекти: %d%%" % ["🔇" if pct <= 1.0 else "🔊", int(pct)]
+	var mpct: float = round(SoundFX.music_volume * 100.0)
+	pause_music_slider.set_value_no_signal(mpct)
+	pause_music_label.text = "%s Музика: %d%%" % ["🔇" if mpct <= 1.0 else "🎵", int(mpct)]
 	btn_pause_speed.text = "⏩ Швидкість бою: %s" % ("2×" if UnitNode.anim_speed > 1.5 else "1×")
 	pause_overlay.visible = true
 	SoundFX.play(self, "click", -5.0, 0.0)

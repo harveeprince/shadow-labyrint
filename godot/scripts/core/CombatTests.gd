@@ -271,5 +271,23 @@ static func run_all(hex_radius: float = 50.0, loader: DataLoader = null) -> bool
 		push_error("CombatTests FAILED: ArenaScenarios validation failed")
 		return false
 
+	# 16. Friend Build Code round-trip encoding/decoding (FH1-...) + invalid code rejection
+	total += 1
+	var orig_b: Dictionary = MatchState.create_auto_build(loader)
+	var b_code: String = MatchState.encode_build_code(orig_b)
+	var dec_b: Dictionary = MatchState.decode_build_code(b_code)
+	var bad_b: Dictionary = MatchState.decode_build_code("INVALID-CODE")
+	var ok_bc: bool = (
+		b_code.begins_with("FH1-")
+		and str(dec_b.get("heroId", "")) == str(orig_b.get("heroId", ""))
+		and (dec_b.get("army", []) as Array).size() == (orig_b.get("army", []) as Array).size()
+		and bad_b.is_empty()
+	)
+	if ok_bc:
+		passed += 1
+	else:
+		push_error("CombatTests FAILED: Friend Build Code round-trip failed")
+		return false
+
 	print("✅ FATEHEX Automated Tests: %d/%d PASSED" % [passed, total])
 	return passed == total

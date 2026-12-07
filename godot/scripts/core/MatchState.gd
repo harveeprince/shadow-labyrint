@@ -14,6 +14,7 @@ static var forced_seed: int = 0             # 0 = random 6-digit seed, >0 = dete
 static var first_boot_checked: bool = false
 static var p1_build: Dictionary = {}
 static var p2_build: Dictionary = {}
+static var custom_enemy_build: Dictionary = {} # Optional friend build code for Async PvP!
 
 const PROFILE_PATH: String = "user://profile.cfg"
 
@@ -45,6 +46,44 @@ static func reset() -> void:
 	mode = "ai"
 	p1_build = {}
 	p2_build = {}
+	custom_enemy_build = {}
+
+
+static func encode_build_code(build: Dictionary) -> String:
+	if build.is_empty():
+		return ""
+	var compact: Dictionary = {
+		"h": str(build.get("heroId", "lyra")),
+		"a": build.get("army", []),
+		"s": build.get("spellIds", []),
+		"r": str(build.get("artifactSetId", "")),
+		"t": build.get("talentIds", [])
+	}
+	var raw_bytes: PackedByteArray = JSON.stringify(compact).to_utf8_buffer()
+	return "FH1-" + Marshalls.raw_to_base64(raw_bytes)
+
+
+static func decode_build_code(code: String) -> Dictionary:
+	var cleaned: String = code.strip_edges()
+	if not cleaned.begins_with("FH1-"):
+		return {}
+	var b64: String = cleaned.substr(4)
+	var raw_bytes: PackedByteArray = Marshalls.base64_to_raw(b64)
+	if raw_bytes.is_empty():
+		return {}
+	var parsed: Variant = JSON.parse_string(raw_bytes.get_string_from_utf8())
+	if typeof(parsed) != TYPE_DICTIONARY:
+		return {}
+	var c: Dictionary = parsed as Dictionary
+	if not c.has("h") or not c.has("a") or (c["a"] as Array).is_empty():
+		return {}
+	return {
+		"heroId": str(c.get("h", "lyra")),
+		"army": c.get("a", []),
+		"spellIds": c.get("s", []),
+		"artifactSetId": str(c.get("r", "")),
+		"talentIds": c.get("t", [])
+	}
 
 
 static func pick_random(items: Array, count: int) -> Array:

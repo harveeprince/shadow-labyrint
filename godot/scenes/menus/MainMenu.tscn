@@ -78,7 +78,7 @@ grow_horizontal = 2
 grow_vertical = 2
 
 [node name="Card" type="PanelContainer" parent="CenterBox"]
-custom_minimum_size = Vector2(580, 610)
+custom_minimum_size = Vector2(610, 648)
 layout_mode = 2
 
 [node name="VBox" type="VBoxContainer" parent="CenterBox/Card"]
@@ -150,8 +150,15 @@ text = "👥  1 на 1 Hot-Seat"
 custom_minimum_size = Vector2(0, 48)
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_font_sizes/font_size = 15
-text = "⚡  Швидка арена 3×3"
+theme_override_font_sizes/font_size = 14
+text = "⚡ Арена 3×3"
+
+[node name="BtnFriendCode" type="Button" parent="CenterBox/Card/VBox/SecondaryRow"]
+custom_minimum_size = Vector2(0, 48)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 14
+text = "🤝 Код друга"
 
 [node name="Spacer2" type="Control" parent="CenterBox/Card/VBox"]
 custom_minimum_size = Vector2(0, 4)
@@ -228,21 +235,125 @@ text = "▶"
 [node name="VolPanel" type="PanelContainer" parent="CenterBox/Card/VBox"]
 layout_mode = 2
 
-[node name="VolRow" type="HBoxContainer" parent="CenterBox/Card/VBox/VolPanel"]
+[node name="AudioVBox" type="VBoxContainer" parent="CenterBox/Card/VBox/VolPanel"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="VolRow" type="HBoxContainer" parent="CenterBox/Card/VBox/VolPanel/AudioVBox"]
 layout_mode = 2
 theme_override_constants/separation = 12
 alignment = 1
 
-[node name="VolLabel" type="Label" parent="CenterBox/Card/VBox/VolPanel/VolRow"]
+[node name="VolLabel" type="Label" parent="CenterBox/Card/VBox/VolPanel/AudioVBox/VolRow"]
 custom_minimum_size = Vector2(150, 0)
 layout_mode = 2
-theme_override_font_sizes/font_size = 14
-text = "🔊 Гучність: 85%"
+theme_override_font_sizes/font_size = 13
+text = "🔊 Ефекти: 85%"
 
-[node name="VolSlider" type="HSlider" parent="CenterBox/Card/VBox/VolPanel/VolRow"]
-custom_minimum_size = Vector2(260, 26)
+[node name="VolSlider" type="HSlider" parent="CenterBox/Card/VBox/VolPanel/AudioVBox/VolRow"]
+custom_minimum_size = Vector2(260, 22)
 layout_mode = 2
 size_flags_horizontal = 3
 max_value = 100.0
 step = 5.0
 value = 85.0
+
+[node name="MusicRow" type="HBoxContainer" parent="CenterBox/Card/VBox/VolPanel/AudioVBox"]
+layout_mode = 2
+theme_override_constants/separation = 12
+alignment = 1
+
+[node name="MusicLabel" type="Label" parent="CenterBox/Card/VBox/VolPanel/AudioVBox/MusicRow"]
+custom_minimum_size = Vector2(150, 0)
+layout_mode = 2
+theme_override_font_sizes/font_size = 13
+text = "🎵 Музика: 45%"
+
+[node name="MusicSlider" type="HSlider" parent="CenterBox/Card/VBox/VolPanel/AudioVBox/MusicRow"]
+custom_minimum_size = Vector2(260, 22)
+layout_mode = 2
+size_flags_horizontal = 3
+max_value = 100.0
+step = 5.0
+value = 45.0
+
+[node name="StatsLabel" type="Label" parent="CenterBox/Card/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.86, 0.80, 0.62, 0.92)
+theme_override_font_sizes/font_size = 12
+text = "🏆 Перемог: 0  •  💀 Поразок: 0  •  🔥 Серія: 0"
+horizontal_alignment = 1
+
+[node name="FriendCodeOverlay" type="ColorRect" parent="."]
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.02, 0.025, 0.04, 0.82)
+
+[node name="Center" type="CenterContainer" parent="FriendCodeOverlay"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Card" type="PanelContainer" parent="FriendCodeOverlay/Center"]
+custom_minimum_size = Vector2(540, 290)
+layout_mode = 2
+
+[node name="VBox" type="VBoxContainer" parent="FriendCodeOverlay/Center/Card"]
+layout_mode = 2
+theme_override_constants/separation = 12
+alignment = 1
+
+[node name="FcTitle" type="Label" parent="FriendCodeOverlay/Center/Card/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.92, 0.54, 1)
+theme_override_font_sizes/font_size = 22
+text = "🤝 Бій проти коду армії друга"
+horizontal_alignment = 1
+
+[node name="FcHint" type="Label" parent="FriendCodeOverlay/Center/Card/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.82, 0.86, 0.94, 0.95)
+theme_override_font_sizes/font_size = 13
+text = "Встав код виду FH1-... (друг може скопіювати його в кінці бою) і збери свою армію у відповідь!"
+horizontal_alignment = 1
+autowrap_mode = 2
+
+[node name="FcInput" type="LineEdit" parent="FriendCodeOverlay/Center/Card/VBox"]
+custom_minimum_size = Vector2(0, 42)
+layout_mode = 2
+placeholder_text = "Встав код армії FH1-..."
+
+[node name="FcStatus" type="Label" parent="FriendCodeOverlay/Center/Card/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.62, 0.45, 1)
+theme_override_font_sizes/font_size = 13
+text = ""
+horizontal_alignment = 1
+
+[node name="FcBtns" type="HBoxContainer" parent="FriendCodeOverlay/Center/Card/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 10
+alignment = 1
+
+[node name="BtnFcPaste" type="Button" parent="FriendCodeOverlay/Center/Card/VBox/FcBtns"]
+custom_minimum_size = Vector2(140, 42)
+layout_mode = 2
+text = "📋 Вставити"
+
+[node name="BtnFcStart" type="Button" parent="FriendCodeOverlay/Center/Card/VBox/FcBtns"]
+custom_minimum_size = Vector2(210, 42)
+layout_mode = 2
+text = "⚔️ Почати Драфт проти!"
+
+[node name="BtnFcClose" type="Button" parent="FriendCodeOverlay/Center/Card/VBox/FcBtns"]
+custom_minimum_size = Vector2(100, 42)
+layout_mode = 2
+text = "✕ Закрити"

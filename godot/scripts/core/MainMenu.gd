@@ -10,6 +10,7 @@ extends Control
 @onready var btn_tutorial: Button = $CenterBox/Card/VBox/BtnTutorial
 @onready var btn_hotseat: Button = $CenterBox/Card/VBox/SecondaryRow/BtnHotSeat
 @onready var btn_quick_3v3: Button = $CenterBox/Card/VBox/SecondaryRow/BtnQuick3v3
+@onready var btn_friend_code: Button = $CenterBox/Card/VBox/SecondaryRow/BtnFriendCode
 @onready var arena_panel: PanelContainer = $CenterBox/Card/VBox/ArenaPanel
 @onready var btn_arena_prev: Button = $CenterBox/Card/VBox/ArenaPanel/ArenaRow/BtnArenaPrev
 @onready var btn_arena_cycle: Button = $CenterBox/Card/VBox/ArenaPanel/ArenaRow/BtnArenaCycle
@@ -19,8 +20,17 @@ extends Control
 @onready var btn_ai_cycle: Button = $CenterBox/Card/VBox/AiPanel/AiRow/BtnAiCycle
 @onready var btn_ai_next: Button = $CenterBox/Card/VBox/AiPanel/AiRow/BtnAiNext
 @onready var vol_panel: PanelContainer = $CenterBox/Card/VBox/VolPanel
-@onready var vol_label: Label = $CenterBox/Card/VBox/VolPanel/VolRow/VolLabel
-@onready var vol_slider: HSlider = $CenterBox/Card/VBox/VolPanel/VolRow/VolSlider
+@onready var vol_label: Label = $CenterBox/Card/VBox/VolPanel/AudioVBox/VolRow/VolLabel
+@onready var vol_slider: HSlider = $CenterBox/Card/VBox/VolPanel/AudioVBox/VolRow/VolSlider
+@onready var music_label: Label = $CenterBox/Card/VBox/VolPanel/AudioVBox/MusicRow/MusicLabel
+@onready var music_slider: HSlider = $CenterBox/Card/VBox/VolPanel/AudioVBox/MusicRow/MusicSlider
+@onready var stats_label: Label = $CenterBox/Card/VBox/StatsLabel
+@onready var friend_overlay: ColorRect = $FriendCodeOverlay
+@onready var fc_input: LineEdit = $FriendCodeOverlay/Center/Card/VBox/FcInput
+@onready var fc_status: Label = $FriendCodeOverlay/Center/Card/VBox/FcStatus
+@onready var btn_fc_paste: Button = $FriendCodeOverlay/Center/Card/VBox/FcBtns/BtnFcPaste
+@onready var btn_fc_start: Button = $FriendCodeOverlay/Center/Card/VBox/FcBtns/BtnFcStart
+@onready var btn_fc_close: Button = $FriendCodeOverlay/Center/Card/VBox/FcBtns/BtnFcClose
 
 var _idle_t: float = 0.0
 
@@ -36,11 +46,26 @@ func _ready() -> void:
 	_apply_ornate_menu_styling()
 	_load_flanking_champions()
 	_spawn_ember_particles()
+	SoundFX.ensure_ambient_music(self)
+
+	var stats_loader: DataLoader = DataLoader.new()
+	if stats_loader.load_all("res://data/game_data.json"):
+		stats_label.text = PlayerStats.get_summary_line(stats_loader)
+	else:
+		stats_label.text = PlayerStats.get_summary_line(null)
 
 	btn_draft_ai.pressed.connect(_on_draft_ai_pressed)
 	btn_tutorial.pressed.connect(_on_tutorial_pressed)
 	btn_hotseat.pressed.connect(_on_hotseat_pressed)
 	btn_quick_3v3.pressed.connect(_on_quick_3v3_pressed)
+	btn_friend_code.pressed.connect(_on_friend_code_open)
+	btn_fc_paste.pressed.connect(func() -> void:
+		fc_input.text = DisplayServer.clipboard_get().strip_edges()
+		fc_status.text = ""
+	)
+	btn_fc_start.pressed.connect(_on_friend_code_start)
+	btn_fc_close.pressed.connect(func() -> void: friend_overlay.visible = false)
+
 	btn_arena_prev.pressed.connect(func() -> void: _step_arena(-1))
 	btn_arena_next.pressed.connect(func() -> void: _step_arena(1))
 	btn_arena_cycle.pressed.connect(func() -> void: _step_arena(1))
@@ -50,9 +75,14 @@ func _ready() -> void:
 	btn_ai_cycle.pressed.connect(func() -> void: _step_ai_diff(1))
 	_refresh_ai_button()
 
-	vol_slider.value = round(SoundFX.master_volume * 100.0)
+	SoundFX.load_settings()
+	vol_slider.set_value_no_signal(round(SoundFX.master_volume * 100.0))
 	_update_vol_label(vol_slider.value)
 	vol_slider.value_changed.connect(_on_volume_changed)
+
+	music_slider.set_value_no_signal(round(SoundFX.music_volume * 100.0))
+	_update_music_label(music_slider.value)
+	music_slider.value_changed.connect(_on_music_changed)
 
 	btn_draft_ai.grab_focus()
 
@@ -128,6 +158,13 @@ func _apply_ornate_menu_styling() -> void:
 		Color(0.18, 0.20, 0.28, 0.99),
 		Color(0.54, 0.58, 0.76, 0.88),
 		Color(0.80, 0.86, 1.0, 1.0)
+	)
+	ThemeBuilder.apply_button_variant(
+		btn_friend_code,
+		Color(0.16, 0.10, 0.20, 0.96),
+		Color(0.26, 0.16, 0.32, 0.99),
+		Color(0.68, 0.48, 0.84, 0.90),
+		Color(0.88, 0.70, 1.0, 1.0)
 	)
 
 
@@ -209,7 +246,7 @@ func _refresh_ai_button() -> void:
 
 func _update_vol_label(pct: float) -> void:
 	var icon_s: String = "🔇" if pct <= 1.0 else "🔊"
-	vol_label.text = "%s Гучність: %d%%" % [icon_s, int(round(pct))]
+	vol_label.text = "%s Ефекти: %d%%" % [icon_s, int(round(pct))]
 
 
 func _on_volume_changed(val: float) -> void:
@@ -217,6 +254,35 @@ func _on_volume_changed(val: float) -> void:
 	_update_vol_label(val)
 	if val > 1.0:
 		SoundFX.play(self, "click", -6.0, 0.0)
+
+
+func _update_music_label(pct: float) -> void:
+	var icon_s: String = "🔇" if pct <= 1.0 else "🎵"
+	music_label.text = "%s Музика: %d%%" % [icon_s, int(round(pct))]
+
+
+func _on_music_changed(val: float) -> void:
+	SoundFX.set_music_volume(val / 100.0)
+	_update_music_label(val)
+
+
+func _on_friend_code_open() -> void:
+	SoundFX.play(self, "click")
+	fc_status.text = ""
+	friend_overlay.visible = true
+	fc_input.grab_focus()
+
+
+func _on_friend_code_start() -> void:
+	var decoded: Dictionary = MatchState.decode_build_code(fc_input.text)
+	if decoded.is_empty():
+		fc_status.text = "⚠️ Некоректний код! Має починатися з FH1-..."
+		return
+	SoundFX.play(self, "click")
+	MatchState.reset()
+	MatchState.mode = "ai"
+	MatchState.custom_enemy_build = decoded
+	get_tree().change_scene_to_file("res://scenes/menus/DraftScene.tscn")
 
 
 func _on_draft_ai_pressed() -> void:

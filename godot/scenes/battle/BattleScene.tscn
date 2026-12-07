@@ -305,6 +305,12 @@ layout_mode = 2
 theme_override_font_sizes/font_size = 15
 text = "💬 Залишити відгук (Seed + Лог)"
 
+[node name="BtnCopyBuild" type="Button" parent="HUD/EndOverlay/Center/Card/VBox"]
+custom_minimum_size = Vector2(0, 42)
+layout_mode = 2
+theme_override_font_sizes/font_size = 14
+text = "📋 Скопіювати код моєї армії (для друга)"
+
 [node name="BtnEndMenu" type="Button" parent="HUD/EndOverlay/Center/Card/VBox"]
 custom_minimum_size = Vector2(0, 44)
 layout_mode = 2
@@ -511,7 +517,7 @@ grow_horizontal = 2
 grow_vertical = 2
 
 [node name="Card" type="PanelContainer" parent="HUD/PauseOverlay/Center"]
-custom_minimum_size = Vector2(460, 390)
+custom_minimum_size = Vector2(460, 430)
 layout_mode = 2
 
 [node name="VBox" type="VBoxContainer" parent="HUD/PauseOverlay/Center/Card"]
@@ -534,7 +540,7 @@ theme_override_constants/separation = 10
 custom_minimum_size = Vector2(140, 0)
 layout_mode = 2
 theme_override_font_sizes/font_size = 14
-text = "🔊 Гучність: 85%"
+text = "🔊 Ефекти: 85%"
 
 [node name="PauseVolSlider" type="HSlider" parent="HUD/PauseOverlay/Center/Card/VBox/VolRow"]
 custom_minimum_size = Vector2(200, 26)
@@ -543,6 +549,24 @@ size_flags_horizontal = 3
 max_value = 100.0
 step = 5.0
 value = 85.0
+
+[node name="MusicRow" type="HBoxContainer" parent="HUD/PauseOverlay/Center/Card/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="PauseMusicLabel" type="Label" parent="HUD/PauseOverlay/Center/Card/VBox/MusicRow"]
+custom_minimum_size = Vector2(140, 0)
+layout_mode = 2
+theme_override_font_sizes/font_size = 14
+text = "🎵 Музика: 45%"
+
+[node name="PauseMusicSlider" type="HSlider" parent="HUD/PauseOverlay/Center/Card/VBox/MusicRow"]
+custom_minimum_size = Vector2(200, 26)
+layout_mode = 2
+size_flags_horizontal = 3
+max_value = 100.0
+step = 5.0
+value = 45.0
 
 [node name="KeysHint" type="Label" parent="HUD/PauseOverlay/Center/Card/VBox"]
 layout_mode = 2

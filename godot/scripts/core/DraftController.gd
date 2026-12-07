@@ -456,7 +456,7 @@ func _on_auto_draft() -> void:
 		if MatchState.mode == "hotseat":
 			_init_player_draft(1)
 		else:
-			MatchState.p2_build = MatchState.create_auto_build(loader)
+			MatchState.p2_build = MatchState.custom_enemy_build.duplicate(true) if not MatchState.custom_enemy_build.is_empty() else MatchState.create_auto_build(loader)
 			get_tree().change_scene_to_file("res://scenes/battle/BattleScene.tscn")
 	else:
 		MatchState.p2_build = build
@@ -487,7 +487,7 @@ func _finalize_player_build() -> void:
 		if MatchState.mode == "hotseat":
 			_init_player_draft(1)
 		else:
-			MatchState.p2_build = MatchState.create_auto_build(loader)
+			MatchState.p2_build = MatchState.custom_enemy_build.duplicate(true) if not MatchState.custom_enemy_build.is_empty() else MatchState.create_auto_build(loader)
 			get_tree().change_scene_to_file("res://scenes/battle/BattleScene.tscn")
 	else:
 		MatchState.p2_build = build
