@@ -297,7 +297,7 @@ func _on_draft_ai_pressed() -> void:
 func _launch_first_time_tutorial() -> void:
 	MatchState.reset()
 	MatchState.mode = "tutorial"
-	get_tree().change_scene_to_file("res://scenes/battle/BattleScene.tscn")
+	get_tree().change_scene_to_file("res://scenes/menus/IntroScene.tscn")
 
 
 func _on_tutorial_pressed() -> void:

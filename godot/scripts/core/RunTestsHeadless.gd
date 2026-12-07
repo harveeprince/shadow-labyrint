@@ -38,6 +38,23 @@ func _run_suite() -> void:
 	await process_frame
 	print("✅ Scene Smoke-Test PASSED: MainMenu.tscn")
 
+	# 2b. Scene smoke-test: IntroScene.tscn
+	var intro_packed: PackedScene = load("res://scenes/menus/IntroScene.tscn") as PackedScene
+	if intro_packed == null:
+		push_error("RunTestsHeadless: Failed to load IntroScene.tscn")
+		quit(1)
+		return
+	var intro_node: Node = intro_packed.instantiate()
+	root.add_child(intro_node)
+	await process_frame
+	if intro_node.get_node_or_null("BtnSkip") == null:
+		push_error("RunTestsHeadless: IntroScene missing BtnSkip")
+		quit(1)
+		return
+	intro_node.queue_free()
+	await process_frame
+	print("✅ Scene Smoke-Test PASSED: IntroScene.tscn")
+
 	# 3. Scene smoke-test: DraftScene.tscn
 	MatchState.reset()
 	MatchState.mode = "ai"
