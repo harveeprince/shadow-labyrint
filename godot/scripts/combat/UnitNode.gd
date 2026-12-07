@@ -231,7 +231,7 @@ var _anim_sprite: AnimatedSprite2D = null
 var _walk_mat: ShaderMaterial = null
 var _count_label: Label
 var _pill_bg: ColorRect
-var _ranged_badge: Sprite2D = null
+var _ranged_badge: Node2D = null
 var _hp_bg: ColorRect
 var _status_bg: ColorRect
 var _status_label: Label
@@ -479,9 +479,8 @@ func _build_visuals() -> void:
 	add_child(_count_label)
 
 	if bool(def.get("isRanged", false)):
-		_ranged_badge = Sprite2D.new()
-		_ranged_badge.texture = _get_ranged_icon_tex()
-		_ranged_badge.position = Vector2(-24, -22)
+		_ranged_badge = _build_vector_ranged_badge()
+		_ranged_badge.position = Vector2(-24, -10)
 		_ranged_badge.z_index = 4
 		add_child(_ranged_badge)
 
@@ -756,42 +755,43 @@ func refresh_badges() -> void:
 		z_index = 25 if _is_hovered else 5
 
 
-static func _get_ranged_icon_tex() -> ImageTexture:
-	if _ranged_icon_tex != null:
-		return _ranged_icon_tex
-	var sz: int = 26
-	var img: Image = Image.create(sz, sz, false, Image.FORMAT_RGBA8)
-	var half: float = float(sz) * 0.5
-	var c_bg: Color = Color(0.05, 0.12, 0.22, 0.96)
-	var c_rim: Color = Color(0.96, 0.80, 0.32, 1.0)
-	var c_shaft: Color = Color(1.0, 0.96, 0.78, 1.0)
-	var c_tip: Color = Color(0.62, 0.96, 1.0, 1.0)
-	var c_fletch: Color = Color(1.0, 0.44, 0.22, 1.0)
-	for y in range(sz):
-		for x in range(sz):
-			var nx: float = (float(x) + 0.5 - half) / (half - 1.0)
-			var ny: float = (float(y) + 0.5 - half) / (half - 1.0)
-			var r: float = sqrt(nx * nx + ny * ny)
-			if r > 1.0:
-				img.set_pixel(x, y, Color(0, 0, 0, 0))
-				continue
-			if r > 0.84:
-				img.set_pixel(x, y, c_rim)
-				continue
-			var col: Color = c_bg
-			# Bold diagonal arrow shaft from bottom-left to top-right
-			var diag: float = absf(nx + ny)
-			if diag < 0.19 and nx > -0.60 and nx < 0.54 and ny > -0.54 and ny < 0.60:
-				col = c_shaft
-			# Sharp bright cyan-white arrowhead at top-right
-			if nx > 0.02 and ny < -0.02 and (nx - ny) > 0.42 and nx < 0.72 and ny > -0.72 and diag < 0.52:
-				col = c_tip
-			# Bright orange-crimson fletching feathers at bottom-left
-			if nx < -0.16 and ny > 0.16 and (ny - nx) > 0.50 and nx > -0.74 and ny < 0.74 and diag < 0.42:
-				col = c_fletch
-			img.set_pixel(x, y, col)
-	_ranged_icon_tex = ImageTexture.create_from_image(img)
-	return _ranged_icon_tex
+static func _build_vector_ranged_badge() -> Node2D:
+	var badge: Node2D = Node2D.new()
+	# Smooth vector dark medallion + thin gold rim (crisp at any camera zoom!)
+	var bg: Polygon2D = Polygon2D.new()
+	var rim: Line2D = Line2D.new()
+	rim.width = 1.6
+	rim.default_color = Color(0.95, 0.78, 0.30, 0.96)
+	var pts: PackedVector2Array = PackedVector2Array()
+	for i in range(21):
+		var a: float = float(i) / 20.0 * TAU
+		pts.append(Vector2(cos(a) * 10.5, sin(a) * 10.5))
+	bg.polygon = pts
+	bg.color = Color(0.06, 0.10, 0.16, 0.92)
+	rim.points = pts
+	badge.add_child(bg)
+	badge.add_child(rim)
+
+	# Crisp thin arrow shaft (bottom-left -> top-right)
+	var shaft: Line2D = Line2D.new()
+	shaft.width = 1.8
+	shaft.default_color = Color(1.0, 0.95, 0.76, 1.0)
+	shaft.points = PackedVector2Array([Vector2(-5.5, 5.5), Vector2(4.0, -4.0)])
+	badge.add_child(shaft)
+
+	# Sharp triangular steel-cyan arrowhead
+	var tip: Polygon2D = Polygon2D.new()
+	tip.polygon = PackedVector2Array([Vector2(6.5, -6.5), Vector2(0.5, -5.2), Vector2(5.2, -0.5)])
+	tip.color = Color(0.68, 0.96, 1.0, 1.0)
+	badge.add_child(tip)
+
+	# Crisp V-fletching feathers at tail
+	var f1: Line2D = Line2D.new()
+	f1.width = 1.5
+	f1.default_color = Color(1.0, 0.45, 0.28, 1.0)
+	f1.points = PackedVector2Array([Vector2(-6.8, 3.2), Vector2(-4.0, 4.0), Vector2(-3.2, 6.8)])
+	badge.add_child(f1)
+	return badge
 
 
 func apply_damage(dmg: int) -> Dictionary:
