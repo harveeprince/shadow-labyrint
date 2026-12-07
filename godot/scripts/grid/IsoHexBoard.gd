@@ -105,15 +105,22 @@ func _draw() -> void:
 		if attack_arrow_to == Vector2i(-1, -1):
 			_draw_arrowhead(pts[pts.size() - 2], pts[pts.size() - 1], path_col, 13.0)
 
-	# 2. Attack direction arrow (melee red-gold / ranged sky-gold)
+	# 2. Attack direction arrow (melee red-gold / ranged sky-gold) + highlight the melee approach hex clearly!
 	if attack_arrow_from != Vector2i(-1, -1) and attack_arrow_to != Vector2i(-1, -1):
 		var p_from: Vector2 = HexMath.hex_to_iso(attack_arrow_from, hex_radius)
 		var p_to: Vector2 = HexMath.hex_to_iso(attack_arrow_to, hex_radius)
 		var dir: Vector2 = (p_to - p_from).normalized()
 		var p_end: Vector2 = p_to - dir * 10.0
 		var atk_col: Color = Color(0.45, 0.88, 1.0, 0.95) if attack_arrow_ranged else Color(1.0, 0.34, 0.24, 0.96)
-		draw_line(p_from, p_end, atk_col, 4.0, true)
-		_draw_arrowhead(p_from, p_end, atk_col, 16.0)
+		if not attack_arrow_ranged:
+			var app_poly: PackedVector2Array = HexMath.get_iso_hex_polygon(attack_arrow_from, hex_radius)
+			draw_colored_polygon(app_poly, Color(1.0, 0.68, 0.16, 0.34))
+			var app_out: PackedVector2Array = PackedVector2Array(app_poly)
+			app_out.append(app_poly[0])
+			draw_polyline(app_out, Color(1.0, 0.88, 0.28, 0.98), 3.4, true)
+			draw_circle(p_from, 6.0, Color(1.0, 0.90, 0.32, 0.96))
+		draw_line(p_from, p_end, atk_col, 4.5, true)
+		_draw_arrowhead(p_from, p_end, atk_col, 17.0)
 		if attack_arrow_ranged:
 			# Crisp HoMM3-style ranged target crosshair + arrow badge on target hex
 			draw_arc(p_to, 18.0, 0.0, TAU, 24, Color(0.65, 0.96, 1.0, 0.92), 2.5, true)

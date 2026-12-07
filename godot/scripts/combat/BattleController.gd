@@ -1860,32 +1860,42 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 ## HoMM3-style directional melee approach:
-## - If ALREADY adjacent to the target, ALWAYS strike directly in place (no accidental walking around!).
-## - If approaching from afar, lets the player choose ANY reachable adjacent hex angle around the enemy.
+## - If ALREADY adjacent: clicking anywhere near center strikes in place; aiming near an outer edge toward another reachable neighbor lets you flank!
+## - If approaching from afar: compares direction angle from enemy center to cursor so you can smoothly pick ANY reachable hex (including behind!) without sliding off the enemy hex.
 func _find_melee_approach_cell(from_cell: Vector2i, target_cell: Vector2i, is_ranged: bool, mouse_local_pos: Vector2 = Vector2.INF) -> Vector2i:
-	if is_ranged or HexMath.distance(from_cell, target_cell) == 1:
+	if is_ranged:
 		return from_cell
+	var is_adj: bool = (HexMath.distance(from_cell, target_cell) == 1)
 	var candidates: Array[Vector2i] = []
+	if is_adj:
+		candidates.append(from_cell)
 	for n in HexMath.get_neighbors(target_cell):
 		if board.reachable.has(n) and not candidates.has(n):
 			candidates.append(n)
 	if candidates.is_empty():
 		return from_cell
 	if mouse_local_pos != Vector2.INF:
-		var best_angle_cell: Vector2i = candidates[0]
-		var best_dist_sq: float = 1e18
-		for cand in candidates:
-			var c_pos: Vector2 = HexMath.hex_to_iso(cand, board.hex_radius)
-			var d_sq: float = mouse_local_pos.distance_squared_to(c_pos)
-			if d_sq < best_dist_sq:
-				best_dist_sq = d_sq
-				best_angle_cell = cand
-		return best_angle_cell
+		var t_pos: Vector2 = HexMath.hex_to_iso(target_cell, board.hex_radius)
+		var m_vec: Vector2 = mouse_local_pos - t_pos
+		# If already adjacent and cursor is inside central 58% of enemy hex -> always strike directly in place!
+		if is_adj and m_vec.length() < board.hex_radius * 0.58:
+			return from_cell
+		if m_vec.length_squared() > 9.0:
+			var m_dir: Vector2 = m_vec.normalized()
+			var best_angle_cell: Vector2i = candidates[0]
+			var best_dot: float = -2.0
+			for cand in candidates:
+				var c_dir: Vector2 = (HexMath.hex_to_iso(cand, board.hex_radius) - t_pos).normalized()
+				var dot_v: float = m_dir.dot(c_dir)
+				if dot_v > best_dot:
+					best_dot = dot_v
+					best_angle_cell = cand
+			return best_angle_cell
+	if is_adj:
+		return from_cell
 	var best_cell: Vector2i = candidates[0]
 	var best_d: int = 999
 	for cand in candidates:
-		if cand == from_cell:
-			return from_cell
 		var node_info: Dictionary = board.reachable[cand]
 		var d_val: int = int(node_info["dist"])
 		if d_val < best_d:
