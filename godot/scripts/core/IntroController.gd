@@ -8,6 +8,7 @@ extends Control
 @onready var backdrop: TextureRect = $Backdrop
 @onready var video_player: VideoStreamPlayer = $VideoPlayer
 @onready var vignette: ColorRect = $Vignette
+@onready var fade_black: ColorRect = $FadeBlack
 @onready var title_box: VBoxContainer = $Center/TitleBox
 @onready var kicker_lbl: Label = $Center/TitleBox/Kicker
 @onready var main_title: Label = $Center/TitleBox/MainTitle
@@ -15,6 +16,10 @@ extends Control
 @onready var btn_skip: Button = $BtnSkip
 
 var _finished: bool = false
+var _custom_video_mode: bool = false
+var _video_elapsed: float = 0.0
+var _title_shown: bool = false
+var _fade_started: bool = false
 
 
 func _ready() -> void:
@@ -72,18 +77,46 @@ func _play_custom_video(video_path: String) -> void:
 		_play_engine_cinematic()
 		return
 	# Keep the custom trailer bright & let its own audio shine unobstructed
+	SoundFX.pause_ambient_music()
 	if vignette != null:
 		vignette.color.a = 0.12
+	kicker_lbl.visible = false
+	lore_lbl.visible = false
+	main_title.text = "FATEHEX"
+	main_title.visible = true
+	title_box.modulate.a = 0.0
+	_custom_video_mode = true
+	_video_elapsed = 0.0
+	_title_shown = false
+	_fade_started = false
 	video_player.stream = stream
 	video_player.visible = true
 	video_player.finished.connect(_finish_to_tutorial)
 	video_player.play()
-	# Brief cinematic title crest fade-in, then fade out so the video plays full-screen
-	var tw: Tween = create_tween()
-	tw.tween_interval(1.2)
-	tw.tween_property(title_box, "modulate:a", 1.0, 0.9)
-	tw.tween_interval(3.4)
-	tw.tween_property(title_box, "modulate:a", 0.0, 1.0)
+
+
+func _process(delta: float) -> void:
+	if not _custom_video_mode or _finished:
+		return
+	_video_elapsed += delta
+	# Reveal FATEHEX title right when the knight & demon clash swords (~15.6s)
+	if not _title_shown and _video_elapsed >= 15.6:
+		_title_shown = true
+		title_box.pivot_offset = title_box.size * 0.5
+		title_box.scale = Vector2(1.14, 1.14)
+		var tw_title: Tween = create_tween()
+		tw_title.set_parallel(true)
+		tw_title.tween_property(title_box, "modulate:a", 1.0, 0.55).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		tw_title.tween_property(title_box, "scale", Vector2(1.0, 1.0), 0.70).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	# Smooth fade-to-black & audio fade-out over the final 2 seconds before Tutorial
+	if not _fade_started and _video_elapsed >= 22.8:
+		_fade_started = true
+		var tw_end: Tween = create_tween()
+		tw_end.set_parallel(true)
+		tw_end.tween_property(fade_black, "modulate:a", 1.0, 1.9).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
+		tw_end.tween_property(video_player, "volume_db", -32.0, 1.8)
+		tw_end.tween_property(btn_skip, "modulate:a", 0.0, 0.8)
+		tw_end.chain().tween_callback(_finish_to_tutorial)
 
 
 func _play_engine_cinematic() -> void:

@@ -58,6 +58,11 @@ static func _apply_music_volume() -> void:
 			_music_player.play()
 
 
+static func pause_ambient_music() -> void:
+	if _music_player != null and is_instance_valid(_music_player):
+		_music_player.stream_paused = true
+
+
 static func ensure_ambient_music(host: Node) -> void:
 	load_settings()
 	if DisplayServer.get_name() == "headless":

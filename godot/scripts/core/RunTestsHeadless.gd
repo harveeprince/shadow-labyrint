@@ -30,8 +30,8 @@ func _run_suite() -> void:
 	var menu_node: Node = menu_packed.instantiate()
 	root.add_child(menu_node)
 	await process_frame
-	if menu_node.get_node_or_null("CenterBox/Card/VBox/BtnDraftAI") == null:
-		push_error("RunTestsHeadless: MainMenu missing BtnDraftAI")
+	if menu_node.find_child("BtnNewGame", true, false) == null or menu_node.find_child("BtnSettings", true, false) == null or menu_node.find_child("BtnStats", true, false) == null or menu_node.find_child("BtnDraftAI", true, false) == null:
+		push_error("RunTestsHeadless: MainMenu missing top-level or NewGame buttons")
 		quit(1)
 		return
 	menu_node.queue_free()

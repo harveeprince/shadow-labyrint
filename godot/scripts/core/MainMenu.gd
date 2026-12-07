@@ -1,30 +1,50 @@
 extends Control
 
 ## FATEHEX — Main Menu Controller (Godot 4)
+## Clean 3-section RPG title screen: Нова гра -> Налаштування -> Статистика
 
 @onready var bg_tex: TextureRect = $BgTex
 @onready var card_panel: PanelContainer = $CenterBox/Card
 @onready var left_hero_art: TextureRect = $LeftHeroArt
 @onready var right_hero_art: TextureRect = $RightHeroArt
-@onready var btn_draft_ai: Button = $CenterBox/Card/VBox/BtnDraftAI
-@onready var btn_tutorial: Button = $CenterBox/Card/VBox/BtnTutorial
-@onready var btn_hotseat: Button = $CenterBox/Card/VBox/SecondaryRow/BtnHotSeat
-@onready var btn_quick_3v3: Button = $CenterBox/Card/VBox/SecondaryRow/BtnQuick3v3
-@onready var btn_friend_code: Button = $CenterBox/Card/VBox/SecondaryRow/BtnFriendCode
-@onready var arena_panel: PanelContainer = $CenterBox/Card/VBox/ArenaPanel
-@onready var btn_arena_prev: Button = $CenterBox/Card/VBox/ArenaPanel/ArenaRow/BtnArenaPrev
-@onready var btn_arena_cycle: Button = $CenterBox/Card/VBox/ArenaPanel/ArenaRow/BtnArenaCycle
-@onready var btn_arena_next: Button = $CenterBox/Card/VBox/ArenaPanel/ArenaRow/BtnArenaNext
-@onready var ai_panel: PanelContainer = $CenterBox/Card/VBox/AiPanel
-@onready var btn_ai_prev: Button = $CenterBox/Card/VBox/AiPanel/AiRow/BtnAiPrev
-@onready var btn_ai_cycle: Button = $CenterBox/Card/VBox/AiPanel/AiRow/BtnAiCycle
-@onready var btn_ai_next: Button = $CenterBox/Card/VBox/AiPanel/AiRow/BtnAiNext
-@onready var vol_panel: PanelContainer = $CenterBox/Card/VBox/VolPanel
-@onready var vol_label: Label = $CenterBox/Card/VBox/VolPanel/AudioVBox/VolRow/VolLabel
-@onready var vol_slider: HSlider = $CenterBox/Card/VBox/VolPanel/AudioVBox/VolRow/VolSlider
-@onready var music_label: Label = $CenterBox/Card/VBox/VolPanel/AudioVBox/MusicRow/MusicLabel
-@onready var music_slider: HSlider = $CenterBox/Card/VBox/VolPanel/AudioVBox/MusicRow/MusicSlider
-@onready var stats_label: Label = $CenterBox/Card/VBox/StatsLabel
+
+@onready var main_view: VBoxContainer = $CenterBox/Card/VBox/MainView
+@onready var new_game_view: VBoxContainer = $CenterBox/Card/VBox/NewGameView
+@onready var settings_view: VBoxContainer = $CenterBox/Card/VBox/SettingsView
+@onready var stats_view: VBoxContainer = $CenterBox/Card/VBox/StatsView
+
+@onready var btn_new_game: Button = $CenterBox/Card/VBox/MainView/BtnNewGame
+@onready var btn_settings: Button = $CenterBox/Card/VBox/MainView/BtnSettings
+@onready var btn_stats: Button = $CenterBox/Card/VBox/MainView/BtnStats
+@onready var btn_quit: Button = $CenterBox/Card/VBox/MainView/BtnQuit
+
+@onready var btn_draft_ai: Button = $CenterBox/Card/VBox/NewGameView/BtnDraftAI
+@onready var btn_tutorial: Button = $CenterBox/Card/VBox/NewGameView/BtnTutorial
+@onready var btn_hotseat: Button = $CenterBox/Card/VBox/NewGameView/SecondaryRow/BtnHotSeat
+@onready var btn_quick_3v3: Button = $CenterBox/Card/VBox/NewGameView/SecondaryRow/BtnQuick3v3
+@onready var btn_friend_code: Button = $CenterBox/Card/VBox/NewGameView/SecondaryRow/BtnFriendCode
+@onready var arena_panel: PanelContainer = $CenterBox/Card/VBox/NewGameView/ArenaPanel
+@onready var btn_arena_prev: Button = $CenterBox/Card/VBox/NewGameView/ArenaPanel/ArenaRow/BtnArenaPrev
+@onready var btn_arena_cycle: Button = $CenterBox/Card/VBox/NewGameView/ArenaPanel/ArenaRow/BtnArenaCycle
+@onready var btn_arena_next: Button = $CenterBox/Card/VBox/NewGameView/ArenaPanel/ArenaRow/BtnArenaNext
+@onready var ai_panel: PanelContainer = $CenterBox/Card/VBox/NewGameView/AiPanel
+@onready var btn_ai_prev: Button = $CenterBox/Card/VBox/NewGameView/AiPanel/AiRow/BtnAiPrev
+@onready var btn_ai_cycle: Button = $CenterBox/Card/VBox/NewGameView/AiPanel/AiRow/BtnAiCycle
+@onready var btn_ai_next: Button = $CenterBox/Card/VBox/NewGameView/AiPanel/AiRow/BtnAiNext
+@onready var btn_new_game_back: Button = $CenterBox/Card/VBox/NewGameView/BtnNewGameBack
+
+@onready var vol_panel: PanelContainer = $CenterBox/Card/VBox/SettingsView/VolPanel
+@onready var vol_label: Label = $CenterBox/Card/VBox/SettingsView/VolPanel/AudioVBox/VolRow/VolLabel
+@onready var vol_slider: HSlider = $CenterBox/Card/VBox/SettingsView/VolPanel/AudioVBox/VolRow/VolSlider
+@onready var music_label: Label = $CenterBox/Card/VBox/SettingsView/VolPanel/AudioVBox/MusicRow/MusicLabel
+@onready var music_slider: HSlider = $CenterBox/Card/VBox/SettingsView/VolPanel/AudioVBox/MusicRow/MusicSlider
+@onready var btn_replay_intro: Button = $CenterBox/Card/VBox/SettingsView/BtnReplayIntro
+@onready var btn_settings_back: Button = $CenterBox/Card/VBox/SettingsView/BtnSettingsBack
+
+@onready var stats_panel: PanelContainer = $CenterBox/Card/VBox/StatsView/StatsPanel
+@onready var stats_label: Label = $CenterBox/Card/VBox/StatsView/StatsPanel/StatsLabel
+@onready var btn_stats_back: Button = $CenterBox/Card/VBox/StatsView/BtnStatsBack
+
 @onready var friend_overlay: ColorRect = $FriendCodeOverlay
 @onready var fc_input: LineEdit = $FriendCodeOverlay/Center/Card/VBox/FcInput
 @onready var fc_status: Label = $FriendCodeOverlay/Center/Card/VBox/FcStatus
@@ -37,7 +57,7 @@ var _idle_t: float = 0.0
 
 func _ready() -> void:
 	theme = ThemeBuilder.get_theme()
-	# First-time player experience: auto-launch short 2v2 Tutorial with animated intro banner
+	# First-time player experience: auto-launch Intro Video -> 2v2 Tutorial -> MainMenu
 	if not MatchState.first_boot_checked:
 		MatchState.first_boot_checked = true
 		if not MatchState.is_automated_test_runner(get_tree()) and not MatchState.is_tutorial_completed():
@@ -48,12 +68,25 @@ func _ready() -> void:
 	_spawn_ember_particles()
 	SoundFX.ensure_ambient_music(self)
 
-	var stats_loader: DataLoader = DataLoader.new()
-	if stats_loader.load_all("res://data/game_data.json"):
-		stats_label.text = PlayerStats.get_summary_line(stats_loader)
-	else:
-		stats_label.text = PlayerStats.get_summary_line(null)
+	_refresh_stats_view()
 
+	# Top-level 3-item navigation
+	btn_new_game.pressed.connect(func() -> void: _show_view("new_game"))
+	btn_settings.pressed.connect(func() -> void: _show_view("settings"))
+	btn_stats.pressed.connect(func() -> void:
+		_refresh_stats_view()
+		_show_view("stats")
+	)
+	btn_quit.pressed.connect(func() -> void:
+		SoundFX.play(self, "click")
+		get_tree().quit()
+	)
+	btn_new_game_back.pressed.connect(func() -> void: _show_view("main"))
+	btn_settings_back.pressed.connect(func() -> void: _show_view("main"))
+	btn_stats_back.pressed.connect(func() -> void: _show_view("main"))
+	btn_replay_intro.pressed.connect(_on_replay_intro_pressed)
+
+	# New Game modes
 	btn_draft_ai.pressed.connect(_on_draft_ai_pressed)
 	btn_tutorial.pressed.connect(_on_tutorial_pressed)
 	btn_hotseat.pressed.connect(_on_hotseat_pressed)
@@ -84,7 +117,68 @@ func _ready() -> void:
 	_update_music_label(music_slider.value)
 	music_slider.value_changed.connect(_on_music_changed)
 
-	btn_draft_ai.grab_focus()
+	_show_view("main", false)
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventKey:
+		var ke: InputEventKey = event as InputEventKey
+		if ke.pressed and not ke.echo and ke.keycode == KEY_ESCAPE:
+			if friend_overlay.visible:
+				friend_overlay.visible = false
+				get_viewport().set_input_as_handled()
+			elif not main_view.visible:
+				_show_view("main")
+				get_viewport().set_input_as_handled()
+
+
+func _show_view(view_name: String, play_sfx: bool = true) -> void:
+	if play_sfx:
+		SoundFX.play(self, "click", -5.0)
+	main_view.visible = (view_name == "main")
+	new_game_view.visible = (view_name == "new_game")
+	settings_view.visible = (view_name == "settings")
+	stats_view.visible = (view_name == "stats")
+	match view_name:
+		"main":
+			btn_new_game.grab_focus()
+		"new_game":
+			btn_draft_ai.grab_focus()
+		"settings":
+			btn_settings_back.grab_focus()
+		"stats":
+			btn_stats_back.grab_focus()
+
+
+func _refresh_stats_view() -> void:
+	var st: Dictionary = PlayerStats.load_stats()
+	var w: int = int(st.get("wins", 0))
+	var l: int = int(st.get("losses", 0))
+	var total: int = w + l
+	var wr: int = int(round(float(w) * 100.0 / float(total))) if total > 0 else 0
+	var streak: int = int(st.get("streak", 0))
+	var best: int = int(st.get("best_streak", 0))
+	var top_h: String = "—"
+	var top_cnt: int = 0
+	var hp: Dictionary = st.get("hero_picks", {})
+	for hid_v in hp.keys():
+		var c: int = int(hp[hid_v])
+		if c > top_cnt:
+			top_cnt = c
+			top_h = str(hid_v)
+	if top_h != "—":
+		var stats_loader: DataLoader = DataLoader.new()
+		if stats_loader.load_all("res://data/game_data.json"):
+			var hd: Dictionary = stats_loader.get_hero(top_h)
+			if not hd.is_empty():
+				top_h = "%s (%d)" % [str(hd.get("name", top_h)), top_cnt]
+	stats_label.text = (
+		"⚔️  Зіграно боїв:  %d\n" +
+		"🏆  Перемог:  %d  (%d%%)\n" +
+		"💀  Поразок:  %d\n" +
+		"🔥  Поточна серія:  %d   •   Рекорд:  %d\n" +
+		"👑  Улюблений герой:  %s"
+	) % [total, w, wr, l, streak, best, top_h]
 
 
 func _process(delta: float) -> void:
@@ -111,7 +205,7 @@ func _apply_ornate_menu_styling() -> void:
 	card_sb.shadow_size = 22
 	card_panel.add_theme_stylebox_override("panel", card_sb)
 
-	# Inlaid dark bronze recess for the audio bar
+	# Inlaid dark bronze recess for sub-panels
 	var vol_sb: StyleBoxFlat = StyleBoxFlat.new()
 	vol_sb.bg_color = Color(0.045, 0.038, 0.032, 0.92)
 	vol_sb.border_color = Color(0.46, 0.36, 0.18, 0.72)
@@ -119,13 +213,47 @@ func _apply_ornate_menu_styling() -> void:
 	vol_sb.set_corner_radius_all(5)
 	vol_sb.content_margin_left = 14
 	vol_sb.content_margin_right = 14
-	vol_sb.content_margin_top = 8
-	vol_sb.content_margin_bottom = 8
+	vol_sb.content_margin_top = 10
+	vol_sb.content_margin_bottom = 10
 	vol_panel.add_theme_stylebox_override("panel", vol_sb)
 	arena_panel.add_theme_stylebox_override("panel", vol_sb.duplicate() as StyleBoxFlat)
 	ai_panel.add_theme_stylebox_override("panel", vol_sb.duplicate() as StyleBoxFlat)
+	var stats_sb: StyleBoxFlat = vol_sb.duplicate() as StyleBoxFlat
+	stats_sb.content_margin_top = 18
+	stats_sb.content_margin_bottom = 18
+	stats_panel.add_theme_stylebox_override("panel", stats_sb)
 
-	# Primary Hero CTA: Royal Crimson & Gilded Gold
+	# Top-level Primary CTA: Нова гра (Royal Crimson & Gilded Gold)
+	ThemeBuilder.apply_button_variant(
+		btn_new_game,
+		Color(0.36, 0.11, 0.08, 0.98),
+		Color(0.50, 0.16, 0.10, 1.0),
+		Color(0.94, 0.74, 0.28, 1.0),
+		Color(1.0, 0.88, 0.44, 1.0)
+	)
+	btn_new_game.add_theme_color_override("font_color", Color(1.0, 0.95, 0.76, 1.0))
+
+	# Top-level Налаштування & Статистика: Sculpted Dark Bronze
+	for b in [btn_settings, btn_stats, btn_replay_intro]:
+		ThemeBuilder.apply_button_variant(
+			b,
+			Color(0.14, 0.12, 0.10, 0.96),
+			Color(0.22, 0.18, 0.13, 0.99),
+			Color(0.64, 0.50, 0.24, 0.90),
+			Color(0.94, 0.76, 0.34, 1.0)
+		)
+
+	# Subtle Back & Quit buttons
+	for b in [btn_quit, btn_new_game_back, btn_settings_back, btn_stats_back]:
+		ThemeBuilder.apply_button_variant(
+			b,
+			Color(0.10, 0.09, 0.09, 0.92),
+			Color(0.17, 0.15, 0.14, 0.98),
+			Color(0.42, 0.36, 0.26, 0.78),
+			Color(0.76, 0.64, 0.38, 0.96)
+		)
+
+	# New Game Primary CTA: Royal Crimson & Gilded Gold
 	ThemeBuilder.apply_button_variant(
 		btn_draft_ai,
 		Color(0.36, 0.11, 0.08, 0.98),
@@ -144,7 +272,7 @@ func _apply_ornate_menu_styling() -> void:
 		Color(0.76, 0.96, 0.56, 1.0)
 	)
 
-	# Secondary Modes: Sculpted Dark Steel-Bronze
+	# Secondary Modes
 	ThemeBuilder.apply_button_variant(
 		btn_hotseat,
 		Color(0.14, 0.12, 0.10, 0.96),
@@ -264,6 +392,11 @@ func _update_music_label(pct: float) -> void:
 func _on_music_changed(val: float) -> void:
 	SoundFX.set_music_volume(val / 100.0)
 	_update_music_label(val)
+
+
+func _on_replay_intro_pressed() -> void:
+	SoundFX.play(self, "click")
+	get_tree().change_scene_to_file("res://scenes/menus/IntroScene.tscn")
 
 
 func _on_friend_code_open() -> void:

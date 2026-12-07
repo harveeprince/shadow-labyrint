@@ -78,7 +78,7 @@ grow_horizontal = 2
 grow_vertical = 2
 
 [node name="Card" type="PanelContainer" parent="CenterBox"]
-custom_minimum_size = Vector2(610, 648)
+custom_minimum_size = Vector2(600, 520)
 layout_mode = 2
 
 [node name="VBox" type="VBoxContainer" parent="CenterBox/Card"]
@@ -123,166 +123,262 @@ horizontal_alignment = 1
 custom_minimum_size = Vector2(0, 8)
 layout_mode = 2
 
-[node name="BtnDraftAI" type="Button" parent="CenterBox/Card/VBox"]
-custom_minimum_size = Vector2(0, 62)
+[node name="MainView" type="VBoxContainer" parent="CenterBox/Card/VBox"]
 layout_mode = 2
-theme_override_font_sizes/font_size = 19
+theme_override_constants/separation = 14
+alignment = 1
+
+[node name="BtnNewGame" type="Button" parent="CenterBox/Card/VBox/MainView"]
+custom_minimum_size = Vector2(0, 66)
+layout_mode = 2
+theme_override_font_sizes/font_size = 22
+text = "⚔️  НОВА ГРА"
+
+[node name="BtnSettings" type="Button" parent="CenterBox/Card/VBox/MainView"]
+custom_minimum_size = Vector2(0, 56)
+layout_mode = 2
+theme_override_font_sizes/font_size = 18
+text = "⚙️  НАЛАШТУВАННЯ"
+
+[node name="BtnStats" type="Button" parent="CenterBox/Card/VBox/MainView"]
+custom_minimum_size = Vector2(0, 56)
+layout_mode = 2
+theme_override_font_sizes/font_size = 18
+text = "🏆  СТАТИСТИКА"
+
+[node name="SpacerMain" type="Control" parent="CenterBox/Card/VBox/MainView"]
+custom_minimum_size = Vector2(0, 4)
+layout_mode = 2
+
+[node name="BtnQuit" type="Button" parent="CenterBox/Card/VBox/MainView"]
+custom_minimum_size = Vector2(0, 42)
+layout_mode = 2
+theme_override_font_sizes/font_size = 14
+text = "🚪  Вихід із гри"
+
+[node name="NewGameView" type="VBoxContainer" parent="CenterBox/Card/VBox"]
+visible = false
+layout_mode = 2
+theme_override_constants/separation = 10
+alignment = 1
+
+[node name="NewGameHeader" type="Label" parent="CenterBox/Card/VBox/NewGameView"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.96, 0.82, 0.42, 1)
+theme_override_font_sizes/font_size = 14
+text = "✦  ОБЕРИ РЕЖИМ БОЮ  ✦"
+horizontal_alignment = 1
+
+[node name="BtnDraftAI" type="Button" parent="CenterBox/Card/VBox/NewGameView"]
+custom_minimum_size = Vector2(0, 58)
+layout_mode = 2
+theme_override_font_sizes/font_size = 18
 text = "⚔️  ДУЕЛЬ ПРОТИ ШІ  •  Повний Драфт T1–T7"
 
-[node name="BtnTutorial" type="Button" parent="CenterBox/Card/VBox"]
-custom_minimum_size = Vector2(0, 52)
+[node name="BtnTutorial" type="Button" parent="CenterBox/Card/VBox/NewGameView"]
+custom_minimum_size = Vector2(0, 48)
 layout_mode = 2
-theme_override_font_sizes/font_size = 16
+theme_override_font_sizes/font_size = 15
 text = "🎓  Коротке Навчання  (2×2 — основи бою)"
 
-[node name="SecondaryRow" type="HBoxContainer" parent="CenterBox/Card/VBox"]
+[node name="SecondaryRow" type="HBoxContainer" parent="CenterBox/Card/VBox/NewGameView"]
 layout_mode = 2
-theme_override_constants/separation = 12
+theme_override_constants/separation = 10
 
-[node name="BtnHotSeat" type="Button" parent="CenterBox/Card/VBox/SecondaryRow"]
-custom_minimum_size = Vector2(0, 48)
+[node name="BtnHotSeat" type="Button" parent="CenterBox/Card/VBox/NewGameView/SecondaryRow"]
+custom_minimum_size = Vector2(0, 46)
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_font_sizes/font_size = 15
+theme_override_font_sizes/font_size = 14
 text = "👥  1 на 1 Hot-Seat"
 
-[node name="BtnQuick3v3" type="Button" parent="CenterBox/Card/VBox/SecondaryRow"]
-custom_minimum_size = Vector2(0, 48)
+[node name="BtnQuick3v3" type="Button" parent="CenterBox/Card/VBox/NewGameView/SecondaryRow"]
+custom_minimum_size = Vector2(0, 46)
 layout_mode = 2
 size_flags_horizontal = 3
 theme_override_font_sizes/font_size = 14
 text = "⚡ Арена 3×3"
 
-[node name="BtnFriendCode" type="Button" parent="CenterBox/Card/VBox/SecondaryRow"]
-custom_minimum_size = Vector2(0, 48)
+[node name="BtnFriendCode" type="Button" parent="CenterBox/Card/VBox/NewGameView/SecondaryRow"]
+custom_minimum_size = Vector2(0, 46)
 layout_mode = 2
 size_flags_horizontal = 3
 theme_override_font_sizes/font_size = 14
 text = "🤝 Код друга"
 
-[node name="Spacer2" type="Control" parent="CenterBox/Card/VBox"]
-custom_minimum_size = Vector2(0, 4)
+[node name="ArenaPanel" type="PanelContainer" parent="CenterBox/Card/VBox/NewGameView"]
 layout_mode = 2
 
-[node name="ArenaPanel" type="PanelContainer" parent="CenterBox/Card/VBox"]
-layout_mode = 2
-
-[node name="ArenaRow" type="HBoxContainer" parent="CenterBox/Card/VBox/ArenaPanel"]
+[node name="ArenaRow" type="HBoxContainer" parent="CenterBox/Card/VBox/NewGameView/ArenaPanel"]
 layout_mode = 2
 theme_override_constants/separation = 10
 alignment = 1
 
-[node name="ArenaTag" type="Label" parent="CenterBox/Card/VBox/ArenaPanel/ArenaRow"]
+[node name="ArenaTag" type="Label" parent="CenterBox/Card/VBox/NewGameView/ArenaPanel/ArenaRow"]
 custom_minimum_size = Vector2(88, 0)
 layout_mode = 2
 theme_override_colors/font_color = Color(0.92, 0.78, 0.42, 1)
 theme_override_font_sizes/font_size = 14
 text = "🗺️ Арена:"
 
-[node name="BtnArenaPrev" type="Button" parent="CenterBox/Card/VBox/ArenaPanel/ArenaRow"]
+[node name="BtnArenaPrev" type="Button" parent="CenterBox/Card/VBox/NewGameView/ArenaPanel/ArenaRow"]
 custom_minimum_size = Vector2(36, 32)
 layout_mode = 2
 theme_override_font_sizes/font_size = 14
 text = "◀"
 
-[node name="BtnArenaCycle" type="Button" parent="CenterBox/Card/VBox/ArenaPanel/ArenaRow"]
+[node name="BtnArenaCycle" type="Button" parent="CenterBox/Card/VBox/NewGameView/ArenaPanel/ArenaRow"]
 custom_minimum_size = Vector2(260, 32)
 layout_mode = 2
 size_flags_horizontal = 3
 theme_override_font_sizes/font_size = 14
 text = "🏛️ Лісові руїни"
 
-[node name="BtnArenaNext" type="Button" parent="CenterBox/Card/VBox/ArenaPanel/ArenaRow"]
+[node name="BtnArenaNext" type="Button" parent="CenterBox/Card/VBox/NewGameView/ArenaPanel/ArenaRow"]
 custom_minimum_size = Vector2(36, 32)
 layout_mode = 2
 theme_override_font_sizes/font_size = 14
 text = "▶"
 
-[node name="AiPanel" type="PanelContainer" parent="CenterBox/Card/VBox"]
+[node name="AiPanel" type="PanelContainer" parent="CenterBox/Card/VBox/NewGameView"]
 layout_mode = 2
 
-[node name="AiRow" type="HBoxContainer" parent="CenterBox/Card/VBox/AiPanel"]
+[node name="AiRow" type="HBoxContainer" parent="CenterBox/Card/VBox/NewGameView/AiPanel"]
 layout_mode = 2
 theme_override_constants/separation = 10
 alignment = 1
 
-[node name="AiTag" type="Label" parent="CenterBox/Card/VBox/AiPanel/AiRow"]
+[node name="AiTag" type="Label" parent="CenterBox/Card/VBox/NewGameView/AiPanel/AiRow"]
 custom_minimum_size = Vector2(88, 0)
 layout_mode = 2
 theme_override_colors/font_color = Color(0.92, 0.78, 0.42, 1)
 theme_override_font_sizes/font_size = 14
 text = "🤖 ШІ:"
 
-[node name="BtnAiPrev" type="Button" parent="CenterBox/Card/VBox/AiPanel/AiRow"]
+[node name="BtnAiPrev" type="Button" parent="CenterBox/Card/VBox/NewGameView/AiPanel/AiRow"]
 custom_minimum_size = Vector2(36, 32)
 layout_mode = 2
 theme_override_font_sizes/font_size = 14
 text = "◀"
 
-[node name="BtnAiCycle" type="Button" parent="CenterBox/Card/VBox/AiPanel/AiRow"]
+[node name="BtnAiCycle" type="Button" parent="CenterBox/Card/VBox/NewGameView/AiPanel/AiRow"]
 custom_minimum_size = Vector2(260, 32)
 layout_mode = 2
 size_flags_horizontal = 3
 theme_override_font_sizes/font_size = 14
 text = "⚔️ Тактик"
 
-[node name="BtnAiNext" type="Button" parent="CenterBox/Card/VBox/AiPanel/AiRow"]
+[node name="BtnAiNext" type="Button" parent="CenterBox/Card/VBox/NewGameView/AiPanel/AiRow"]
 custom_minimum_size = Vector2(36, 32)
 layout_mode = 2
 theme_override_font_sizes/font_size = 14
 text = "▶"
 
-[node name="VolPanel" type="PanelContainer" parent="CenterBox/Card/VBox"]
+[node name="BtnNewGameBack" type="Button" parent="CenterBox/Card/VBox/NewGameView"]
+custom_minimum_size = Vector2(0, 42)
+layout_mode = 2
+theme_override_font_sizes/font_size = 15
+text = "←  Назад до меню"
+
+[node name="SettingsView" type="VBoxContainer" parent="CenterBox/Card/VBox"]
+visible = false
+layout_mode = 2
+theme_override_constants/separation = 14
+alignment = 1
+
+[node name="SettingsHeader" type="Label" parent="CenterBox/Card/VBox/SettingsView"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.96, 0.82, 0.42, 1)
+theme_override_font_sizes/font_size = 15
+text = "✦  НАЛАШТУВАННЯ  ✦"
+horizontal_alignment = 1
+
+[node name="VolPanel" type="PanelContainer" parent="CenterBox/Card/VBox/SettingsView"]
 layout_mode = 2
 
-[node name="AudioVBox" type="VBoxContainer" parent="CenterBox/Card/VBox/VolPanel"]
+[node name="AudioVBox" type="VBoxContainer" parent="CenterBox/Card/VBox/SettingsView/VolPanel"]
 layout_mode = 2
-theme_override_constants/separation = 6
+theme_override_constants/separation = 12
 
-[node name="VolRow" type="HBoxContainer" parent="CenterBox/Card/VBox/VolPanel/AudioVBox"]
+[node name="VolRow" type="HBoxContainer" parent="CenterBox/Card/VBox/SettingsView/VolPanel/AudioVBox"]
 layout_mode = 2
 theme_override_constants/separation = 12
 alignment = 1
 
-[node name="VolLabel" type="Label" parent="CenterBox/Card/VBox/VolPanel/AudioVBox/VolRow"]
+[node name="VolLabel" type="Label" parent="CenterBox/Card/VBox/SettingsView/VolPanel/AudioVBox/VolRow"]
 custom_minimum_size = Vector2(150, 0)
 layout_mode = 2
-theme_override_font_sizes/font_size = 13
+theme_override_font_sizes/font_size = 14
 text = "🔊 Ефекти: 85%"
 
-[node name="VolSlider" type="HSlider" parent="CenterBox/Card/VBox/VolPanel/AudioVBox/VolRow"]
-custom_minimum_size = Vector2(260, 22)
+[node name="VolSlider" type="HSlider" parent="CenterBox/Card/VBox/SettingsView/VolPanel/AudioVBox/VolRow"]
+custom_minimum_size = Vector2(260, 24)
 layout_mode = 2
 size_flags_horizontal = 3
 max_value = 100.0
 step = 5.0
 value = 85.0
 
-[node name="MusicRow" type="HBoxContainer" parent="CenterBox/Card/VBox/VolPanel/AudioVBox"]
+[node name="MusicRow" type="HBoxContainer" parent="CenterBox/Card/VBox/SettingsView/VolPanel/AudioVBox"]
 layout_mode = 2
 theme_override_constants/separation = 12
 alignment = 1
 
-[node name="MusicLabel" type="Label" parent="CenterBox/Card/VBox/VolPanel/AudioVBox/MusicRow"]
+[node name="MusicLabel" type="Label" parent="CenterBox/Card/VBox/SettingsView/VolPanel/AudioVBox/MusicRow"]
 custom_minimum_size = Vector2(150, 0)
 layout_mode = 2
-theme_override_font_sizes/font_size = 13
+theme_override_font_sizes/font_size = 14
 text = "🎵 Музика: 45%"
 
-[node name="MusicSlider" type="HSlider" parent="CenterBox/Card/VBox/VolPanel/AudioVBox/MusicRow"]
-custom_minimum_size = Vector2(260, 22)
+[node name="MusicSlider" type="HSlider" parent="CenterBox/Card/VBox/SettingsView/VolPanel/AudioVBox/MusicRow"]
+custom_minimum_size = Vector2(260, 24)
 layout_mode = 2
 size_flags_horizontal = 3
 max_value = 100.0
 step = 5.0
 value = 45.0
 
-[node name="StatsLabel" type="Label" parent="CenterBox/Card/VBox"]
+[node name="BtnReplayIntro" type="Button" parent="CenterBox/Card/VBox/SettingsView"]
+custom_minimum_size = Vector2(0, 46)
 layout_mode = 2
-theme_override_colors/font_color = Color(0.86, 0.80, 0.62, 0.92)
-theme_override_font_sizes/font_size = 12
-text = "🏆 Перемог: 0  •  💀 Поразок: 0  •  🔥 Серія: 0"
+theme_override_font_sizes/font_size = 15
+text = "🎬  Переглянути вступне відео"
+
+[node name="BtnSettingsBack" type="Button" parent="CenterBox/Card/VBox/SettingsView"]
+custom_minimum_size = Vector2(0, 44)
+layout_mode = 2
+theme_override_font_sizes/font_size = 15
+text = "←  Назад до меню"
+
+[node name="StatsView" type="VBoxContainer" parent="CenterBox/Card/VBox"]
+visible = false
+layout_mode = 2
+theme_override_constants/separation = 14
+alignment = 1
+
+[node name="StatsHeader" type="Label" parent="CenterBox/Card/VBox/StatsView"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.96, 0.82, 0.42, 1)
+theme_override_font_sizes/font_size = 15
+text = "✦  СТАТИСТИКА ПОЛКОВОДЦЯ  ✦"
 horizontal_alignment = 1
+
+[node name="StatsPanel" type="PanelContainer" parent="CenterBox/Card/VBox/StatsView"]
+layout_mode = 2
+
+[node name="StatsLabel" type="Label" parent="CenterBox/Card/VBox/StatsView/StatsPanel"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.94, 0.89, 0.74, 0.98)
+theme_override_font_sizes/font_size = 16
+text = "⚔️ Зіграно боїв: 0"
+horizontal_alignment = 1
+autowrap_mode = 2
+
+[node name="BtnStatsBack" type="Button" parent="CenterBox/Card/VBox/StatsView"]
+custom_minimum_size = Vector2(0, 44)
+layout_mode = 2
+theme_override_font_sizes/font_size = 15
+text = "←  Назад до меню"
 
 [node name="FriendCodeOverlay" type="ColorRect" parent="."]
 visible = false
