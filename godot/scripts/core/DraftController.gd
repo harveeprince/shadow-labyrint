@@ -327,7 +327,7 @@ func _make_card_button(label_text: String, tex_path: String, is_selected: bool, 
 		if min_h <= 220:
 			btn.add_theme_constant_override("icon_max_width", 60)
 		elif tex_path.contains("/artifacts/") or tex_path.contains("/talents/"):
-			btn.add_theme_constant_override("icon_max_width", 96)
+			btn.add_theme_constant_override("icon_max_width", 116)
 	if is_selected:
 		btn.modulate = Color(1.0, 0.94, 0.62, 1.0)
 	return btn
