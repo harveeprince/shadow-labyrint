@@ -399,9 +399,9 @@ func _show_inspector_at_screen_pos(screen_pos: Vector2) -> void:
 	if u.haste_turns > 0: effects.append("💨 Прискорення (%d х.)" % u.haste_turns)
 	if u.chill_turns > 0: effects.append("❄️ Сповільнення (%d х.)" % u.chill_turns)
 	if u.buff_atk_turns > 0: effects.append("🩸 Атака +%d (%d х.)" % [u.buff_atk_val, u.buff_atk_turns])
-	if u.weakness_turns > 0: effects.append("💧 Слабкість -5 ATK (%d х.)" % u.weakness_turns)
+	if u.weakness_turns > 0: effects.append("💧 Слабкість -5 Атаки (%d х.)" % u.weakness_turns)
 	if u.buff_def_turns > 0: effects.append("🪨 Захист +%d (%d х.)" % [u.buff_def_val, u.buff_def_turns])
-	if u.prayer_turns > 0: effects.append("🙏 Молитва +3/+3/+2 SPD (%d х.)" % u.prayer_turns)
+	if u.prayer_turns > 0: effects.append("🙏 Молитва +3 Атака/+3 Захист/+2 Швидк. (%d х.)" % u.prayer_turns)
 	if u.shield_turns > 0: effects.append("🛡️ Кам'яний щит -25%% (%d х.)" % u.shield_turns)
 	if u.fire_shield_turns > 0: effects.append("🔥 Вогняний щит 25%% (%d х.)" % u.fire_shield_turns)
 	if u.curse_turns > 0: effects.append("☠️ Прокляття: мін. урон (%d х.)" % u.curse_turns)
@@ -1471,7 +1471,7 @@ func _refresh_highlights() -> void:
 
 	board.queue_redraw()
 	var owner_txt: String = "🟡 ХІД Г1" if active_unit.side == 0 else ("🔴 ХІД Г2" if MatchState.mode == "hotseat" else "🔴 ХІД ШІ...")
-	status_label.text = "Раунд %d | %s: %s (×%d) • HP %d/%d • SPD %d" % [
+	status_label.text = "Раунд %d | %s: %s (×%d) • HP %d/%d • Швидкість %d" % [
 		round_num,
 		owner_txt,
 		str(active_unit.def.get("name", "")),

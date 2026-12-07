@@ -79,12 +79,17 @@ func _init_player_draft(player_idx: int) -> void:
 
 
 func _roll_spell_options() -> void:
+	# Fair Spell Guild: pick exactly 2 random spells from EACH of the 4 schools (8 spells total), excluding hero's signature spell!
 	var sig: String = str(selected_hero.get("signatureSpell", ""))
-	var pool: Array = []
-	for sp in loader.raw_data.get("spells", []):
-		if str(sp.get("id", "")) != sig:
-			pool.append(sp)
-	spell_options = MatchState.pick_random(pool, 6)
+	spell_options.clear()
+	var all_spells: Array = loader.raw_data.get("spells", [])
+	for school_id in ["fire", "water", "air", "earth"]:
+		var sc_pool: Array = []
+		for sp in all_spells:
+			if str(sp.get("school", "")) == school_id and str(sp.get("id", "")) != sig:
+				sc_pool.append(sp)
+		for picked_sp in MatchState.pick_random(sc_pool, 2):
+			spell_options.append(picked_sp)
 	picked_spells.clear()
 
 
@@ -136,15 +141,21 @@ func _render_step() -> void:
 			var is_sel: bool = (h_id == str(selected_hero.get("id", "")))
 			var st: Dictionary = h.get("stats", {})
 			var sig_sp: Dictionary = loader.get_spell(str(h.get("signatureSpell", "")))
-			var txt: String = "%s (%s)\nATK %d | DEF %d | SP %d | KN %d\n🔮 %s\n%s" % [
+			var h_atk: int = int(st.get("attack", 0))
+			var h_def: int = int(st.get("defense", 0))
+			var h_sp: int = int(st.get("spellPower", 0))
+			var h_kn: int = int(st.get("knowledge", 0))
+			var txt: String = "%s (%s)\n⚔️ Атака +%d  •  🛡️ Захист +%d\n🔮 Сила магії %d  •  📘 Знання %d\n✨ Фірмове: %s\n%s" % [
 				str(h.get("name", "")),
 				str(h.get("title", "")),
-				int(st.get("attack", 0)), int(st.get("defense", 0)),
-				int(st.get("spellPower", 0)), int(st.get("knowledge", 0)),
+				h_atk, h_def, h_sp, h_kn,
 				str(sig_sp.get("name", "—")),
 				str(h.get("passiveDesc", ""))
 			]
-			var card := _make_card_button(txt, "res://assets/heroes/%s.png" % h_id, is_sel, 320, 290)
+			var card := _make_card_button(txt, "res://assets/heroes/%s.png" % h_id, is_sel, 330, 300)
+			card.tooltip_text = "⚔️ Атака +%d → +%d%% урону всій армії (за кожну одиницю понад Захист ворога)\n🛡️ Захист +%d → знижує вхідний урон по твоїй армії (-3%% за одиницю)\n🔮 Сила магії %d → посилює урон та лікування всіх твоїх заклять\n📘 Знання %d → базовий запас мани: %d (50 + Знання × 10)" % [
+				h_atk, h_atk * 5, h_def, h_sp, h_kn, 50 + h_kn * 10
+			]
 			card.pressed.connect(func() -> void:
 				selected_hero = h
 				_roll_spell_options()
@@ -167,7 +178,7 @@ func _render_step() -> void:
 			var max_d: int = int(u.get("maxDmg", 2))
 			var role_s: String = ("🏹 Стрілець (%d стріл)" % int(u.get("ammo", 8))) if bool(u.get("isRanged", false)) else "⚔️ Ближній бій"
 			var move_s: String = "🦅 Літає" if bool(u.get("isFlying", false)) else "🥾 Наземний"
-			var txt: String = "%s (×%d)  •  Tier %d\n%s  •  %s\n❤️ HP %d  •  💥 Урон %d–%d (стек: %d–%d)\n⚔️ ATK %d | 🛡️ DEF %d | 👟 SPD %d | ✨ Опір %d%%\n📜 %s" % [
+			var txt: String = "%s (×%d)  •  Рівень %d\n%s  •  %s\n❤️ HP %d  •  💥 Урон %d–%d (стек: %d–%d)\n⚔️ Атака %d | 🛡️ Захист %d | 👟 Швидкість %d | ✨ Опір %d%%\n📜 %s" % [
 				str(u.get("name", "")), cnt, int(u.get("tier", 1)),
 				role_s, move_s,
 				int(u.get("hp", 10)), min_d, max_d, min_d * cnt, max_d * cnt,
@@ -176,6 +187,10 @@ func _render_step() -> void:
 				str(u.get("ability", ""))
 			]
 			var card := _make_card_button(txt, "res://assets/units/%s.png" % u_id, false, 440, 340)
+			card.tooltip_text = "⚔️ Атака (%d): +5%% урону за кожну одиницю понад Захист цілі\n🛡️ Захист (%d): -3%% вхідного урону за одиницю понад Атаку ворога\n👟 Швидкість (%d): на скільки гексів ходить і порядок ходу в раунді\n✨ Опір магії (%d%%): на скільки зменшує урон від ворожих заклять" % [
+				int(u.get("attack", 5)), int(u.get("defense", 5)),
+				int(u.get("speed", 4)), int(u.get("magicResist", 0))
+			]
 			card.pressed.connect(func() -> void:
 				picked_army.append({ "unitId": u_id, "count": cnt })
 				step += 1
@@ -184,39 +199,78 @@ func _render_step() -> void:
 			content_box.add_child(card)
 
 	elif step == 8:
-		title_label.text = "%s — Гільдія Магів (обери 3 закляття)" % p_tag
-		hint_label.text = "Обрано %d / 3 (+ фірмове закляття героя вже в книзі)" % picked_spells.size()
+		title_label.text = "%s — Гільдія Магів (обери 3 закляття з 4 шкіл)" % p_tag
+		hint_label.text = "Обрано %d / 3  •  Чесний набір: по 2 випадкові закляття з кожної школи (+ фірмове героя)" % picked_spells.size()
 		btn_next.visible = true
 		btn_next.text = "Далі: Артефакти →"
 		btn_next.disabled = (picked_spells.size() < 3)
 
-		var grid: GridContainer = GridContainer.new()
-		grid.columns = 3
-		grid.add_theme_constant_override("h_separation", 14)
-		grid.add_theme_constant_override("v_separation", 12)
-		grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		grid.size_flags_vertical = Control.SIZE_EXPAND_FILL
-		content_box.add_child(grid)
+		var schools_meta: Dictionary = {
+			"fire":  { "title": "🔥 ВОГОНЬ",  "col": Color(1.0, 0.56, 0.24), "bg": Color(0.20, 0.08, 0.05, 0.96), "bdr": Color(0.92, 0.44, 0.16, 0.95) },
+			"water": { "title": "❄️ ВОДА",    "col": Color(0.45, 0.88, 1.0), "bg": Color(0.06, 0.13, 0.22, 0.96), "bdr": Color(0.28, 0.72, 0.96, 0.95) },
+			"air":   { "title": "⚡ ПОВІТРЯ", "col": Color(0.76, 0.78, 1.0), "bg": Color(0.11, 0.10, 0.24, 0.96), "bdr": Color(0.56, 0.54, 0.96, 0.95) },
+			"earth": { "title": "🪨 ЗЕМЛЯ",   "col": Color(0.68, 0.92, 0.52), "bg": Color(0.09, 0.16, 0.08, 0.96), "bdr": Color(0.48, 0.78, 0.34, 0.95) }
+		}
 
-		for sp in spell_options:
-			var sid: String = str(sp.get("id", ""))
-			var is_sel: bool = picked_spells.has(sid)
-			var txt: String = "%s %s\nРівень %d • 💧 %d мани\n%s" % [
-				str(sp.get("icon", "🔮")), str(sp.get("name", "")),
-				int(sp.get("level", 1)), int(sp.get("mana", 10)),
-				str(sp.get("desc", ""))
-			]
-			var card: Button = _make_card_button(txt, "res://assets/spells/%s.png" % sid, is_sel, 340, 195, CardArt.get_spell_emblem(str(sp.get("school", "fire")), sid))
-			card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			card.pressed.connect(func() -> void:
-				SoundFX.play(self, "click")
-				if is_sel:
-					picked_spells.erase(sid)
-				elif picked_spells.size() < 3:
-					picked_spells.append(sid)
-				_render_step()
-			)
-			grid.add_child(card)
+		var cols_box: HBoxContainer = HBoxContainer.new()
+		cols_box.add_theme_constant_override("separation", 12)
+		cols_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		cols_box.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		content_box.add_child(cols_box)
+
+		var hero_sp: int = int((selected_hero.get("stats", {}) as Dictionary).get("spellPower", 4))
+		for sc_id in ["fire", "water", "air", "earth"]:
+			var sm: Dictionary = schools_meta[sc_id]
+			var col_v: VBoxContainer = VBoxContainer.new()
+			col_v.add_theme_constant_override("separation", 10)
+			col_v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			col_v.size_flags_vertical = Control.SIZE_EXPAND_FILL
+			cols_box.add_child(col_v)
+
+			var hdr: Label = Label.new()
+			hdr.text = str(sm["title"])
+			hdr.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			hdr.add_theme_font_size_override("font_size", 15)
+			hdr.add_theme_color_override("font_color", sm["col"] as Color)
+			hdr.add_theme_color_override("font_outline_color", Color.BLACK)
+			hdr.add_theme_constant_override("outline_size", 3)
+			col_v.add_child(hdr)
+
+			for sp in spell_options:
+				if str(sp.get("school", "")) != sc_id:
+					continue
+				var sid: String = str(sp.get("id", ""))
+				var is_sel: bool = picked_spells.has(sid)
+				var txt: String = "%s\n%s • Рів.%d • 🔷 %d мани\n%s" % [
+					str(sp.get("name", "")),
+					str(sm["title"]),
+					int(sp.get("level", 1)), int(sp.get("mana", 10)),
+					str(sp.get("desc", ""))
+				]
+				var card: Button = _make_card_button(txt, "res://assets/spells/%s.png" % sid, is_sel, 240, 196, CardArt.get_spell_emblem(sc_id, sid))
+				card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+				card.size_flags_vertical = Control.SIZE_EXPAND_FILL
+				var c_bg: Color = (sm["bg"] as Color).lightened(0.14) if is_sel else (sm["bg"] as Color)
+				var c_bdr: Color = Color(1.0, 0.90, 0.36, 1.0) if is_sel else (sm["bdr"] as Color)
+				ThemeBuilder.apply_button_variant(card, c_bg, c_bg.lightened(0.10), c_bdr, Color(1.0, 0.92, 0.45, 1.0))
+				var sp_type: String = str(sp.get("type", "damage"))
+				var tip_extra: String = ""
+				if sp_type in ["damage", "aoe_damage", "chain_damage", "global_damage", "enemy_global_damage", "heal", "resurrect"]:
+					var est_p: int = int(round(float(sp.get("basePower", 40)) + float(hero_sp) * float(sp.get("spMult", 18))))
+					tip_extra = "\n💥 Базова сила з твоїм героєм: ~%d" % est_p
+				card.tooltip_text = "%s (%s, Рівень %d)\n🔷 Вартість: %d мани%s\n%s" % [
+					str(sp.get("name", "")), str(sm["title"]), int(sp.get("level", 1)),
+					int(sp.get("mana", 10)), tip_extra, str(sp.get("desc", ""))
+				]
+				card.pressed.connect(func() -> void:
+					SoundFX.play(self, "click")
+					if is_sel:
+						picked_spells.erase(sid)
+					elif picked_spells.size() < 3:
+						picked_spells.append(sid)
+					_render_step()
+				)
+				col_v.add_child(card)
 
 	elif step == 9:
 		title_label.text = "%s — Артефакти (обери 1 сет)" % p_tag
@@ -231,6 +285,7 @@ func _render_step() -> void:
 			var items: Array = aset.get("items", [])
 			var txt: String = "%s %s\n\n• %s" % [str(aset.get("icon", "🧰")), str(aset.get("name", "")), "\n• ".join(items)]
 			var card: Button = _make_card_button(txt, "", is_sel, 340, 290, CardArt.get_artifact_emblem(aid))
+			card.tooltip_text = "Бонуси сету діють на ВСЮ твою армію:\n• Атака: +5% урону за одиницю\n• Захист: -3% вхідного урону за одиницю\n• Сила магії: сильніші закляття • Знання: +10 мани за одиницю\n• Швидкість: дальність ходу та ініціатива • Удача: шанс криту ×1.75"
 			card.pressed.connect(func() -> void:
 				SoundFX.play(self, "click")
 				selected_art_id = aid
