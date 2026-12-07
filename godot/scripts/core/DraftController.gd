@@ -10,7 +10,7 @@ extends Control
 @onready var title_label: Label = $Margin/VBox/TopBar/TitleLabel
 @onready var hint_label: Label = $Margin/VBox/HintLabel
 @onready var content_box: HBoxContainer = $Margin/VBox/Scroll/ContentBox
-@onready var picked_label: Label = $Margin/VBox/PickedStrip
+@onready var army_strip: HBoxContainer = $Margin/VBox/ArmyStripPanel/ArmyStrip
 @onready var btn_next: Button = $Margin/VBox/BottomBar/BtnNext
 @onready var btn_reroll: Button = $Margin/VBox/BottomBar/BtnReroll
 
@@ -119,15 +119,8 @@ func _render_step() -> void:
 	btn_reroll.text = "🎲 Переролити (%d)" % rerolls_left
 	btn_reroll.disabled = (rerolls_left <= 0)
 
-	# Update bottom picked summary
-	var summary_parts: Array = []
-	if not selected_hero.is_empty():
-		summary_parts.append("👑 " + str(selected_hero.get("name", "")))
-	for i in range(picked_army.size()):
-		var slot: Dictionary = picked_army[i]
-		var u_def: Dictionary = loader.get_unit(str(slot.get("unitId", "")))
-		summary_parts.append("T%d %s ×%d" % [i + 1, str(u_def.get("name", "")), int(slot.get("count", 1))])
-	picked_label.text = " | ".join(summary_parts) if not summary_parts.is_empty() else "Оберіть героя..."
+	# Update visual bottom army strip (Hero square + 7 T1-T7 unit squares + spell squares!)
+	_rebuild_army_strip()
 
 	if step == 0:
 		title_label.text = "%s — Крок 1: Обери Героя" % p_tag
@@ -284,7 +277,7 @@ func _render_step() -> void:
 			var is_sel: bool = (aid == selected_art_id)
 			var items: Array = aset.get("items", [])
 			var txt: String = "%s %s\n\n• %s" % [str(aset.get("icon", "🧰")), str(aset.get("name", "")), "\n• ".join(items)]
-			var card: Button = _make_card_button(txt, "", is_sel, 340, 290, CardArt.get_artifact_emblem(aid))
+			var card: Button = _make_card_button(txt, "res://assets/artifacts/%s.png" % aid, is_sel, 340, 290, CardArt.get_artifact_emblem(aid))
 			card.tooltip_text = "Бонуси сету діють на ВСЮ твою армію:\n• Атака: +5% урону за одиницю\n• Захист: -3% вхідного урону за одиницю\n• Сила магії: сильніші закляття • Знання: +10 мани за одиницю\n• Швидкість: дальність ходу та ініціатива • Удача: шанс криту ×1.75"
 			card.pressed.connect(func() -> void:
 				SoundFX.play(self, "click")
@@ -304,7 +297,7 @@ func _render_step() -> void:
 			var tid: String = str(t.get("id", ""))
 			var is_sel: bool = picked_talents.has(tid)
 			var txt: String = "%s %s\n\n%s" % [str(t.get("icon", "⭐")), str(t.get("name", "")), str(t.get("desc", ""))]
-			var card: Button = _make_card_button(txt, "", is_sel, 260, 260, CardArt.get_talent_emblem(tid))
+			var card: Button = _make_card_button(txt, "res://assets/talents/%s.png" % tid, is_sel, 260, 260, CardArt.get_talent_emblem(tid))
 			card.pressed.connect(func() -> void:
 				SoundFX.play(self, "click")
 				if is_sel:
@@ -332,10 +325,118 @@ func _make_card_button(label_text: String, tex_path: String, is_selected: bool, 
 		btn.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		btn.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
 		if min_h <= 220:
-			btn.add_theme_constant_override("icon_max_width", 64)
+			btn.add_theme_constant_override("icon_max_width", 60)
+		elif tex_path.contains("/artifacts/") or tex_path.contains("/talents/"):
+			btn.add_theme_constant_override("icon_max_width", 96)
 	if is_selected:
 		btn.modulate = Color(1.0, 0.94, 0.62, 1.0)
 	return btn
+
+
+func _make_strip_slot(tex: Texture2D, badge_text: String, tip: String, border_col: Color, sz: int = 50, empty_label: String = "") -> PanelContainer:
+	var slot: PanelContainer = PanelContainer.new()
+	slot.custom_minimum_size = Vector2(sz, sz)
+	slot.clip_contents = true
+	slot.tooltip_text = tip
+	var sb: StyleBoxFlat = StyleBoxFlat.new()
+	sb.bg_color = Color(0.09, 0.08, 0.065, 0.95) if tex != null else Color(0.05, 0.05, 0.06, 0.72)
+	sb.border_color = border_col
+	sb.set_border_width_all(2)
+	sb.set_corner_radius_all(4)
+	sb.set_content_margin_all(2)
+	slot.add_theme_stylebox_override("panel", sb)
+
+	var inner: Control = Control.new()
+	inner.custom_minimum_size = Vector2(sz - 6, sz - 6)
+	inner.clip_contents = true
+	inner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	slot.add_child(inner)
+
+	if tex != null:
+		var tr: TextureRect = TextureRect.new()
+		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		tr.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		tr.texture = tex
+		tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		inner.add_child(tr)
+	elif empty_label != "":
+		var el: Label = Label.new()
+		el.text = empty_label
+		el.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		el.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		el.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		el.add_theme_font_size_override("font_size", 12)
+		el.add_theme_color_override("font_color", Color(0.45, 0.44, 0.42, 0.72))
+		el.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		inner.add_child(el)
+
+	if badge_text != "":
+		var bl: Label = Label.new()
+		bl.text = badge_text
+		bl.position = Vector2(2, sz - 24)
+		bl.size = Vector2(sz - 10, 18)
+		bl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		bl.add_theme_font_size_override("font_size", 11)
+		bl.add_theme_color_override("font_color", Color(1.0, 0.94, 0.56))
+		bl.add_theme_color_override("font_outline_color", Color.BLACK)
+		bl.add_theme_constant_override("outline_size", 3)
+		bl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		inner.add_child(bl)
+	return slot
+
+
+func _rebuild_army_strip() -> void:
+	if army_strip == null:
+		return
+	for c in army_strip.get_children():
+		army_strip.remove_child(c)
+		c.queue_free()
+
+	# 1. Hero square
+	var h_id: String = str(selected_hero.get("id", ""))
+	var h_tex: Texture2D = null
+	if h_id != "" and ResourceLoader.exists("res://assets/heroes/%s.png" % h_id):
+		h_tex = load("res://assets/heroes/%s.png" % h_id) as Texture2D
+	var h_tip: String = "👑 Герой: %s" % str(selected_hero.get("name", "—")) if not selected_hero.is_empty() else "Оберіть героя"
+	army_strip.add_child(_make_strip_slot(h_tex, "👑", h_tip, Color(0.96, 0.78, 0.28, 1.0), 52, "👑"))
+
+	# 2. 7 Army unit squares (T1..T7)
+	for i in range(7):
+		if i < picked_army.size():
+			var slot_d: Dictionary = picked_army[i]
+			var uid: String = str(slot_d.get("unitId", ""))
+			var cnt: int = int(slot_d.get("count", 1))
+			var u_def: Dictionary = loader.get_unit(uid)
+			var u_path: String = "res://assets/units/%s_idle.png" % uid
+			if not ResourceLoader.exists(u_path):
+				u_path = "res://assets/units/%s.png" % uid
+			var u_tex: Texture2D = (load(u_path) as Texture2D) if ResourceLoader.exists(u_path) else null
+			var u_tip: String = "T%d %s (×%d)" % [i + 1, str(u_def.get("name", uid)), cnt]
+			army_strip.add_child(_make_strip_slot(u_tex, "×%d" % cnt, u_tip, Color(0.76, 0.60, 0.28, 0.92), 50))
+		else:
+			army_strip.add_child(_make_strip_slot(null, "", "Слот армії Tier %d" % (i + 1), Color(0.32, 0.28, 0.22, 0.65), 50, "T%d" % (i + 1)))
+
+	# 3. Picked spells mini-squares (signature + chosen)
+	var sp_ids: Array[String] = []
+	var sig: String = str(selected_hero.get("signatureSpell", ""))
+	if sig != "":
+		sp_ids.append(sig)
+	for sid_v in picked_spells:
+		var s_str: String = str(sid_v)
+		if not sp_ids.has(s_str):
+			sp_ids.append(s_str)
+	if not sp_ids.is_empty():
+		var sep: ColorRect = ColorRect.new()
+		sep.custom_minimum_size = Vector2(2, 36)
+		sep.color = Color(0.55, 0.44, 0.22, 0.55)
+		army_strip.add_child(sep)
+		for sid in sp_ids:
+			var sp_d: Dictionary = loader.get_spell(sid)
+			var sp_p: String = "res://assets/spells/%s.png" % sid
+			var sp_tex: Texture2D = (load(sp_p) as Texture2D) if ResourceLoader.exists(sp_p) else CardArt.get_spell_emblem(str(sp_d.get("school", "fire")), sid)
+			var sp_tip: String = "📖 %s (%d мани)" % [str(sp_d.get("name", sid)), int(sp_d.get("mana", 10))]
+			army_strip.add_child(_make_strip_slot(sp_tex, "", sp_tip, Color(0.45, 0.68, 0.95, 0.90), 46))
 
 
 func _on_next_pressed() -> void:
