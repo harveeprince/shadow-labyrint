@@ -215,7 +215,7 @@ text = "💬"
 [node name="BtnMenu" type="Button" parent="HUD/BottomBar"]
 custom_minimum_size = Vector2(96, 46)
 layout_mode = 2
-text = "🏠 Меню"
+text = "⚙️ Меню"
 
 [node name="DeployBar" type="HBoxContainer" parent="HUD"]
 visible = false
@@ -492,3 +492,92 @@ text = "📋 Зберегти і скопіювати"
 custom_minimum_size = Vector2(100, 42)
 layout_mode = 2
 text = "✕ Закрити"
+
+[node name="PauseOverlay" type="ColorRect" parent="HUD"]
+visible = false
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.02, 0.025, 0.04, 0.78)
+
+[node name="Center" type="CenterContainer" parent="HUD/PauseOverlay"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Card" type="PanelContainer" parent="HUD/PauseOverlay/Center"]
+custom_minimum_size = Vector2(460, 390)
+layout_mode = 2
+
+[node name="VBox" type="VBoxContainer" parent="HUD/PauseOverlay/Center/Card"]
+layout_mode = 2
+theme_override_constants/separation = 11
+alignment = 1
+
+[node name="PauseTitle" type="Label" parent="HUD/PauseOverlay/Center/Card/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.92, 0.54, 1)
+theme_override_font_sizes/font_size = 26
+text = "⚙️ МЕНЮ БОЮ"
+horizontal_alignment = 1
+
+[node name="VolRow" type="HBoxContainer" parent="HUD/PauseOverlay/Center/Card/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="PauseVolLabel" type="Label" parent="HUD/PauseOverlay/Center/Card/VBox/VolRow"]
+custom_minimum_size = Vector2(140, 0)
+layout_mode = 2
+theme_override_font_sizes/font_size = 14
+text = "🔊 Гучність: 85%"
+
+[node name="PauseVolSlider" type="HSlider" parent="HUD/PauseOverlay/Center/Card/VBox/VolRow"]
+custom_minimum_size = Vector2(200, 26)
+layout_mode = 2
+size_flags_horizontal = 3
+max_value = 100.0
+step = 5.0
+value = 85.0
+
+[node name="KeysHint" type="Label" parent="HUD/PauseOverlay/Center/Card/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.78, 0.84, 0.92, 0.92)
+theme_override_font_sizes/font_size = 12
+text = "⌨️ W Чекати • D Захист • 1–4 Закляття • Tab Черга • Shift Загроза • ПКМ Інспектор"
+horizontal_alignment = 1
+autowrap_mode = 2
+
+[node name="BtnPauseResume" type="Button" parent="HUD/PauseOverlay/Center/Card/VBox"]
+custom_minimum_size = Vector2(0, 48)
+layout_mode = 2
+theme_override_font_sizes/font_size = 17
+text = "▶  Продовжити бій"
+
+[node name="BtnPauseSpeed" type="Button" parent="HUD/PauseOverlay/Center/Card/VBox"]
+custom_minimum_size = Vector2(0, 42)
+layout_mode = 2
+theme_override_font_sizes/font_size = 15
+text = "⏩ Швидкість бою: 1×"
+
+[node name="BtnPauseRestart" type="Button" parent="HUD/PauseOverlay/Center/Card/VBox"]
+custom_minimum_size = Vector2(0, 42)
+layout_mode = 2
+theme_override_font_sizes/font_size = 15
+text = "🔄 Почати бій заново"
+
+[node name="BtnPauseFeedback" type="Button" parent="HUD/PauseOverlay/Center/Card/VBox"]
+custom_minimum_size = Vector2(0, 42)
+layout_mode = 2
+theme_override_font_sizes/font_size = 15
+text = "💬 Залишити відгук тестувальника"
+
+[node name="BtnPauseExit" type="Button" parent="HUD/PauseOverlay/Center/Card/VBox"]
+custom_minimum_size = Vector2(0, 44)
+layout_mode = 2
+theme_override_font_sizes/font_size = 15
+text = "🚪 Вийти в Головне Меню"

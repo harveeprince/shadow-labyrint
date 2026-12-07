@@ -37,6 +37,15 @@ extends Node2D
 @onready var btn_fb_save: Button = $HUD/FeedbackOverlay/Center/Card/VBox/FbBtns/BtnFbSave
 @onready var btn_fb_close: Button = $HUD/FeedbackOverlay/Center/Card/VBox/FbBtns/BtnFbClose
 
+@onready var pause_overlay: ColorRect = $HUD/PauseOverlay
+@onready var pause_vol_label: Label = $HUD/PauseOverlay/Center/Card/VBox/VolRow/PauseVolLabel
+@onready var pause_vol_slider: HSlider = $HUD/PauseOverlay/Center/Card/VBox/VolRow/PauseVolSlider
+@onready var btn_pause_resume: Button = $HUD/PauseOverlay/Center/Card/VBox/BtnPauseResume
+@onready var btn_pause_speed: Button = $HUD/PauseOverlay/Center/Card/VBox/BtnPauseSpeed
+@onready var btn_pause_restart: Button = $HUD/PauseOverlay/Center/Card/VBox/BtnPauseRestart
+@onready var btn_pause_feedback: Button = $HUD/PauseOverlay/Center/Card/VBox/BtnPauseFeedback
+@onready var btn_pause_exit: Button = $HUD/PauseOverlay/Center/Card/VBox/BtnPauseExit
+
 @onready var mini_log_label: Label = $HUD/MiniLogBg/MiniLogLabel
 @onready var inspector_card: PanelContainer = $HUD/InspectorCard
 @onready var insp_title: Label = $HUD/InspectorCard/VBox/InspTitle
@@ -128,8 +137,28 @@ func _ready() -> void:
 	)
 	$HUD/BottomBar/BtnRestart.pressed.connect(_start_battle)
 	$HUD/BottomBar/BtnFeedback.pressed.connect(_open_feedback_modal)
-	$HUD/BottomBar/BtnMenu.pressed.connect(func() -> void:
+	$HUD/BottomBar/BtnMenu.pressed.connect(_open_pause_menu)
+
+	btn_pause_resume.pressed.connect(func() -> void: pause_overlay.visible = false)
+	btn_pause_speed.pressed.connect(func() -> void:
+		_on_speed_toggled()
+		btn_pause_speed.text = "⏩ Швидкість бою: %s" % ("2×" if UnitNode.anim_speed > 1.5 else "1×")
+	)
+	btn_pause_restart.pressed.connect(func() -> void:
+		pause_overlay.visible = false
+		_start_battle()
+	)
+	btn_pause_feedback.pressed.connect(func() -> void:
+		pause_overlay.visible = false
+		_open_feedback_modal()
+	)
+	btn_pause_exit.pressed.connect(func() -> void:
 		get_tree().change_scene_to_file("res://scenes/menus/MainMenu.tscn")
+	)
+	pause_vol_slider.value_changed.connect(func(val: float) -> void:
+		SoundFX.set_master_volume(val / 100.0)
+		var ic: String = "🔇" if val <= 1.0 else "🔊"
+		pause_vol_label.text = "%s Гучність: %d%%" % [ic, int(round(val))]
 	)
 
 	btn_start_battle.pressed.connect(_on_start_battle_pressed)
@@ -563,6 +592,7 @@ func _start_battle() -> void:
 	replay_actions.clear()
 	_last_feedback_shot = ""
 	feedback_overlay.visible = false
+	pause_overlay.visible = false
 	side_damage_dealt = [0, 0]
 	side_healing_done = [0, 0]
 	side_stacks_killed = [0, 0]
@@ -1688,6 +1718,8 @@ func _unhandled_input(event: InputEvent) -> void:
 				KEY_ESCAPE:
 					if feedback_overlay.visible:
 						feedback_overlay.visible = false
+					elif pause_overlay.visible:
+						pause_overlay.visible = false
 					elif auto_battle_enabled:
 						auto_battle_enabled = false
 						_refresh_auto_button()
@@ -1696,6 +1728,8 @@ func _unhandled_input(event: InputEvent) -> void:
 						_hide_inspector()
 					elif pending_spell != "":
 						_cancel_pending_spell()
+					elif not end_overlay.visible:
+						_open_pause_menu()
 					return
 				KEY_SPACE, KEY_ENTER, KEY_KP_ENTER:
 					if is_deploying:
@@ -2771,6 +2805,17 @@ func _save_replay_file() -> String:
 		f2.store_string(json_str)
 		f2.close()
 	return seed_path
+
+
+func _open_pause_menu() -> void:
+	if pause_overlay == null:
+		return
+	var pct: float = round(SoundFX.master_volume * 100.0)
+	pause_vol_slider.set_value_no_signal(pct)
+	pause_vol_label.text = "%s Гучність: %d%%" % ["🔇" if pct <= 1.0 else "🔊", int(pct)]
+	btn_pause_speed.text = "⏩ Швидкість бою: %s" % ("2×" if UnitNode.anim_speed > 1.5 else "1×")
+	pause_overlay.visible = true
+	SoundFX.play(self, "click", -5.0, 0.0)
 
 
 func _open_feedback_modal() -> void:
