@@ -7,6 +7,7 @@ extends Control
 
 @onready var backdrop: TextureRect = $Backdrop
 @onready var video_player: VideoStreamPlayer = $VideoPlayer
+@onready var vignette: ColorRect = $Vignette
 @onready var title_box: VBoxContainer = $Center/TitleBox
 @onready var kicker_lbl: Label = $Center/TitleBox/Kicker
 @onready var main_title: Label = $Center/TitleBox/MainTitle
@@ -18,7 +19,6 @@ var _finished: bool = false
 
 func _ready() -> void:
 	theme = ThemeBuilder.get_theme()
-	SoundFX.ensure_ambient_music(self)
 	btn_skip.pressed.connect(_finish_to_tutorial)
 
 	_spawn_cinematic_embers()
@@ -27,6 +27,7 @@ func _ready() -> void:
 	if ResourceLoader.exists(video_path):
 		_play_custom_video(video_path)
 	else:
+		SoundFX.ensure_ambient_music(self)
 		_play_engine_cinematic()
 
 
@@ -67,16 +68,22 @@ func _spawn_cinematic_embers() -> void:
 func _play_custom_video(video_path: String) -> void:
 	var stream: VideoStream = load(video_path) as VideoStream
 	if stream == null:
+		SoundFX.ensure_ambient_music(self)
 		_play_engine_cinematic()
 		return
+	# Keep the custom trailer bright & let its own audio shine unobstructed
+	if vignette != null:
+		vignette.color.a = 0.12
 	video_player.stream = stream
 	video_player.visible = true
 	video_player.finished.connect(_finish_to_tutorial)
 	video_player.play()
-	# Soft title crest fade-in over the final beat
+	# Brief cinematic title crest fade-in, then fade out so the video plays full-screen
 	var tw: Tween = create_tween()
 	tw.tween_interval(1.2)
-	tw.tween_property(title_box, "modulate:a", 1.0, 1.0)
+	tw.tween_property(title_box, "modulate:a", 1.0, 0.9)
+	tw.tween_interval(3.4)
+	tw.tween_property(title_box, "modulate:a", 0.0, 1.0)
 
 
 func _play_engine_cinematic() -> void:
