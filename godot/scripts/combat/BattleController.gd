@@ -137,6 +137,7 @@ func _ready() -> void:
 	$HUD/TutorialBar/HBox/BtnTutClose.pressed.connect(func() -> void:
 		_tutorial_active = false
 		tutorial_bar.visible = false
+		$HUD/MiniLogBg.visible = true
 	)
 	$HUD/BottomBar/BtnRestart.pressed.connect(_start_battle)
 	$HUD/BottomBar/BtnFeedback.pressed.connect(_open_feedback_modal)
@@ -294,8 +295,10 @@ func _mark_tutorial_step(step_key: String) -> void:
 func _refresh_tutorial_banner() -> void:
 	if not _tutorial_active:
 		tutorial_bar.visible = false
+		$HUD/MiniLogBg.visible = true
 		return
 	tutorial_bar.visible = true
+	$HUD/MiniLogBg.visible = false
 	var is_mob: bool = OS.has_feature("mobile")
 	var insp_hint: String = "затисни пальцем на юніті (~0.4с)" if is_mob else "затисни ПКМ на юніті або квадраті закляття"
 	var start_hint: String = "кнопку «⚔️ Почати бій!»" if is_mob else "«⚔️ Почати бій!» (або Space)"
@@ -510,6 +513,7 @@ func _rebuild_spell_bar(owner_side: int) -> void:
 		child.queue_free()
 
 	var ids: Array = side_spell_ids[owner_side]
+	var btn_idx: int = 0
 	for sid_v in ids:
 		var sid: String = str(sid_v)
 		var sp: Dictionary = loader.get_spell(sid)
@@ -562,6 +566,9 @@ func _rebuild_spell_bar(owner_side: int) -> void:
 					else:
 						_hide_inspector()
 		)
+		btn.position = Vector2(float(btn_idx) * 70.0, 0.0)
+		btn.size = Vector2(60.0, 60.0)
+		btn_idx += 1
 		spell_bar.add_child(btn)
 		_spell_buttons[sid] = btn
 	spell_bar.queue_sort()
@@ -611,6 +618,7 @@ func _start_battle() -> void:
 	auto_battle_enabled = false
 	_refresh_auto_button()
 	turn_order_bg.visible = false
+	spell_bar.visible = false
 	side_cast_this_round = [false, false]
 	pending_spell = ""
 	_spell_bar_owner = -1
@@ -1077,6 +1085,8 @@ func _start_new_round(is_first: bool) -> void:
 			end_stats.text = "Бій досяг максимального ліміту (%d раундів)." % MAX_ROUNDS
 			btn_copy_build.visible = (MatchState.mode != "tutorial") and not side_builds[0].is_empty()
 			btn_new_draft.visible = (MatchState.mode != "tutorial")
+			turn_order_bg.visible = false
+			spell_bar.visible = false
 			end_overlay.visible = true
 			return
 	side_cast_this_round = [false, false]
@@ -1297,6 +1307,7 @@ func _show_end_overlay(win_side: int) -> void:
 	auto_battle_enabled = false
 	_refresh_auto_button()
 	turn_order_bg.visible = false
+	spell_bar.visible = false
 	if MatchState.mode != "tutorial" and MatchState.mode != "hotseat" and not MatchState.is_automated_test_runner(get_tree()):
 		var p1_hid: String = str(side_stats[0].get("hero_id", ""))
 		PlayerStats.record_match(win_side == 0, p1_hid)

@@ -68,6 +68,8 @@ static func decode_build_code(code: String) -> Dictionary:
 	if not cleaned.begins_with("FH1-"):
 		return {}
 	var b64: String = cleaned.substr(4)
+	if b64.is_empty():
+		return {}
 	var raw_bytes: PackedByteArray = Marshalls.base64_to_raw(b64)
 	if raw_bytes.is_empty():
 		return {}
@@ -75,14 +77,56 @@ static func decode_build_code(code: String) -> Dictionary:
 	if typeof(parsed) != TYPE_DICTIONARY:
 		return {}
 	var c: Dictionary = parsed as Dictionary
-	if not c.has("h") or not c.has("a") or (c["a"] as Array).is_empty():
+	if typeof(c.get("h")) != TYPE_STRING or str(c.get("h", "")).is_empty():
 		return {}
+	if typeof(c.get("a")) != TYPE_ARRAY:
+		return {}
+	var raw_army: Array = c["a"] as Array
+	var clean_army: Array = []
+	for item_v in raw_army:
+		if typeof(item_v) == TYPE_STRING:
+			var uid_s: String = str(item_v).strip_edges()
+			if uid_s == "":
+				return {}
+			clean_army.append(uid_s)
+		elif typeof(item_v) == TYPE_DICTIONARY:
+			var item_d: Dictionary = item_v as Dictionary
+			if typeof(item_d.get("unitId")) != TYPE_STRING or str(item_d.get("unitId", "")).is_empty():
+				return {}
+			clean_army.append(item_d)
+		else:
+			return {}
+	if clean_army.is_empty():
+		return {}
+
+	var clean_spells: Array = []
+	if c.has("s"):
+		if typeof(c.get("s")) != TYPE_ARRAY:
+			return {}
+		for sid_v in (c["s"] as Array):
+			if typeof(sid_v) != TYPE_STRING:
+				return {}
+			clean_spells.append(str(sid_v))
+
+	var clean_talents: Array = []
+	if c.has("t"):
+		if typeof(c.get("t")) != TYPE_ARRAY:
+			return {}
+		for tid_v in (c["t"] as Array):
+			if typeof(tid_v) != TYPE_STRING:
+				return {}
+			clean_talents.append(str(tid_v))
+
+	var art_val: Variant = c.get("r", "")
+	if typeof(art_val) != TYPE_STRING:
+		return {}
+
 	return {
-		"heroId": str(c.get("h", "lyra")),
-		"army": c.get("a", []),
-		"spellIds": c.get("s", []),
-		"artifactSetId": str(c.get("r", "")),
-		"talentIds": c.get("t", [])
+		"heroId": str(c["h"]),
+		"army": clean_army,
+		"spellIds": clean_spells,
+		"artifactSetId": str(art_val),
+		"talentIds": clean_talents
 	}
 
 
@@ -207,9 +251,12 @@ static func resolve_build_stats(build: Dictionary, loader: DataLoader) -> Dictio
 		total_resist += int(ab.get("magicResist", 0))
 
 	# Talent bonuses
-	var talent_ids: Array = build.get("talentIds", [])
+	var raw_talents_v: Variant = build.get("talentIds", [])
+	var talent_ids: Array = (raw_talents_v as Array) if typeof(raw_talents_v) == TYPE_ARRAY else []
 	var talent_names: Array = []
 	for tid_v in talent_ids:
+		if typeof(tid_v) != TYPE_STRING:
+			continue
 		var t: Dictionary = loader.get_talent(str(tid_v))
 		if t.is_empty():
 			continue
@@ -226,8 +273,11 @@ static func resolve_build_stats(build: Dictionary, loader: DataLoader) -> Dictio
 
 	# Spellbook (guaranteed valid IDs from loader)
 	var spell_ids: Array[String] = []
-	var raw_spells: Array = build.get("spellIds", [])
+	var raw_spells_v: Variant = build.get("spellIds", [])
+	var raw_spells: Array = (raw_spells_v as Array) if typeof(raw_spells_v) == TYPE_ARRAY else []
 	for sid_v in raw_spells:
+		if typeof(sid_v) != TYPE_STRING:
+			continue
 		var sid: String = str(sid_v)
 		if not loader.get_spell(sid).is_empty() and not spell_ids.has(sid):
 			spell_ids.append(sid)

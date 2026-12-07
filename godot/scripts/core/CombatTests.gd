@@ -271,17 +271,25 @@ static func run_all(hex_radius: float = 50.0, loader: DataLoader = null) -> bool
 		push_error("CombatTests FAILED: ArenaScenarios validation failed")
 		return false
 
-	# 16. Friend Build Code round-trip encoding/decoding (FH1-...) + invalid code rejection
+	# 16. Friend Build Code round-trip encoding/decoding (FH1-...) + malformed code rejection
 	total += 1
 	var orig_b: Dictionary = MatchState.create_auto_build(loader)
 	var b_code: String = MatchState.encode_build_code(orig_b)
 	var dec_b: Dictionary = MatchState.decode_build_code(b_code)
 	var bad_b: Dictionary = MatchState.decode_build_code("INVALID-CODE")
+	var bad_army_code: String = "FH1-" + Marshalls.raw_to_base64(JSON.stringify({"h": "lyra", "a": "not_an_array"}).to_utf8_buffer())
+	var bad_talent_code: String = "FH1-" + Marshalls.raw_to_base64(JSON.stringify({"h": "lyra", "a": ["human_militia"], "t": "not_an_array"}).to_utf8_buffer())
+	var bad_spell_code: String = "FH1-" + Marshalls.raw_to_base64(JSON.stringify({"h": "lyra", "a": ["human_militia"], "s": 123}).to_utf8_buffer())
+	var safe_stats: Dictionary = MatchState.resolve_build_stats({"heroId": "lyra", "talentIds": "bad", "spellIds": 42}, loader)
 	var ok_bc: bool = (
 		b_code.begins_with("FH1-")
 		and str(dec_b.get("heroId", "")) == str(orig_b.get("heroId", ""))
 		and (dec_b.get("army", []) as Array).size() == (orig_b.get("army", []) as Array).size()
 		and bad_b.is_empty()
+		and MatchState.decode_build_code(bad_army_code).is_empty()
+		and MatchState.decode_build_code(bad_talent_code).is_empty()
+		and MatchState.decode_build_code(bad_spell_code).is_empty()
+		and not safe_stats.is_empty()
 	)
 	if ok_bc:
 		passed += 1
