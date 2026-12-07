@@ -144,7 +144,7 @@ text = "⚙️  НАЛАШТУВАННЯ"
 custom_minimum_size = Vector2(0, 56)
 layout_mode = 2
 theme_override_font_sizes/font_size = 18
-text = "🏆  СТАТИСТИКА"
+text = "🏆  ШЛЯХ СЛАВИ"
 
 [node name="SpacerMain" type="Control" parent="CenterBox/Card/VBox/MainView"]
 custom_minimum_size = Vector2(0, 4)
@@ -170,13 +170,19 @@ text = "✦  ОБЕРИ РЕЖИМ БОЮ  ✦"
 horizontal_alignment = 1
 
 [node name="BtnDraftAI" type="Button" parent="CenterBox/Card/VBox/NewGameView"]
-custom_minimum_size = Vector2(0, 58)
+custom_minimum_size = Vector2(0, 54)
 layout_mode = 2
-theme_override_font_sizes/font_size = 18
+theme_override_font_sizes/font_size = 17
 text = "⚔️  ДУЕЛЬ ПРОТИ ШІ  •  Повний Драфт T1–T7"
 
+[node name="BtnDailyChallenge" type="Button" parent="CenterBox/Card/VBox/NewGameView"]
+custom_minimum_size = Vector2(0, 50)
+layout_mode = 2
+theme_override_font_sizes/font_size = 15
+text = "📅  ДЕННИЙ ВИКЛИК"
+
 [node name="BtnTutorial" type="Button" parent="CenterBox/Card/VBox/NewGameView"]
-custom_minimum_size = Vector2(0, 48)
+custom_minimum_size = Vector2(0, 44)
 layout_mode = 2
 theme_override_font_sizes/font_size = 15
 text = "🎓  Коротке Навчання  (2×2 — основи бою)"
@@ -338,6 +344,12 @@ max_value = 100.0
 step = 5.0
 value = 45.0
 
+[node name="BtnProgMode" type="Button" parent="CenterBox/Card/VBox/SettingsView"]
+custom_minimum_size = Vector2(0, 44)
+layout_mode = 2
+theme_override_font_sizes/font_size = 14
+text = "🔓  Прогресія героїв: Преальфа (усі 20 відкриті)"
+
 [node name="BtnReplayIntro" type="Button" parent="CenterBox/Card/VBox/SettingsView"]
 custom_minimum_size = Vector2(0, 46)
 layout_mode = 2
@@ -360,17 +372,50 @@ alignment = 1
 layout_mode = 2
 theme_override_colors/font_color = Color(0.96, 0.82, 0.42, 1)
 theme_override_font_sizes/font_size = 15
-text = "✦  СТАТИСТИКА ПОЛКОВОДЦЯ  ✦"
+text = "✦  ШЛЯХ СЛАВИ  ✦"
 horizontal_alignment = 1
 
+[node name="StatsTabs" type="HBoxContainer" parent="CenterBox/Card/VBox/StatsView"]
+layout_mode = 2
+theme_override_constants/separation = 8
+alignment = 1
+
+[node name="BtnTabGlory" type="Button" parent="CenterBox/Card/VBox/StatsView/StatsTabs"]
+custom_minimum_size = Vector2(0, 36)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 13
+text = "🏅 Шлях і завдання"
+
+[node name="BtnTabMastery" type="Button" parent="CenterBox/Card/VBox/StatsView/StatsTabs"]
+custom_minimum_size = Vector2(0, 36)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 13
+text = "👑 Майстерність"
+
+[node name="BtnTabStats" type="Button" parent="CenterBox/Card/VBox/StatsView/StatsTabs"]
+custom_minimum_size = Vector2(0, 36)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 13
+text = "📊 Статистика"
+
 [node name="StatsPanel" type="PanelContainer" parent="CenterBox/Card/VBox/StatsView"]
+custom_minimum_size = Vector2(0, 220)
 layout_mode = 2
 
-[node name="StatsLabel" type="Label" parent="CenterBox/Card/VBox/StatsView/StatsPanel"]
+[node name="StatsScroll" type="ScrollContainer" parent="CenterBox/Card/VBox/StatsView/StatsPanel"]
+custom_minimum_size = Vector2(0, 200)
 layout_mode = 2
+horizontal_scroll_mode = 0
+
+[node name="StatsLabel" type="Label" parent="CenterBox/Card/VBox/StatsView/StatsPanel/StatsScroll"]
+layout_mode = 2
+size_flags_horizontal = 3
 theme_override_colors/font_color = Color(0.94, 0.89, 0.74, 0.98)
-theme_override_font_sizes/font_size = 16
-text = "⚔️ Зіграно боїв: 0"
+theme_override_font_sizes/font_size = 14
+text = "🏅 Шлях слави"
 horizontal_alignment = 1
 autowrap_mode = 2
 

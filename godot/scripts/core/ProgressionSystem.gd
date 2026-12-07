@@ -1,0 +1,458 @@
+class_name ProgressionSystem
+extends RefCounted
+
+## FATEHEX — «Шлях слави» (Path of Glory)
+## Persistent progression: Glory Track, 3 Daily Quests, Deterministic Daily Challenge,
+## and 5-level Hero Mastery with tactical Alternative Passives for all 20 heroes.
+## Stored in user://progression.json.
+
+const SAVE_PATH: String = "user://progression.json"
+
+const GLORY_PER_LEVEL: int = 100
+const MAX_GLORY_LEVEL: int = 20
+const MASTERY_THRESHOLDS: Array[int] = [0, 60, 140, 240, 360] # Lv 1..5 (~1-2 matches per level)
+
+## 4 starter heroes (1 per faction) when Progressive Unlock Mode is enabled in Settings.
+const STARTER_HEROES: Array[String] = ["lyra", "asmodeus", "sylvara", "durgan"]
+
+## Deterministic unlock order for remaining 16 heroes across Glory Levels 2..17.
+const UNLOCK_ORDER: Array[String] = [
+	"xavian", "malakor", "eldrin", "torgar",
+	"celine", "vespera", "liriel", "brynja",
+	"draken", "zarok", "feyra", "krag",
+	"aria", "lilith", "celesta", "zinda"
+]
+
+## 6 Daily Challenge special tactical modifiers.
+const DAILY_MODIFIERS: Array[Dictionary] = [
+	{
+		"id": "arcane_surge",
+		"icon": "🔮",
+		"name": "Приплив Мани",
+		"desc": "+30% сили бойових заклять і +20 максимальної мани обом арміям."
+	},
+	{
+		"id": "swift_winds",
+		"icon": "💨",
+		"name": "Вітер Швидкості",
+		"desc": "+1 до швидкості всіх стеків на полі бою."
+	},
+	{
+		"id": "blood_frenzy",
+		"icon": "🩸",
+		"name": "Кривава Лють",
+		"desc": "+15% урону в ближньому бою для обох армій."
+	},
+	{
+		"id": "iron_fortress",
+		"icon": "🛡️",
+		"name": "Залізна Фортеця",
+		"desc": "+3 до Захисту і +15% до Опору магії всім військам."
+	},
+	{
+		"id": "lucky_stars",
+		"icon": "🍀",
+		"name": "Зорі Удачі",
+		"desc": "+20% шансу критичного удару (×1.75 без відповіді)."
+	},
+	{
+		"id": "no_retal_r1",
+		"icon": "⚡",
+		"name": "Блискавичний Штурм",
+		"desc": "У 1-му раунді стеки не відповідають контратакою на удари."
+	}
+]
+
+## Pool of short tactical Daily Quests (3 picked deterministically each day).
+const QUEST_POOL: Array[Dictionary] = [
+	{ "id": "play_match", "icon": "⚔️", "title": "Завершити 1 тактичний бій", "target": 1, "reward": 40 },
+	{ "id": "cast_spells", "icon": "🔮", "title": "Застосувати 3 закляття в боях", "target": 3, "reward": 50 },
+	{ "id": "melee_hits", "icon": "🗡️", "title": "Нанести 5 ударів у ближньому бою", "target": 5, "reward": 50 },
+	{ "id": "ranged_hits", "icon": "🏹", "title": "Зробити 4 постріли стрільцями", "target": 4, "reward": 50 },
+	{ "id": "fast_win", "icon": "⚡", "title": "Перемогти до 8-го раунду", "target": 1, "reward": 65 },
+	{ "id": "hold_rune", "icon": "🏛️", "title": "Утримати руну арени 2 раунди", "target": 2, "reward": 65 },
+	{ "id": "daily_win", "icon": "📅", "title": "Перемогти у Денному виклику", "target": 1, "reward": 75 }
+]
+
+## Tactical Alternative Passives unlocked at Hero Mastery Level 3 (trade-off choice, not flat power creep).
+const ALT_PASSIVES: Dictionary = {
+	# Humans
+	"lyra": { "name": "Штормовий Натиск", "desc": "+1 Швидкість і +10% Удача замість бонусу повітряної магії", "speed": 1, "luck": 10 },
+	"xavian": { "name": "Залізна Стіна", "desc": "+20% Опір магії і +1 Захист замість чистої броні", "magic_resist": 20, "defense": 1 },
+	"celine": { "name": "Вогняна Покара", "desc": "+20% сили заклять Вогню і +2 Сила магії замість бонусу зцілення", "school_bonus_school": "fire", "school_bonus_pct": 20, "spell_power": 2 },
+	"draken": { "name": "Вогняний Клинок", "desc": "+15% урон у ближньому бою і +2 Атака замість бонусу магії Вогню", "melee_dmg_pct": 15, "attack": 2 },
+	"aria": { "name": "Крижана Стріла", "desc": "+15% урон стрільців і +15% магія Води", "ranged_dmg_pct": 15, "school_bonus_school": "water", "school_bonus_pct": 15 },
+	# Tieflings
+	"asmodeus": { "name": "Пекельний Натиск", "desc": "+1 Швидкість і +15% урон у ближньому бою замість бонусу Вогню", "speed": 1, "melee_dmg_pct": 15 },
+	"malakor": { "name": "Арканіст Безодні", "desc": "+40 мани і +20% сили заклять Землі", "bonus_mana": 40, "school_bonus_school": "earth", "school_bonus_pct": 20 },
+	"vespera": { "name": "Тіньовий Удар", "desc": "+20% Удача і +2 Атака замість магічного фокусу", "luck": 20, "attack": 2 },
+	"zarok": { "name": "Око Безодні", "desc": "+20% урон стрільців і +10% Удача замість ближнього натиску", "ranged_dmg_pct": 20, "luck": 10 },
+	"lilith": { "name": "Льодовий Щит", "desc": "+25% Опір магії і +2 Захист замість проклять", "magic_resist": 25, "defense": 2 },
+	# Elves
+	"sylvara": { "name": "Місячний Залп", "desc": "+20% урон стрільців і +10% Удача", "ranged_dmg_pct": 20, "luck": 10 },
+	"eldrin": { "name": "Швидкий Клинок", "desc": "+1 Швидкість і +15% урон у ближньому бою замість стрільби", "speed": 1, "melee_dmg_pct": 15 },
+	"liriel": { "name": "Заклинателька Фей", "desc": "+20% сили заклять Повітря і +30 мани", "school_bonus_school": "air", "school_bonus_pct": 20, "bonus_mana": 30 },
+	"feyra": { "name": "Жива Броня", "desc": "-10% вхідного фізичного урону і +15% Опір магії", "dmg_taken_pct": -10, "magic_resist": 15 },
+	"celesta": { "name": "Прискорення Часу", "desc": "+1 Швидкість і +20% сили заклять Води", "speed": 1, "school_bonus_school": "water", "school_bonus_pct": 20 },
+	# Dwarves
+	"durgan": { "name": "Коваль Грому", "desc": "+20% сили заклять Землі і +2 Сила магії", "school_bonus_school": "earth", "school_bonus_pct": 20, "spell_power": 2 },
+	"torgar": { "name": "Рунний Захист", "desc": "+25% Опір магії і -10% вхідного фізичного урону", "magic_resist": 25, "dmg_taken_pct": -10 },
+	"brynja": { "name": "Молот Глибин", "desc": "+18% урон у ближньому бою і +2 Атака", "melee_dmg_pct": 18, "attack": 2 },
+	"krag": { "name": "Стрілець Гір", "desc": "+20% урон стрільців і +2 Захист замість ближнього бою", "ranged_dmg_pct": 20, "defense": 2 },
+	"zinda": { "name": "Гімн Відновлення", "desc": "+30% ефективності зцілення і +30 мани", "heal_pct": 30, "bonus_mana": 30 }
+}
+
+
+static func get_today_str() -> String:
+	var dt: Dictionary = Time.get_date_dict_from_system()
+	return "%04d-%02d-%02d" % [int(dt.get("year", 2026)), int(dt.get("month", 1)), int(dt.get("day", 1))]
+
+
+static func get_date_seed(date_str: String) -> int:
+	var digits: String = date_str.replace("-", "")
+	if digits.is_valid_int():
+		return int(digits)
+	return 20261207
+
+
+static func load_profile() -> Dictionary:
+	var def_data: Dictionary = {
+		"glory_xp": 0,
+		"progressive_unlock_mode": false,
+		"hero_mastery": {},
+		"daily_date": "",
+		"daily_quests": [],
+		"daily_records": {}
+	}
+	if not FileAccess.file_exists(SAVE_PATH):
+		return def_data
+	var f: FileAccess = FileAccess.open(SAVE_PATH, FileAccess.READ)
+	if f == null:
+		return def_data
+	var parsed: Variant = JSON.parse_string(f.get_as_text())
+	f.close()
+	if typeof(parsed) != TYPE_DICTIONARY:
+		return def_data
+	var d: Dictionary = parsed as Dictionary
+	for k in def_data.keys():
+		if not d.has(k):
+			d[k] = def_data[k]
+	return d
+
+
+static func save_profile(data: Dictionary) -> void:
+	var f: FileAccess = FileAccess.open(SAVE_PATH, FileAccess.WRITE)
+	if f != null:
+		f.store_string(JSON.stringify(data, "\t"))
+		f.close()
+
+
+static func is_progressive_unlock_mode() -> bool:
+	return bool(load_profile().get("progressive_unlock_mode", false))
+
+
+static func set_progressive_unlock_mode(enabled: bool) -> void:
+	var p: Dictionary = load_profile()
+	p["progressive_unlock_mode"] = enabled
+	save_profile(p)
+
+
+static func get_glory_level(glory_xp: int) -> int:
+	return clampi(1 + int(glory_xp / GLORY_PER_LEVEL), 1, MAX_GLORY_LEVEL)
+
+
+static func get_glory_title(glory_lvl: int) -> String:
+	if glory_lvl >= 18:
+		return "👑 Легенда Арени"
+	elif glory_lvl >= 14:
+		return "⚜️ Верховний Полководець"
+	elif glory_lvl >= 10:
+		return "⚔️ Воєвода Гексів"
+	elif glory_lvl >= 6:
+		return "🛡️ Ветеран Дуелей"
+	elif glory_lvl >= 3:
+		return "🗡️ Тактик Арени"
+	return "🌱 Новобранець"
+
+
+static func get_hero_unlock_level(hero_id: String) -> int:
+	if STARTER_HEROES.has(hero_id):
+		return 1
+	var idx: int = UNLOCK_ORDER.find(hero_id)
+	if idx < 0:
+		return 1
+	return 2 + idx
+
+
+static func is_hero_unlocked(hero_id: String, profile: Dictionary = {}) -> bool:
+	var p: Dictionary = profile if not profile.is_empty() else load_profile()
+	if not bool(p.get("progressive_unlock_mode", false)):
+		return true
+	var glvl: int = get_glory_level(int(p.get("glory_xp", 0)))
+	return glvl >= get_hero_unlock_level(hero_id)
+
+
+static func get_hero_mastery_xp(hero_id: String, profile: Dictionary = {}) -> int:
+	var p: Dictionary = profile if not profile.is_empty() else load_profile()
+	var hm: Dictionary = p.get("hero_mastery", {})
+	if not hm.has(hero_id) or typeof(hm[hero_id]) != TYPE_DICTIONARY:
+		return 0
+	return int((hm[hero_id] as Dictionary).get("xp", 0))
+
+
+static func get_hero_mastery_level(hero_id: String, profile: Dictionary = {}) -> int:
+	var xp: int = get_hero_mastery_xp(hero_id, profile)
+	var lvl: int = 1
+	for i in range(MASTERY_THRESHOLDS.size()):
+		if xp >= MASTERY_THRESHOLDS[i]:
+			lvl = i + 1
+	return lvl
+
+
+static func get_hero_mastery_badge(lvl: int) -> String:
+	match lvl:
+		5: return "👑 Майстер"
+		4: return "🥈 Рв.4"
+		3: return "⚔️ Рв.3"
+		2: return "🥉 Рв.2"
+		_: return "Рв.1"
+
+
+static func get_hero_alt_passive(hero_id: String) -> Dictionary:
+	if ALT_PASSIVES.has(hero_id):
+		return ALT_PASSIVES[hero_id] as Dictionary
+	return { "name": "Тактичний Резерв", "desc": "+1 Швидкість і +10% Удача", "speed": 1, "luck": 10 }
+
+
+static func get_hero_prefers_alt_passive(hero_id: String, profile: Dictionary = {}) -> bool:
+	var p: Dictionary = profile if not profile.is_empty() else load_profile()
+	if get_hero_mastery_level(hero_id, p) < 3:
+		return false
+	var hm: Dictionary = p.get("hero_mastery", {})
+	if not hm.has(hero_id) or typeof(hm[hero_id]) != TYPE_DICTIONARY:
+		return false
+	return bool((hm[hero_id] as Dictionary).get("alt_passive", false))
+
+
+static func set_hero_prefers_alt_passive(hero_id: String, use_alt: bool) -> void:
+	var p: Dictionary = load_profile()
+	var hm: Dictionary = p.get("hero_mastery", {})
+	var rec: Dictionary = (hm[hero_id] as Dictionary) if (hm.has(hero_id) and typeof(hm[hero_id]) == TYPE_DICTIONARY) else { "xp": 0, "alt_passive": false }
+	rec["alt_passive"] = use_alt
+	hm[hero_id] = rec
+	p["hero_mastery"] = hm
+	save_profile(p)
+
+
+static func ensure_daily_quests(profile: Dictionary, date_str: String = "") -> Array:
+	var ds: String = date_str if date_str != "" else get_today_str()
+	if str(profile.get("daily_date", "")) == ds and typeof(profile.get("daily_quests")) == TYPE_ARRAY and (profile["daily_quests"] as Array).size() == 3:
+		return profile["daily_quests"] as Array
+
+	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	rng.seed = get_date_seed(ds) * 31 + 7
+	var pool: Array = QUEST_POOL.duplicate(true)
+	var picked: Array = []
+	for _i in range(3):
+		if pool.is_empty():
+			break
+		var idx: int = rng.randi() % pool.size()
+		var q: Dictionary = pool[idx] as Dictionary
+		pool.remove_at(idx)
+		q["progress"] = 0
+		q["completed"] = false
+		picked.append(q)
+	profile["daily_date"] = ds
+	profile["daily_quests"] = picked
+	return picked
+
+
+static func get_daily_challenge(loader: DataLoader, date_str: String = "") -> Dictionary:
+	var ds: String = date_str if date_str != "" else get_today_str()
+	var seed_val: int = get_date_seed(ds)
+	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	rng.seed = seed_val
+
+	var arenas: Array[String] = ["ruins", "pass", "plains", "altar"]
+	var arena_id: String = arenas[rng.randi() % arenas.size()]
+	var mod_dict: Dictionary = DAILY_MODIFIERS[rng.randi() % DAILY_MODIFIERS.size()].duplicate(true)
+
+	var enemy_build: Dictionary = _create_deterministic_build(loader, rng)
+	var enemy_hero_name: String = str(enemy_build.get("heroId", "lyra"))
+	if loader != null:
+		var hd: Dictionary = loader.get_hero(enemy_hero_name)
+		if not hd.is_empty():
+			enemy_hero_name = str(hd.get("name", enemy_hero_name))
+
+	return {
+		"date": ds,
+		"seed": seed_val,
+		"arena": arena_id,
+		"modifier": mod_dict,
+		"enemy_build": enemy_build,
+		"enemy_hero_name": enemy_hero_name
+	}
+
+
+static func _create_deterministic_build(loader: DataLoader, rng: RandomNumberGenerator) -> Dictionary:
+	if loader == null or loader.raw_data.is_empty():
+		return {}
+	var heroes: Array = loader.raw_data.get("heroes", [])
+	var units: Array = loader.raw_data.get("units", [])
+	var spells: Array = loader.raw_data.get("spells", [])
+	var art_sets: Array = loader.raw_data.get("artifactSets", [])
+	var talents: Array = loader.raw_data.get("talents", [])
+
+	var hero: Dictionary = heroes[rng.randi() % heroes.size()]
+	var army: Array = []
+	for tier in range(1, 8):
+		var tier_units: Array = []
+		for u in units:
+			if int(u.get("tier", 0)) == tier:
+				tier_units.append(u)
+		if not tier_units.is_empty():
+			var pick: Dictionary = tier_units[rng.randi() % tier_units.size()]
+			army.append({ "unitId": str(pick["id"]), "count": int(pick["baseStack"]) })
+
+	var spell_ids: Array = []
+	var sig: String = str(hero.get("signatureSpell", ""))
+	if sig != "":
+		spell_ids.append(sig)
+	var spell_pool: Array = spells.duplicate()
+	while spell_ids.size() < 4 and not spell_pool.is_empty():
+		var si: int = rng.randi() % spell_pool.size()
+		var sid: String = str((spell_pool[si] as Dictionary).get("id", ""))
+		spell_pool.remove_at(si)
+		if sid != "" and not spell_ids.has(sid):
+			spell_ids.append(sid)
+
+	var art_id: String = str((art_sets[rng.randi() % art_sets.size()] as Dictionary).get("id", "")) if not art_sets.is_empty() else ""
+	var talent_ids: Array = []
+	var tal_pool: Array = talents.duplicate()
+	while talent_ids.size() < 2 and not tal_pool.is_empty():
+		var ti: int = rng.randi() % tal_pool.size()
+		talent_ids.append(str((tal_pool[ti] as Dictionary).get("id", "")))
+		tal_pool.remove_at(ti)
+
+	return {
+		"heroId": str(hero["id"]),
+		"army": army,
+		"spellIds": spell_ids,
+		"artifactSetId": art_id,
+		"talentIds": talent_ids
+	}
+
+
+static func compute_daily_score(won: bool, rounds: int, surviving_stacks: int) -> int:
+	if won:
+		return 1000 + surviving_stacks * 120 + maxi(0, 12 - rounds) * 80
+	return 200 + surviving_stacks * 40
+
+
+static func format_daily_share_text(daily_cfg: Dictionary, won: bool, score: int, rounds: int, surviving_stacks: int) -> String:
+	var ds: String = str(daily_cfg.get("date", get_today_str()))
+	var mod_d: Dictionary = daily_cfg.get("modifier", {})
+	var mod_name: String = "%s %s" % [str(mod_d.get("icon", "📅")), str(mod_d.get("name", ""))]
+	var res_s: String = "🏆 Перемога" if won else "💀 Поразка"
+	return "FATEHEX Денний виклик [%s] | %s | %s | Очки: %d (Раундів: %d, Вціліло стеків: %d)" % [
+		ds, mod_name, res_s, score, rounds, surviving_stacks
+	]
+
+
+## Records battle results into Path of Glory, Hero Mastery, Daily Quests, and Daily Challenge record.
+## Returns a rich summary dictionary for the post-battle EndOverlay reward panel.
+static func record_battle_result(
+	won: bool,
+	hero_id: String,
+	rounds: int,
+	surviving_stacks: int,
+	telemetry: Dictionary,
+	daily_cfg: Dictionary = {},
+	date_str: String = "",
+	persist: bool = true
+) -> Dictionary:
+	var ds: String = date_str if date_str != "" else get_today_str()
+	var p: Dictionary = load_profile()
+	var quests: Array = ensure_daily_quests(p, ds)
+
+	var prev_glory: int = int(p.get("glory_xp", 0))
+	var prev_glvl: int = get_glory_level(prev_glory)
+
+	# Base Glory (defeats still progress so one loss never discourages the player)
+	var glory_gain: int = 60 if won else 25
+	var is_daily: bool = not daily_cfg.is_empty()
+	var daily_score: int = 0
+	if is_daily:
+		daily_score = compute_daily_score(won, rounds, surviving_stacks)
+		if won:
+			glory_gain += 60
+		var recs: Dictionary = p.get("daily_records", {})
+		var prev_rec: Dictionary = (recs[ds] as Dictionary) if (recs.has(ds) and typeof(recs[ds]) == TYPE_DICTIONARY) else {}
+		if prev_rec.is_empty() or daily_score > int(prev_rec.get("score", 0)):
+			recs[ds] = {
+				"won": won or bool(prev_rec.get("won", false)),
+				"score": daily_score,
+				"rounds": rounds,
+				"survivors": surviving_stacks
+			}
+			p["daily_records"] = recs
+
+	# Update Daily Quests progress
+	var newly_completed_quests: Array[String] = []
+	for q_v in quests:
+		if typeof(q_v) != TYPE_DICTIONARY:
+			continue
+		var q: Dictionary = q_v as Dictionary
+		if bool(q.get("completed", false)):
+			continue
+		var qid: String = str(q.get("id", ""))
+		var delta: int = 0
+		match qid:
+			"play_match": delta = 1
+			"cast_spells": delta = int(telemetry.get("spells_cast", 0))
+			"melee_hits": delta = int(telemetry.get("melee_hits", 0))
+			"ranged_hits": delta = int(telemetry.get("ranged_hits", 0))
+			"fast_win": delta = 1 if (won and rounds <= 8) else 0
+			"hold_rune": delta = int(telemetry.get("rune_rounds", 0))
+			"daily_win": delta = 1 if (is_daily and won) else 0
+		if delta > 0:
+			var target: int = maxi(1, int(q.get("target", 1)))
+			q["progress"] = mini(target, int(q.get("progress", 0)) + delta)
+			if int(q["progress"]) >= target:
+				q["completed"] = true
+				var q_rew: int = int(q.get("reward", 50))
+				glory_gain += q_rew
+				newly_completed_quests.append("%s %s (+%d Слави)" % [str(q.get("icon", "✅")), str(q.get("title", "")), q_rew])
+
+	var new_glory: int = prev_glory + glory_gain
+	var new_glvl: int = get_glory_level(new_glory)
+	p["glory_xp"] = new_glory
+
+	# Hero Mastery XP
+	var hero_xp_gain: int = (70 if won else 35) if hero_id != "" else 0
+	var prev_mlvl: int = 1
+	var new_mlvl: int = 1
+	if hero_id != "":
+		var hm: Dictionary = p.get("hero_mastery", {})
+		var hrec: Dictionary = (hm[hero_id] as Dictionary) if (hm.has(hero_id) and typeof(hm[hero_id]) == TYPE_DICTIONARY) else { "xp": 0, "alt_passive": false }
+		prev_mlvl = get_hero_mastery_level(hero_id, p)
+		hrec["xp"] = int(hrec.get("xp", 0)) + hero_xp_gain
+		hm[hero_id] = hrec
+		p["hero_mastery"] = hm
+		new_mlvl = get_hero_mastery_level(hero_id, p)
+
+	if persist:
+		save_profile(p)
+
+	return {
+		"glory_gain": glory_gain,
+		"glory_xp": new_glory,
+		"prev_glory_lvl": prev_glvl,
+		"new_glory_lvl": new_glvl,
+		"hero_xp_gain": hero_xp_gain,
+		"prev_mastery_lvl": prev_mlvl,
+		"new_mastery_lvl": new_mlvl,
+		"completed_quests": newly_completed_quests,
+		"is_daily": is_daily,
+		"daily_score": daily_score
+	}

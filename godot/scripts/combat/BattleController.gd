@@ -78,6 +78,11 @@ var is_deploying: bool = false
 var deploy_side: int = 0
 var deploy_selected_unit: UnitNode = null
 var spells_cast_count: int = 0
+var p1_melee_hits: int = 0
+var p1_ranged_hits: int = 0
+var p1_spells_cast: int = 0
+var p1_rune_rounds: int = 0
+var _last_daily_share_text: String = ""
 var battle_start_msec: int = 0
 var side_damage_dealt: Array[int] = [0, 0]
 var side_healing_done: Array[int] = [0, 0]
@@ -495,6 +500,9 @@ func _hide_inspector() -> void:
 func _apply_resolved_side(side: int, build: Dictionary) -> void:
 	side_builds[side] = build.duplicate(true)
 	var resolved: Dictionary = MatchState.resolve_build_stats(build, loader)
+	if not MatchState.daily_challenge.is_empty():
+		var mod_d: Dictionary = MatchState.daily_challenge.get("modifier", {})
+		MatchState.apply_daily_modifier(resolved, str(mod_d.get("id", "")))
 	side_stats[side] = resolved
 	hero_names[side] = str(resolved.get("hero_name", "Герой"))
 	side_max_mana[side] = int(resolved.get("max_mana", 100))
@@ -603,8 +611,14 @@ func _start_battle() -> void:
 	board.threat_cells.clear()
 	round_num = 1
 	spells_cast_count = 0
+	p1_melee_hits = 0
+	p1_ranged_hits = 0
+	p1_spells_cast = 0
+	p1_rune_rounds = 0
+	_last_daily_share_text = ""
 	battle_start_msec = Time.get_ticks_msec()
-	current_match_seed = MatchState.forced_seed if MatchState.forced_seed > 0 else randi_range(100000, 999999)
+	var daily_seed: int = int(MatchState.daily_challenge.get("seed", 0)) if not MatchState.daily_challenge.is_empty() else 0
+	current_match_seed = daily_seed if daily_seed > 0 else (MatchState.forced_seed if MatchState.forced_seed > 0 else randi_range(100000, 999999))
 	seed(current_match_seed)
 	replay_actions.clear()
 	_last_feedback_shot = ""
@@ -1090,6 +1104,7 @@ func _start_new_round(is_first: bool) -> void:
 			end_overlay.visible = true
 			return
 	side_cast_this_round = [false, false]
+	var p1_held_rune_this_round: bool = false
 	for u in units:
 		if u.count <= 0:
 			continue
@@ -1100,11 +1115,15 @@ func _start_new_round(is_first: bool) -> void:
 		u.morale_used_this_round = false
 		if not is_first:
 			u.tick_round_effects()
+			if u.side == 0 and u.active_rune != "":
+				p1_held_rune_this_round = true
 			if u.active_rune == "mana":
 				side_mana[u.side] = mini(side_max_mana[u.side], side_mana[u.side] + 10)
 				u.spawn_impact_sparks(Color(0.76, 0.42, 1.0))
 				_set_log("✨ Руна Мани: %s отримує +10 мани!" % hero_names[u.side])
 			u.refresh_badges()
+	if p1_held_rune_this_round:
+		p1_rune_rounds += 1
 	_sync_unit_runes()
 	_advance_turn()
 
@@ -1294,7 +1313,35 @@ func _show_end_overlay(win_side: int) -> void:
 	var mvp_line: String = ("🏅 MVP бою: %s (%d ур., %d вбито)" % [mvp_name, mvp_dmg, mvp_kills]) if mvp_dmg > 0 else "🏅 MVP бою: —"
 
 	var replay_path: String = _save_replay_file()
-	end_stats.text = "⏱️ Час: %s  •  Раундів: %d  •  🔮 Заклять: %d  •  🎲 Seed: #%d\n%s\n⚔️ Шкода: %d vs %d  •  💚 Зцілення: %d vs %d\n☠️ Знищено стеків: %d vs %d\n%s: %d стеків (%d бійців)  |  %s: %d стеків (%d бійців)\n💾 Повтор збережено: %s" % [
+	var reward_block: String = ""
+	if MatchState.mode != "tutorial" and MatchState.mode != "hotseat" and not MatchState.is_automated_test_runner(get_tree()):
+		var p1_hid: String = str(side_stats[0].get("hero_id", ""))
+		PlayerStats.record_match(win_side == 0, p1_hid)
+		var telem: Dictionary = {
+			"spells_cast": p1_spells_cast,
+			"melee_hits": p1_melee_hits,
+			"ranged_hits": p1_ranged_hits,
+			"rune_rounds": p1_rune_rounds
+		}
+		var rew: Dictionary = ProgressionSystem.record_battle_result(
+			win_side == 0, p1_hid, round_num, p1_stacks, telem, MatchState.daily_challenge
+		)
+		var lvl_up_s: String = ("  ⬆️ РІВЕНЬ СЛАВИ %d!" % int(rew["new_glory_lvl"])) if int(rew["new_glory_lvl"]) > int(rew["prev_glory_lvl"]) else ""
+		var m_up_s: String = ("  👑 МАЙСТЕРНІСТЬ Рв.%d!" % int(rew["new_mastery_lvl"])) if int(rew["new_mastery_lvl"]) > int(rew["prev_mastery_lvl"]) else ""
+		reward_block = "\n🏅 Шлях слави: +%d Слави%s  •  Досвід героя: +%d XP%s" % [
+			int(rew["glory_gain"]), lvl_up_s, int(rew["hero_xp_gain"]), m_up_s
+		]
+		var cq: Array = rew.get("completed_quests", [])
+		if not cq.is_empty():
+			reward_block += "\n✅ Завдання: " + ", ".join(cq)
+		if bool(rew.get("is_daily", false)):
+			var d_score: int = int(rew.get("daily_score", 0))
+			_last_daily_share_text = ProgressionSystem.format_daily_share_text(
+				MatchState.daily_challenge, win_side == 0, d_score, round_num, p1_stacks
+			)
+			reward_block += "\n📅 Денний виклик — Очки: %d" % d_score
+
+	end_stats.text = "⏱️ Час: %s  •  Раундів: %d  •  🔮 Заклять: %d  •  🎲 Seed: #%d\n%s\n⚔️ Шкода: %d vs %d  •  💚 Зцілення: %d vs %d\n☠️ Знищено стеків: %d vs %d\n%s: %d стеків (%d бійців)  |  %s: %d стеків (%d бійців)%s\n💾 Повтор збережено: %s" % [
 		dur_str, round_num, spells_cast_count, current_match_seed,
 		mvp_line,
 		side_damage_dealt[0], side_damage_dealt[1],
@@ -1302,17 +1349,15 @@ func _show_end_overlay(win_side: int) -> void:
 		side_stacks_killed[0], side_stacks_killed[1],
 		hero_names[0], p1_stacks, p1_units,
 		hero_names[1], p2_stacks, p2_units,
+		reward_block,
 		replay_path.get_file()
 	]
 	auto_battle_enabled = false
 	_refresh_auto_button()
 	turn_order_bg.visible = false
 	spell_bar.visible = false
-	if MatchState.mode != "tutorial" and MatchState.mode != "hotseat" and not MatchState.is_automated_test_runner(get_tree()):
-		var p1_hid: String = str(side_stats[0].get("hero_id", ""))
-		PlayerStats.record_match(win_side == 0, p1_hid)
-	btn_copy_build.visible = (MatchState.mode != "tutorial") and not side_builds[0].is_empty()
-	btn_copy_build.text = "📋 Скопіювати код моєї армії (для друга)"
+	btn_copy_build.visible = (MatchState.mode != "tutorial") and (not side_builds[0].is_empty() or _last_daily_share_text != "")
+	btn_copy_build.text = "📅 Скопіювати результат Денного виклику" if _last_daily_share_text != "" else "📋 Скопіювати код моєї армії (для друга)"
 	btn_new_draft.visible = (MatchState.mode != "tutorial")
 	end_overlay.visible = true
 	if MatchState.mode == "tutorial" and win_side == 0 and not MatchState.is_automated_test_runner(get_tree()):
@@ -2204,6 +2249,7 @@ func _cast_pending_spell(cell: Vector2i) -> void:
 	spells_cast_count += 1
 	_record_replay_action("spell", { "side": caster_side, "spell": spell_id, "cell": [cell.x, cell.y] })
 	if caster_side == 0:
+		p1_spells_cast += 1
 		_mark_tutorial_step("spell")
 	_update_spell_buttons()
 
@@ -2658,6 +2704,15 @@ func _execute_attack(attacker: UnitNode, defender: UnitNode, move_cell: Vector2i
 		SoundFX.play(self, "buff", -3.0)
 	# Check retaliation eligibility BEFORE waking up a blinded defender (HoMM3 rule: blinded unit does NOT retaliate on waking hit!)
 	var can_retaliate: bool = CombatRules.will_retaliate(attacker.def, defender.to_rule_state(), is_ranged)
+	if not MatchState.daily_challenge.is_empty():
+		var d_mod_id: String = str((MatchState.daily_challenge.get("modifier", {}) as Dictionary).get("id", ""))
+		if d_mod_id == "no_retal_r1" and round_num == 1:
+			can_retaliate = false
+	if attacker.side == 0:
+		if is_ranged:
+			p1_ranged_hits += 1
+		else:
+			p1_melee_hits += 1
 	# During active Tutorial steps, protect player units from being wiped out before completing the tutorial!
 	if _tutorial_active and _get_tutorial_stage() != "done" and defender.side == 0:
 		var max_hp_d: int = int(defender.def.get("hp", 10))
@@ -2835,6 +2890,11 @@ func _save_replay_file() -> String:
 
 
 func _on_copy_my_build_code() -> void:
+	if _last_daily_share_text != "":
+		DisplayServer.clipboard_set(_last_daily_share_text)
+		btn_copy_build.text = "✅ Результат виклику скопійовано! (Ctrl+V)"
+		SoundFX.play(self, "click", -4.0)
+		return
 	var code: String = MatchState.encode_build_code(side_builds[0])
 	if code == "":
 		return

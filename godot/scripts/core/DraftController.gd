@@ -94,7 +94,17 @@ func _roll_spell_options() -> void:
 
 
 func _roll_heroes() -> void:
-	hero_options = MatchState.pick_random(loader.raw_data.get("heroes", []), 3)
+	var all_h: Array = loader.raw_data.get("heroes", [])
+	var pool: Array = all_h
+	if current_player == 0 and ProgressionSystem.is_progressive_unlock_mode() and not MatchState.is_automated_test_runner(get_tree()):
+		var prof: Dictionary = ProgressionSystem.load_profile()
+		var unlocked: Array = []
+		for h in all_h:
+			if ProgressionSystem.is_hero_unlocked(str((h as Dictionary).get("id", "")), prof):
+				unlocked.append(h)
+		if unlocked.size() >= 3:
+			pool = unlocked
+	hero_options = MatchState.pick_random(pool, 3)
 	selected_hero = hero_options[0]
 	_roll_spell_options()
 
@@ -123,8 +133,17 @@ func _render_step() -> void:
 	_rebuild_army_strip()
 
 	if step == 0:
-		title_label.text = "%s — Крок 1: Обери Героя" % p_tag
-		hint_label.text = "Обери 1 із 3 героїв (кожний дає стартові стати та фірмове закляття)"
+		var prof: Dictionary = ProgressionSystem.load_profile()
+		if not MatchState.daily_challenge.is_empty():
+			var md: Dictionary = MatchState.daily_challenge.get("modifier", {})
+			title_label.text = "📅 ДЕННИЙ ВИКЛИК — Обери Героя"
+			hint_label.text = "%s %s: %s  •  Ворог: %s" % [
+				str(md.get("icon", "📅")), str(md.get("name", "")), str(md.get("desc", "")),
+				str(MatchState.daily_challenge.get("enemy_hero_name", "ШІ"))
+			]
+		else:
+			title_label.text = "%s — Крок 1: Обери Героя" % p_tag
+			hint_label.text = "Обери 1 із 3 героїв (кожний дає стартові стати та фірмове закляття)"
 		btn_next.visible = true
 		btn_next.text = "⚔️ Пік Армії T1–T7 →"
 		btn_next.disabled = selected_hero.is_empty()
@@ -138,23 +157,46 @@ func _render_step() -> void:
 			var h_def: int = int(st.get("defense", 0))
 			var h_sp: int = int(st.get("spellPower", 0))
 			var h_kn: int = int(st.get("knowledge", 0))
-			var txt: String = "%s (%s)\n⚔️ Атака +%d  •  🛡️ Захист +%d\n🔮 Сила магії %d  •  📘 Знання %d\n✨ Фірмове: %s\n%s" % [
+			var m_lvl: int = ProgressionSystem.get_hero_mastery_level(h_id, prof)
+			var m_badge: String = ProgressionSystem.get_hero_mastery_badge(m_lvl)
+			var use_alt: bool = (current_player == 0) and ProgressionSystem.get_hero_prefers_alt_passive(h_id, prof)
+			var passive_line: String = str(h.get("passiveDesc", ""))
+			if use_alt:
+				var ap: Dictionary = ProgressionSystem.get_hero_alt_passive(h_id)
+				passive_line = "🔄 [Альт] %s: %s" % [str(ap.get("name", "")), str(ap.get("desc", ""))]
+			var txt: String = "%s (%s)  [%s]\n⚔️ Атака +%d  •  🛡️ Захист +%d\n🔮 Сила магії %d  •  📘 Знання %d\n✨ Фірмове: %s\n%s" % [
 				str(h.get("name", "")),
 				str(h.get("title", "")),
+				m_badge,
 				h_atk, h_def, h_sp, h_kn,
 				str(sig_sp.get("name", "—")),
-				str(h.get("passiveDesc", ""))
+				passive_line
 			]
-			var card := _make_card_button(txt, "res://assets/heroes/%s.png" % h_id, is_sel, 330, 300)
-			card.tooltip_text = "⚔️ Атака +%d → +%d%% урону всій армії (за кожну одиницю понад Захист ворога)\n🛡️ Захист +%d → знижує вхідний урон по твоїй армії (-3%% за одиницю)\n🔮 Сила магії %d → посилює урон та лікування всіх твоїх заклять\n📘 Знання %d → базовий запас мани: %d (50 + Знання × 10)" % [
-				h_atk, h_atk * 5, h_def, h_sp, h_kn, 50 + h_kn * 10
+			var card_wrap: VBoxContainer = VBoxContainer.new()
+			card_wrap.add_theme_constant_override("separation", 6)
+			var card := _make_card_button(txt, "res://assets/heroes/%s.png" % h_id, is_sel, 330, 290)
+			card.tooltip_text = "⚔️ Атака +%d → +%d%% урону всій армії\n🛡️ Захист +%d → знижує вхідний урон (-3%% за од.)\n🔮 Сила магії %d → посилює закляття\n📘 Знання %d → базовий запас мани: %d\n👑 Майстерність: Рівень %d/5 (на Рв.3 відкривається альтернативна пасивка)" % [
+				h_atk, h_atk * 5, h_def, h_sp, h_kn, 50 + h_kn * 10, m_lvl
 			]
 			card.pressed.connect(func() -> void:
 				selected_hero = h
 				_roll_spell_options()
 				_render_step()
 			)
-			content_box.add_child(card)
+			card_wrap.add_child(card)
+			if current_player == 0 and m_lvl >= 3:
+				var btn_alt: Button = Button.new()
+				btn_alt.custom_minimum_size = Vector2(330, 32)
+				btn_alt.add_theme_font_size_override("font_size", 12)
+				btn_alt.text = "🔄 Пасивка: Альтернативна (Майстер)" if use_alt else "🔄 Пасивка: Базова (перемкнути)"
+				btn_alt.pressed.connect(func() -> void:
+					SoundFX.play(self, "click", -5.0)
+					ProgressionSystem.set_hero_prefers_alt_passive(h_id, not use_alt)
+					selected_hero = h
+					_render_step()
+				)
+				card_wrap.add_child(btn_alt)
+			content_box.add_child(card_wrap)
 
 	elif step >= 1 and step <= 7:
 		var tier_idx: int = step - 1
@@ -474,12 +516,14 @@ func _finalize_player_build() -> void:
 		if not all_spells.has(sid):
 			all_spells.append(sid)
 
+	var h_id_final: String = str(selected_hero.get("id", ""))
 	var build := {
-		"heroId": str(selected_hero.get("id", "")),
+		"heroId": h_id_final,
 		"army": picked_army.duplicate(true),
 		"spellIds": all_spells,
 		"artifactSetId": selected_art_id,
-		"talentIds": picked_talents.duplicate()
+		"talentIds": picked_talents.duplicate(),
+		"useAltPassive": (current_player == 0) and ProgressionSystem.get_hero_prefers_alt_passive(h_id_final)
 	}
 
 	if current_player == 0:

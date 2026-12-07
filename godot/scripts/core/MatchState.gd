@@ -15,6 +15,7 @@ static var first_boot_checked: bool = false
 static var p1_build: Dictionary = {}
 static var p2_build: Dictionary = {}
 static var custom_enemy_build: Dictionary = {} # Optional friend build code for Async PvP!
+static var daily_challenge: Dictionary = {}    # Active Daily Challenge config (empty for normal matches)
 
 const PROFILE_PATH: String = "user://profile.cfg"
 
@@ -47,6 +48,7 @@ static func reset() -> void:
 	p1_build = {}
 	p2_build = {}
 	custom_enemy_build = {}
+	daily_challenge = {}
 
 
 static func encode_build_code(build: Dictionary) -> String:
@@ -203,37 +205,55 @@ static func resolve_build_stats(build: Dictionary, loader: DataLoader) -> Dictio
 	var school_bonus_pct: int = 0
 	var bonus_mana: int = 0
 
-	# Hero unique passive bonuses (all 20 heroes from data/gameData.json!)
-	match hero_id:
-		"xavian", "brinn":
-			total_def += 2
-		"zarok":
-			total_atk += 2
-		"draken", "celesta":
-			total_speed += 1
-		"torgar", "flori":
-			total_resist += 15
-		"vira", "talorin":
-			total_luck += 15
-		"eldrin":
-			ranged_dmg_pct += 20
-		"ragnar", "virian":
-			melee_dmg_pct += 10
-		"krag":
-			melee_dmg_pct += 12
-		"zinda":
-			dmg_taken_pct -= 10
-		"celine", "liriel":
-			heal_pct += 25
-		"lyra":
-			school_bonus_school = "air"
-			school_bonus_pct = 20
-		"asmodeus", "durgan":
-			school_bonus_school = "fire"
-			school_bonus_pct = 20
-		"lilith":
-			school_bonus_school = "water"
-			school_bonus_pct = 20
+	# Hero unique passive bonuses (default OR Mastery Lv.3+ Alternative Tactical Passive)
+	var use_alt: bool = bool(build.get("useAltPassive", false))
+	if use_alt:
+		var ap: Dictionary = ProgressionSystem.get_hero_alt_passive(hero_id)
+		total_atk += int(ap.get("attack", 0))
+		total_def += int(ap.get("defense", 0))
+		total_sp += int(ap.get("spell_power", 0))
+		total_speed += int(ap.get("speed", 0))
+		total_luck += int(ap.get("luck", 0))
+		total_resist += int(ap.get("magic_resist", 0))
+		melee_dmg_pct += int(ap.get("melee_dmg_pct", 0))
+		ranged_dmg_pct += int(ap.get("ranged_dmg_pct", 0))
+		dmg_taken_pct += int(ap.get("dmg_taken_pct", 0))
+		heal_pct += int(ap.get("heal_pct", 0))
+		bonus_mana += int(ap.get("bonus_mana", 0))
+		if str(ap.get("school_bonus_school", "")) != "":
+			school_bonus_school = str(ap["school_bonus_school"])
+			school_bonus_pct = int(ap.get("school_bonus_pct", 0))
+	else:
+		match hero_id:
+			"xavian", "brinn":
+				total_def += 2
+			"zarok":
+				total_atk += 2
+			"draken", "celesta":
+				total_speed += 1
+			"torgar", "flori":
+				total_resist += 15
+			"vira", "talorin":
+				total_luck += 15
+			"eldrin":
+				ranged_dmg_pct += 20
+			"ragnar", "virian":
+				melee_dmg_pct += 10
+			"krag":
+				melee_dmg_pct += 12
+			"zinda":
+				dmg_taken_pct -= 10
+			"celine", "liriel":
+				heal_pct += 25
+			"lyra":
+				school_bonus_school = "air"
+				school_bonus_pct = 20
+			"asmodeus", "durgan":
+				school_bonus_school = "fire"
+				school_bonus_pct = 20
+			"lilith":
+				school_bonus_school = "water"
+				school_bonus_pct = 20
 
 	# Artifact Set bonuses
 	var art_id: String = str(build.get("artifactSetId", ""))
@@ -312,3 +332,21 @@ static func resolve_build_stats(build: Dictionary, loader: DataLoader) -> Dictio
 		"artifact_name": art_name,
 		"talent_names": talent_names
 	}
+
+
+static func apply_daily_modifier(stats: Dictionary, mod_id: String) -> void:
+	match mod_id:
+		"arcane_surge":
+			stats["spell_dmg_pct"] = int(stats.get("spell_dmg_pct", 0)) + 30
+			stats["max_mana"] = int(stats.get("max_mana", 100)) + 20
+		"swift_winds":
+			stats["speed"] = int(stats.get("speed", 0)) + 1
+		"blood_frenzy":
+			stats["melee_dmg_pct"] = int(stats.get("melee_dmg_pct", 0)) + 15
+		"iron_fortress":
+			stats["defense"] = int(stats.get("defense", 0)) + 3
+			stats["magic_resist"] = int(stats.get("magic_resist", 0)) + 15
+		"lucky_stars":
+			stats["luck"] = int(stats.get("luck", 0)) + 20
+		_:
+			pass

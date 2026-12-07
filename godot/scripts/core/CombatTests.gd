@@ -297,5 +297,65 @@ static func run_all(hex_radius: float = 50.0, loader: DataLoader = null) -> bool
 		push_error("CombatTests FAILED: Friend Build Code round-trip failed")
 		return false
 
+	# 17. Daily Challenge determinism + Daily Modifiers + Score
+	total += 1
+	var dc_a: Dictionary = ProgressionSystem.get_daily_challenge(loader, "2026-12-07")
+	var dc_b: Dictionary = ProgressionSystem.get_daily_challenge(loader, "2026-12-07")
+	var mod_stats: Dictionary = { "spell_dmg_pct": 0, "max_mana": 100, "speed": 0 }
+	MatchState.apply_daily_modifier(mod_stats, "arcane_surge")
+	MatchState.apply_daily_modifier(mod_stats, "swift_winds")
+	var ok_dc: bool = (
+		int(dc_a.get("seed", 0)) == 20261207
+		and str(dc_a.get("arena", "")) == str(dc_b.get("arena", ""))
+		and str((dc_a.get("modifier", {}) as Dictionary).get("id", "")) == str((dc_b.get("modifier", {}) as Dictionary).get("id", ""))
+		and not (dc_a.get("enemy_build", {}) as Dictionary).is_empty()
+		and int(mod_stats["spell_dmg_pct"]) == 30
+		and int(mod_stats["max_mana"]) == 120
+		and int(mod_stats["speed"]) == 1
+		and ProgressionSystem.compute_daily_score(true, 6, 5) > ProgressionSystem.compute_daily_score(false, 6, 0)
+	)
+	if ok_dc:
+		passed += 1
+	else:
+		push_error("CombatTests FAILED: Daily Challenge determinism or modifier failed")
+		return false
+
+	# 18. Path of Glory rewards (both win & defeat progress!) + 3 Daily Quests
+	total += 1
+	var rew_win: Dictionary = ProgressionSystem.record_battle_result(
+		true, "lyra", 6, 5, { "spells_cast": 4, "melee_hits": 6, "ranged_hits": 4, "rune_rounds": 2 }, dc_a, "2026-12-07", false
+	)
+	var rew_loss: Dictionary = ProgressionSystem.record_battle_result(
+		false, "lyra", 9, 0, { "spells_cast": 0, "melee_hits": 1, "ranged_hits": 0, "rune_rounds": 0 }, {}, "2026-12-07", false
+	)
+	var ok_glory: bool = (
+		int(rew_win.get("glory_gain", 0)) >= 120
+		and int(rew_loss.get("glory_gain", 0)) >= 25
+		and int(rew_win.get("hero_xp_gain", 0)) == 70
+		and int(rew_loss.get("hero_xp_gain", 0)) == 35
+	)
+	if ok_glory:
+		passed += 1
+	else:
+		push_error("CombatTests FAILED: Path of Glory reward calculation failed")
+		return false
+
+	# 19. Hero Mastery alternative tactical passives (Lyra default vs alt passive)
+	total += 1
+	var lyra_def: Dictionary = MatchState.resolve_build_stats({ "heroId": "lyra", "useAltPassive": false }, loader)
+	var lyra_alt: Dictionary = MatchState.resolve_build_stats({ "heroId": "lyra", "useAltPassive": true }, loader)
+	var ok_alt: bool = (
+		str(lyra_def.get("school_bonus_school", "")) == "air"
+		and str(lyra_alt.get("school_bonus_school", "")) == ""
+		and int(lyra_alt.get("speed", 0)) == 1
+		and int(lyra_alt.get("luck", 0)) == 10
+		and ProgressionSystem.ALT_PASSIVES.size() == 20
+	)
+	if ok_alt:
+		passed += 1
+	else:
+		push_error("CombatTests FAILED: Hero Mastery alternative passive failed")
+		return false
+
 	print("✅ FATEHEX Automated Tests: %d/%d PASSED" % [passed, total])
 	return passed == total

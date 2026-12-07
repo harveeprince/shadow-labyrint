@@ -19,6 +19,7 @@ extends Control
 @onready var btn_quit: Button = $CenterBox/Card/VBox/MainView/BtnQuit
 
 @onready var btn_draft_ai: Button = $CenterBox/Card/VBox/NewGameView/BtnDraftAI
+@onready var btn_daily_challenge: Button = $CenterBox/Card/VBox/NewGameView/BtnDailyChallenge
 @onready var btn_tutorial: Button = $CenterBox/Card/VBox/NewGameView/BtnTutorial
 @onready var btn_hotseat: Button = $CenterBox/Card/VBox/NewGameView/SecondaryRow/BtnHotSeat
 @onready var btn_quick_3v3: Button = $CenterBox/Card/VBox/NewGameView/SecondaryRow/BtnQuick3v3
@@ -38,11 +39,15 @@ extends Control
 @onready var vol_slider: HSlider = $CenterBox/Card/VBox/SettingsView/VolPanel/AudioVBox/VolRow/VolSlider
 @onready var music_label: Label = $CenterBox/Card/VBox/SettingsView/VolPanel/AudioVBox/MusicRow/MusicLabel
 @onready var music_slider: HSlider = $CenterBox/Card/VBox/SettingsView/VolPanel/AudioVBox/MusicRow/MusicSlider
+@onready var btn_prog_mode: Button = $CenterBox/Card/VBox/SettingsView/BtnProgMode
 @onready var btn_replay_intro: Button = $CenterBox/Card/VBox/SettingsView/BtnReplayIntro
 @onready var btn_settings_back: Button = $CenterBox/Card/VBox/SettingsView/BtnSettingsBack
 
+@onready var btn_tab_glory: Button = $CenterBox/Card/VBox/StatsView/StatsTabs/BtnTabGlory
+@onready var btn_tab_mastery: Button = $CenterBox/Card/VBox/StatsView/StatsTabs/BtnTabMastery
+@onready var btn_tab_stats: Button = $CenterBox/Card/VBox/StatsView/StatsTabs/BtnTabStats
 @onready var stats_panel: PanelContainer = $CenterBox/Card/VBox/StatsView/StatsPanel
-@onready var stats_label: Label = $CenterBox/Card/VBox/StatsView/StatsPanel/StatsLabel
+@onready var stats_label: Label = $CenterBox/Card/VBox/StatsView/StatsPanel/StatsScroll/StatsLabel
 @onready var btn_stats_back: Button = $CenterBox/Card/VBox/StatsView/BtnStatsBack
 
 @onready var friend_overlay: ColorRect = $FriendCodeOverlay
@@ -53,6 +58,9 @@ extends Control
 @onready var btn_fc_close: Button = $FriendCodeOverlay/Center/Card/VBox/FcBtns/BtnFcClose
 
 var _idle_t: float = 0.0
+var _active_glory_tab: String = "glory"
+var _menu_loader: DataLoader = null
+var _today_daily: Dictionary = {}
 
 
 func _ready() -> void:
@@ -68,11 +76,22 @@ func _ready() -> void:
 	_spawn_ember_particles()
 	SoundFX.ensure_ambient_music(self)
 
+	_menu_loader = DataLoader.new()
+	_menu_loader.load_all("res://data/game_data.json")
+	_today_daily = ProgressionSystem.get_daily_challenge(_menu_loader)
+	_refresh_daily_button()
+	_refresh_prog_mode_button()
 	_refresh_stats_view()
 
 	# Top-level 3-item navigation
-	btn_new_game.pressed.connect(func() -> void: _show_view("new_game"))
-	btn_settings.pressed.connect(func() -> void: _show_view("settings"))
+	btn_new_game.pressed.connect(func() -> void:
+		_refresh_daily_button()
+		_show_view("new_game")
+	)
+	btn_settings.pressed.connect(func() -> void:
+		_refresh_prog_mode_button()
+		_show_view("settings")
+	)
 	btn_stats.pressed.connect(func() -> void:
 		_refresh_stats_view()
 		_show_view("stats")
@@ -84,10 +103,28 @@ func _ready() -> void:
 	btn_new_game_back.pressed.connect(func() -> void: _show_view("main"))
 	btn_settings_back.pressed.connect(func() -> void: _show_view("main"))
 	btn_stats_back.pressed.connect(func() -> void: _show_view("main"))
+	btn_prog_mode.pressed.connect(_on_toggle_prog_mode)
 	btn_replay_intro.pressed.connect(_on_replay_intro_pressed)
+
+	btn_tab_glory.pressed.connect(func() -> void:
+		SoundFX.play(self, "click", -5.0)
+		_active_glory_tab = "glory"
+		_refresh_stats_view()
+	)
+	btn_tab_mastery.pressed.connect(func() -> void:
+		SoundFX.play(self, "click", -5.0)
+		_active_glory_tab = "mastery"
+		_refresh_stats_view()
+	)
+	btn_tab_stats.pressed.connect(func() -> void:
+		SoundFX.play(self, "click", -5.0)
+		_active_glory_tab = "stats"
+		_refresh_stats_view()
+	)
 
 	# New Game modes
 	btn_draft_ai.pressed.connect(_on_draft_ai_pressed)
+	btn_daily_challenge.pressed.connect(_on_daily_challenge_pressed)
 	btn_tutorial.pressed.connect(_on_tutorial_pressed)
 	btn_hotseat.pressed.connect(_on_hotseat_pressed)
 	btn_quick_3v3.pressed.connect(_on_quick_3v3_pressed)
@@ -151,34 +188,128 @@ func _show_view(view_name: String, play_sfx: bool = true) -> void:
 
 
 func _refresh_stats_view() -> void:
-	var st: Dictionary = PlayerStats.load_stats()
-	var w: int = int(st.get("wins", 0))
-	var l: int = int(st.get("losses", 0))
-	var total: int = w + l
-	var wr: int = int(round(float(w) * 100.0 / float(total))) if total > 0 else 0
-	var streak: int = int(st.get("streak", 0))
-	var best: int = int(st.get("best_streak", 0))
-	var top_h: String = "—"
-	var top_cnt: int = 0
-	var hp: Dictionary = st.get("hero_picks", {})
-	for hid_v in hp.keys():
-		var c: int = int(hp[hid_v])
-		if c > top_cnt:
-			top_cnt = c
-			top_h = str(hid_v)
-	if top_h != "—":
-		var stats_loader: DataLoader = DataLoader.new()
-		if stats_loader.load_all("res://data/game_data.json"):
-			var hd: Dictionary = stats_loader.get_hero(top_h)
+	btn_tab_glory.modulate = Color(1.0, 0.92, 0.56) if _active_glory_tab == "glory" else Color(0.82, 0.82, 0.85)
+	btn_tab_mastery.modulate = Color(1.0, 0.92, 0.56) if _active_glory_tab == "mastery" else Color(0.82, 0.82, 0.85)
+	btn_tab_stats.modulate = Color(1.0, 0.92, 0.56) if _active_glory_tab == "stats" else Color(0.82, 0.82, 0.85)
+
+	var prof: Dictionary = ProgressionSystem.load_profile()
+	if _active_glory_tab == "glory":
+		var gxp: int = int(prof.get("glory_xp", 0))
+		var glvl: int = ProgressionSystem.get_glory_level(gxp)
+		var gtitle: String = ProgressionSystem.get_glory_title(glvl)
+		var in_lvl: int = gxp % ProgressionSystem.GLORY_PER_LEVEL
+		var quests: Array = ProgressionSystem.ensure_daily_quests(prof)
+		var lines: PackedStringArray = PackedStringArray()
+		lines.append("🏅 %s  •  Рівень Слави %d / %d (%d/%d XP)" % [gtitle, glvl, ProgressionSystem.MAX_GLORY_LEVEL, in_lvl, ProgressionSystem.GLORY_PER_LEVEL])
+		lines.append("Перемога: +60 Слави  •  Поразка: +25 Слави")
+		lines.append("")
+		lines.append("📋 ДЕННІ ЗАВДАННЯ (%s):" % ProgressionSystem.get_today_str())
+		for q_v in quests:
+			if typeof(q_v) != TYPE_DICTIONARY:
+				continue
+			var q: Dictionary = q_v as Dictionary
+			var mark: String = "✅" if bool(q.get("completed", false)) else "▫️"
+			lines.append("%s %s %s — %d/%d (+%d Слави)" % [
+				mark, str(q.get("icon", "")), str(q.get("title", "")),
+				int(q.get("progress", 0)), int(q.get("target", 1)), int(q.get("reward", 50))
+			])
+		var ds: String = ProgressionSystem.get_today_str()
+		var drecs: Dictionary = prof.get("daily_records", {})
+		if drecs.has(ds) and typeof(drecs[ds]) == TYPE_DICTIONARY:
+			var dr: Dictionary = drecs[ds] as Dictionary
+			lines.append("\n📅 Денний виклик сьогодні: %s • %d очок" % ["🏆 Пройдено" if bool(dr.get("won", false)) else "Спроба", int(dr.get("score", 0))])
+		else:
+			var md: Dictionary = _today_daily.get("modifier", {})
+			lines.append("\n📅 Денний виклик: %s %s (ще не пройдено)" % [str(md.get("icon", "📅")), str(md.get("name", ""))])
+		stats_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		stats_label.text = "\n".join(lines)
+	elif _active_glory_tab == "mastery":
+		var lines: PackedStringArray = PackedStringArray()
+		lines.append("👑 МАЙСТЕРНІСТЬ ГЕРОЇВ (Рв.3 — альт. пасивка, Рв.5 — Майстер):")
+		lines.append("")
+		var heroes: Array = _menu_loader.raw_data.get("heroes", []) if _menu_loader != null else []
+		for h_v in heroes:
+			var h: Dictionary = h_v as Dictionary
+			var hid: String = str(h.get("id", ""))
+			var hname: String = str(h.get("name", hid))
+			var mxp: int = ProgressionSystem.get_hero_mastery_xp(hid, prof)
+			var mlvl: int = ProgressionSystem.get_hero_mastery_level(hid, prof)
+			var unlocked: bool = ProgressionSystem.is_hero_unlocked(hid, prof)
+			var ap: Dictionary = ProgressionSystem.get_hero_alt_passive(hid)
+			if not unlocked:
+				lines.append("🔒 %s — відкриється на Рв. Слави %d" % [hname, ProgressionSystem.get_hero_unlock_level(hid)])
+			else:
+				var alt_tag: String = " | 🔄 Альт: %s" % str(ap.get("name", "")) if mlvl >= 3 else ""
+				lines.append("%s  %s (%d XP)%s" % [ProgressionSystem.get_hero_mastery_badge(mlvl), hname, mxp, alt_tag])
+		stats_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		stats_label.text = "\n".join(lines)
+	else:
+		var st: Dictionary = PlayerStats.load_stats()
+		var w: int = int(st.get("wins", 0))
+		var l: int = int(st.get("losses", 0))
+		var total: int = w + l
+		var wr: int = int(round(float(w) * 100.0 / float(total))) if total > 0 else 0
+		var streak: int = int(st.get("streak", 0))
+		var best: int = int(st.get("best_streak", 0))
+		var top_h: String = "—"
+		var top_cnt: int = 0
+		var hp: Dictionary = st.get("hero_picks", {})
+		for hid_v in hp.keys():
+			var c: int = int(hp[hid_v])
+			if c > top_cnt:
+				top_cnt = c
+				top_h = str(hid_v)
+		if top_h != "—" and _menu_loader != null:
+			var hd: Dictionary = _menu_loader.get_hero(top_h)
 			if not hd.is_empty():
 				top_h = "%s (%d)" % [str(hd.get("name", top_h)), top_cnt]
-	stats_label.text = (
-		"⚔️  Зіграно боїв:  %d\n" +
-		"🏆  Перемог:  %d  (%d%%)\n" +
-		"💀  Поразок:  %d\n" +
-		"🔥  Поточна серія:  %d   •   Рекорд:  %d\n" +
-		"👑  Улюблений герой:  %s"
-	) % [total, w, wr, l, streak, best, top_h]
+		stats_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		stats_label.text = (
+			"⚔️  Зіграно боїв:  %d\n" +
+			"🏆  Перемог:  %d  (%d%%)\n" +
+			"💀  Поразок:  %d\n" +
+			"🔥  Поточна серія:  %d   •   Рекорд:  %d\n" +
+			"👑  Улюблений герой:  %s"
+		) % [total, w, wr, l, streak, best, top_h]
+
+
+func _refresh_daily_button() -> void:
+	var md: Dictionary = _today_daily.get("modifier", {})
+	var prof: Dictionary = ProgressionSystem.load_profile()
+	var ds: String = ProgressionSystem.get_today_str()
+	var drecs: Dictionary = prof.get("daily_records", {})
+	var done_tag: String = ""
+	if drecs.has(ds) and typeof(drecs[ds]) == TYPE_DICTIONARY and bool((drecs[ds] as Dictionary).get("won", false)):
+		done_tag = "  ✅ (%d)" % int((drecs[ds] as Dictionary).get("score", 0))
+	btn_daily_challenge.text = "📅  ДЕННИЙ ВИКЛИК  •  %s %s%s" % [str(md.get("icon", "📅")), str(md.get("name", "")), done_tag]
+	btn_daily_challenge.tooltip_text = "Арена: %s\nУмова дня: %s\nСуперник дня: %s\n(Одинаковий seed для всіх гравців сьогодні!)" % [
+		ArenaScenarios.get_display_label(str(_today_daily.get("arena", "ruins"))),
+		str(md.get("desc", "")),
+		str(_today_daily.get("enemy_hero_name", "ШІ"))
+	]
+
+
+func _refresh_prog_mode_button() -> void:
+	var on: bool = ProgressionSystem.is_progressive_unlock_mode()
+	btn_prog_mode.text = "🔒  Прогресія героїв: Поступове відкриття (за Славу)" if on else "🔓  Прогресія героїв: Преальфа (усі 20 відкриті)"
+	btn_prog_mode.tooltip_text = "У режимі преальфи всі 20 героїв доступні одразу. Увімкни поступове відкриття, щоб протестувати колекцію по Шляху слави."
+
+
+func _on_toggle_prog_mode() -> void:
+	SoundFX.play(self, "click", -5.0)
+	ProgressionSystem.set_progressive_unlock_mode(not ProgressionSystem.is_progressive_unlock_mode())
+	_refresh_prog_mode_button()
+
+
+func _on_daily_challenge_pressed() -> void:
+	SoundFX.play(self, "click")
+	MatchState.reset()
+	MatchState.mode = "ai"
+	MatchState.daily_challenge = _today_daily.duplicate(true)
+	MatchState.arena_scenario = str(_today_daily.get("arena", "ruins"))
+	MatchState.forced_seed = int(_today_daily.get("seed", 0))
+	MatchState.custom_enemy_build = (_today_daily.get("enemy_build", {}) as Dictionary).duplicate(true)
+	get_tree().change_scene_to_file("res://scenes/menus/DraftScene.tscn")
 
 
 func _process(delta: float) -> void:
@@ -234,7 +365,7 @@ func _apply_ornate_menu_styling() -> void:
 	btn_new_game.add_theme_color_override("font_color", Color(1.0, 0.95, 0.76, 1.0))
 
 	# Top-level Налаштування & Статистика: Sculpted Dark Bronze
-	for b in [btn_settings, btn_stats, btn_replay_intro]:
+	for b in [btn_settings, btn_stats, btn_prog_mode, btn_replay_intro]:
 		ThemeBuilder.apply_button_variant(
 			b,
 			Color(0.14, 0.12, 0.10, 0.96),
@@ -242,6 +373,16 @@ func _apply_ornate_menu_styling() -> void:
 			Color(0.64, 0.50, 0.24, 0.90),
 			Color(0.94, 0.76, 0.34, 1.0)
 		)
+
+	# Daily Challenge CTA: Royal Amber & Gold
+	ThemeBuilder.apply_button_variant(
+		btn_daily_challenge,
+		Color(0.28, 0.18, 0.06, 0.98),
+		Color(0.40, 0.26, 0.08, 1.0),
+		Color(0.92, 0.72, 0.26, 0.96),
+		Color(1.0, 0.90, 0.48, 1.0)
+	)
+	btn_daily_challenge.add_theme_color_override("font_color", Color(1.0, 0.94, 0.72, 1.0))
 
 	# Subtle Back & Quit buttons
 	for b in [btn_quit, btn_new_game_back, btn_settings_back, btn_stats_back]:
