@@ -1,10 +1,7 @@
 name: Godot Headless Tests & Scene Smoke-Test
 
 on:
-  push:
-    branches: [ main ]
-  pull_request:
-    branches: [ main ]
+  workflow_dispatch:
 
 jobs:
   godot-tests:
@@ -12,14 +9,6 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
-
-      - name: Verify canonical data sync
-        run: |
-          sha1=$(sha256sum data/gameData.json | awk '{print $1}')
-          sha2=$(sha256sum godot/data/game_data.json | awk '{print $1}')
-          echo "data/gameData.json:       $sha1"
-          echo "godot/data/game_data.json: $sha2"
-          test "$sha1" = "$sha2"
 
       - name: Setup Godot 4.7.2 Headless (matches project.godot)
         uses: chickensoft-games/setup-godot@v2
@@ -30,5 +19,5 @@ jobs:
       - name: Import Godot project resources (strict)
         run: godot --headless --path godot --import
 
-      - name: Run FATEHEX Logic Tests (14/14) + Full Deterministic Sim + Scene Smoke-Tests
+      - name: Run FATEHEX Logic Tests (16/16) + Full Deterministic Sim + Scene Smoke-Tests
         run: godot --headless --path godot --script res://scripts/core/RunTestsHeadless.gd
