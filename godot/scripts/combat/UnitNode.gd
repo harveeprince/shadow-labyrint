@@ -420,7 +420,11 @@ func _build_visuals() -> void:
 			_anim_sprite.material = _walk_mat
 		if _tex_idle:
 			var tier: int = int(def.get("tier", 3))
-			var target_h: float = 94.0 if tier >= 6 else (84.0 if tier >= 4 else 74.0)
+			var target_h: float = 98.0 if tier >= 6 else (88.0 if tier >= 4 else 82.0)
+			if unit_id == "human_militia":
+				target_h = 92.0 # Compensate for tall halberd above head so soldier body is full human height
+			elif unit_id in ["deep_gnome_miner", "rock_gnome_tinker"]:
+				target_h = 72.0 # Gnomes are naturally shorter than human soldiers
 			var s: float = target_h / maxf(1.0, float(_tex_idle.get_height()))
 			_anim_sprite.scale = Vector2(s, s)
 			_anim_sprite.offset = Vector2(0, -float(_tex_idle.get_height()) * 0.44)
