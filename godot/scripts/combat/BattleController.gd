@@ -2029,7 +2029,7 @@ func _compute_spell_power_value(sp: Dictionary, caster_side: int) -> int:
 	return maxi(1, int(round(raw * (1.0 + float(pct) / 100.0))))
 
 
-func _apply_spell_damage_to_unit(u: UnitNode, raw_dmg: int, col: Color) -> int:
+func _apply_spell_damage_to_unit(u: UnitNode, raw_dmg: int, col: Color) -> Dictionary:
 	var resist: int = u.get_effective_magic_resist()
 	var dmg: int = maxi(1, int(round(float(raw_dmg) * (1.0 - float(resist) / 100.0))))
 	u.blind_turns = 0
@@ -2040,7 +2040,7 @@ func _apply_spell_damage_to_unit(u: UnitNode, raw_dmg: int, col: Color) -> int:
 	_record_combat_damage(caster_s, "🔮 " + hero_names[caster_s], dmg, killed, destroyed)
 	var tag: String = "-%d%s" % [dmg, " (☠%d)" % killed if killed > 0 else ""]
 	u.animate_hit_flash(tag, col)
-	return killed
+	return { "dmg": dmg, "killed": killed }
 
 
 func _apply_status_effect(u: UnitNode, effect: String, duration: int, col: Color) -> void:
@@ -2148,9 +2148,9 @@ func _cast_pending_spell(cell: Vector2i) -> void:
 			var ox: float = 34.0 if caster_side == 0 else -34.0
 			await _animate_projectile(caster_hero.position + Vector2(ox, -16), target.position, col)
 		_shake_camera(9.0 if spell_id == "implosion" else 7.0)
-		var killed: int = _apply_spell_damage_to_unit(target, power, col)
+		var sp_res: Dictionary = _apply_spell_damage_to_unit(target, power, col)
 		await get_tree().create_timer(0.35).timeout
-		_set_log("%s %s → %s: %s (вбито %d)!" % [sp_icon, caster_name, str(target.def.get("name", "")), sp_name, killed])
+		_set_log("%s %s → %s (%s): %d урону (вбито %d)!" % [sp_icon, caster_name, str(target.def.get("name", "")), sp_name, int(sp_res["dmg"]), int(sp_res["killed"])])
 
 	elif sp_type == "aoe_damage":
 		var center_pos: Vector2 = HexMath.hex_to_iso(cell, board.hex_radius)
@@ -2168,24 +2168,32 @@ func _cast_pending_spell(cell: Vector2i) -> void:
 		for n in HexMath.get_neighbors(cell):
 			area.append(n)
 		var hits: int = 0
+		var tot_dmg: int = 0
+		var tot_kills: int = 0
 		for h in area:
 			var u: UnitNode = _get_unit_at(h)
 			if u != null:
-				_apply_spell_damage_to_unit(u, power, col)
+				var r_aoe: Dictionary = _apply_spell_damage_to_unit(u, power, col)
+				tot_dmg += int(r_aoe["dmg"])
+				tot_kills += int(r_aoe["killed"])
 				hits += 1
 		await get_tree().create_timer(0.45).timeout
-		_set_log("%s %s застосував %s! Зачеплено стеків: %d." % [sp_icon, caster_name, sp_name, hits])
+		_set_log("%s %s → %s: %d урону по %d стеках (вбито %d)!" % [sp_icon, caster_name, sp_name, tot_dmg, hits, tot_kills])
 
 	elif sp_type == "chain_damage":
 		var jumps: int = int(sp.get("jumps", 3))
 		var cur_target: UnitNode = target
 		var cur_dmg: int = power
 		var hit_list: Array[UnitNode] = []
+		var tot_dmg: int = 0
+		var tot_kills: int = 0
 		for _step in range(jumps + 1):
 			if cur_target == null:
 				break
 			_spawn_lightning_vfx(cur_target.position)
-			_apply_spell_damage_to_unit(cur_target, cur_dmg, col)
+			var r_ch: Dictionary = _apply_spell_damage_to_unit(cur_target, cur_dmg, col)
+			tot_dmg += int(r_ch["dmg"])
+			tot_kills += int(r_ch["killed"])
 			hit_list.append(cur_target)
 			cur_dmg = maxi(1, int(round(float(cur_dmg) * 0.5)))
 			var next_u: UnitNode = null
@@ -2199,21 +2207,25 @@ func _cast_pending_spell(cell: Vector2i) -> void:
 			cur_target = next_u
 			await get_tree().create_timer(0.14).timeout
 		_shake_camera(8.0)
-		_set_log("%s %s запустив %s (%d цілей)!" % [sp_icon, caster_name, sp_name, hit_list.size()])
+		_set_log("%s %s → %s: %d урону по %d цілях (вбито %d)!" % [sp_icon, caster_name, sp_name, tot_dmg, hit_list.size(), tot_kills])
 
 	elif sp_type == "global_damage" or sp_type == "enemy_global_damage":
 		_shake_camera(10.0)
 		var hits: int = 0
+		var tot_dmg: int = 0
+		var tot_kills: int = 0
 		for u in units:
 			if u.count <= 0:
 				continue
 			if sp_type == "enemy_global_damage" and u.side == caster_side:
 				continue
 			_spawn_fireball_vfx(u.position, col)
-			_apply_spell_damage_to_unit(u, power, col)
+			var r_gl: Dictionary = _apply_spell_damage_to_unit(u, power, col)
+			tot_dmg += int(r_gl["dmg"])
+			tot_kills += int(r_gl["killed"])
 			hits += 1
 		await get_tree().create_timer(0.45).timeout
-		_set_log("%s %s застосував %s по %d стеках!" % [sp_icon, caster_name, sp_name, hits])
+		_set_log("%s %s → %s: %d урону по %d стеках (вбито %d)!" % [sp_icon, caster_name, sp_name, tot_dmg, hits, tot_kills])
 
 	elif sp_type == "heal" or sp_type == "resurrect":
 		SoundFX.play(self, "buff", -3.5)
