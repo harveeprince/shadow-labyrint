@@ -633,6 +633,7 @@ func _start_battle() -> void:
 	_refresh_auto_button()
 	turn_order_bg.visible = false
 	spell_bar.visible = false
+	$HUD/MiniLogBg.visible = not tutorial_bar.visible
 	side_cast_this_round = [false, false]
 	pending_spell = ""
 	_spell_bar_owner = -1
@@ -1101,6 +1102,7 @@ func _start_new_round(is_first: bool) -> void:
 			btn_new_draft.visible = (MatchState.mode != "tutorial")
 			turn_order_bg.visible = false
 			spell_bar.visible = false
+			$HUD/MiniLogBg.visible = false
 			end_overlay.visible = true
 			return
 	side_cast_this_round = [false, false]
@@ -1356,6 +1358,7 @@ func _show_end_overlay(win_side: int) -> void:
 	_refresh_auto_button()
 	turn_order_bg.visible = false
 	spell_bar.visible = false
+	$HUD/MiniLogBg.visible = false
 	btn_copy_build.visible = (MatchState.mode != "tutorial") and (not side_builds[0].is_empty() or _last_daily_share_text != "")
 	btn_copy_build.text = "📅 Скопіювати результат Денного виклику" if _last_daily_share_text != "" else "📋 Скопіювати код моєї армії (для друга)"
 	btn_new_draft.visible = (MatchState.mode != "tutorial")
@@ -1696,6 +1699,9 @@ func _refresh_turn_order_bar() -> void:
 			box.add_child(now_lbl)
 
 		turn_order_bar.add_child(slot)
+	var fit_w: float = float(max_slots * 48 + maxi(0, max_slots - 1) * 6 + 18)
+	turn_order_bg.offset_left = -14.0 - fit_w
+	turn_order_bg.offset_right = -14.0
 	turn_order_bg.visible = true
 
 
