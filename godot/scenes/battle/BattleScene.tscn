@@ -162,15 +162,6 @@ grow_horizontal = 2
 grow_vertical = 0
 theme_override_constants/separation = 8
 
-[node name="LogLabel" type="Label" parent="HUD/BottomBar"]
-layout_mode = 2
-size_flags_horizontal = 3
-theme_override_colors/font_color = Color(0.88, 0.91, 0.96, 1)
-theme_override_font_sizes/font_size = 14
-text = "⚔️ Ізометричний бій 3v3"
-vertical_alignment = 1
-text_overrun_behavior = 3
-
 [node name="BtnZoomOut" type="Button" parent="HUD/BottomBar"]
 custom_minimum_size = Vector2(48, 46)
 layout_mode = 2
@@ -186,25 +177,34 @@ custom_minimum_size = Vector2(68, 46)
 layout_mode = 2
 text = "⏩ 1×"
 
-[node name="BtnAuto" type="Button" parent="HUD/BottomBar"]
-custom_minimum_size = Vector2(88, 46)
+[node name="LogLabel" type="Label" parent="HUD/BottomBar"]
 layout_mode = 2
-text = "🤖 Авто"
+size_flags_horizontal = 3
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.88, 0.91, 0.96, 1)
+theme_override_font_sizes/font_size = 14
+vertical_alignment = 1
+text_overrun_behavior = 3
 
 [node name="BtnWait" type="Button" parent="HUD/BottomBar"]
-custom_minimum_size = Vector2(110, 46)
+custom_minimum_size = Vector2(140, 46)
 layout_mode = 2
 text = "⏳ Чекати (W)"
 
 [node name="BtnDefend" type="Button" parent="HUD/BottomBar"]
-custom_minimum_size = Vector2(110, 46)
+custom_minimum_size = Vector2(140, 46)
 layout_mode = 2
 text = "🛡️ Захист (D)"
 
-[node name="BtnRestart" type="Button" parent="HUD/BottomBar"]
-custom_minimum_size = Vector2(96, 46)
+[node name="SpacerRight" type="Control" parent="HUD/BottomBar"]
 layout_mode = 2
-text = "🔄 Бій"
+size_flags_horizontal = 3
+mouse_filter = 2
+
+[node name="BtnAuto" type="Button" parent="HUD/BottomBar"]
+custom_minimum_size = Vector2(88, 46)
+layout_mode = 2
+text = "🤖 Авто"
 
 [node name="BtnFeedback" type="Button" parent="HUD/BottomBar"]
 custom_minimum_size = Vector2(48, 46)
