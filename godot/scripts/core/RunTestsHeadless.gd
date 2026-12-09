@@ -118,8 +118,22 @@ func _run_suite() -> void:
 		push_error("RunTestsHeadless: Hot-Seat failed to transition to P2 deployment")
 		quit(1)
 		return
+	var pass_ov: Control = hs_node.get("pass_device_overlay") as Control
+	var p1_hidden: bool = true
+	for u_v in (hs_node.get("units") as Array):
+		if int(u_v.get("side")) == 0 and bool(u_v.get("visible")):
+			p1_hidden = false
+	if pass_ov == null or not pass_ov.visible or not p1_hidden:
+		push_error("RunTestsHeadless: Hot-Seat must hide P1 army behind a pass-device screen during P2 deployment")
+		quit(1)
+		return
 	hs_node.call("_on_start_battle_pressed") # P2 done -> Round 1
 	await process_frame
+	for u_v in (hs_node.get("units") as Array):
+		if int(u_v.get("side")) == 0 and not bool(u_v.get("visible")):
+			push_error("RunTestsHeadless: Hot-Seat P1 army must be visible again once the battle starts")
+			quit(1)
+			return
 	if bool(hs_node.get("is_deploying")) or hs_node.get("active_unit") == null or (hs_node.get("units") as Array).size() < 14:
 		push_error("RunTestsHeadless: Hot-Seat failed to start Round 1 with full 7v7 drafted armies")
 		quit(1)
