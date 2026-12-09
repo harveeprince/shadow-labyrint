@@ -174,7 +174,7 @@ func _render_step() -> void:
 			]
 			var card_wrap: VBoxContainer = VBoxContainer.new()
 			card_wrap.add_theme_constant_override("separation", 6)
-			var card := _make_card_button(txt, "res://assets/heroes/%s.png" % h_id, is_sel, 330, 290)
+			var card := _make_card_button(txt, "res://assets/heroes/%s.png" % h_id, is_sel, 330, 360)
 			card.tooltip_text = "⚔️ Атака +%d → +%d%% урону всій армії\n🛡️ Захист +%d → знижує вхідний урон (-3%% за од.)\n🔮 Сила магії %d → посилює закляття\n📘 Знання %d → базовий запас мани: %d\n👑 Майстерність: Рівень %d/5 (на Рв.3 відкривається альтернативна пасивка)" % [
 				h_atk, h_atk * 5, h_def, h_sp, h_kn, 50 + h_kn * 10, m_lvl
 			]
@@ -356,24 +356,66 @@ func _render_step() -> void:
 
 
 func _make_card_button(label_text: String, tex_path: String, is_selected: bool, min_w: int, min_h: int, fallback_tex: Texture2D = null) -> Button:
+	# Card = Button frame + fixed-size picture on top + text below.
+	# (The old Button icon with expand_icon made the picture size depend on how many
+	# lines the text wrapped to: pictures differed per card, shrank on hover and flickered.)
 	var btn: Button = Button.new()
 	btn.custom_minimum_size = Vector2(min_w, min_h)
-	btn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	btn.text = ("✅ " if is_selected else "") + label_text
+	btn.clip_contents = true
+	btn.set_meta("card_text", ("✅ " if is_selected else "") + label_text)
+	btn.tooltip_text = ""
 	var final_tex: Texture2D = fallback_tex
 	if tex_path != "" and ResourceLoader.exists(tex_path):
 		var loaded: Texture2D = load(tex_path)
 		if loaded:
 			final_tex = loaded
+
+	var icon_px: int = 150
+	if min_h <= 220:
+		icon_px = 60
+	elif tex_path.contains("/artifacts/") or tex_path.contains("/talents/"):
+		icon_px = 116
+	elif tex_path.contains("/units/"):
+		icon_px = 200
+	elif tex_path.contains("/heroes/"):
+		icon_px = 140
+
+	var box: VBoxContainer = VBoxContainer.new()
+	box.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	box.offset_left = 8
+	box.offset_top = 8
+	box.offset_right = -8
+	box.offset_bottom = -8
+	box.add_theme_constant_override("separation", 6)
+	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	btn.add_child(box)
+
 	if final_tex != null:
-		btn.icon = final_tex
-		btn.expand_icon = (tex_path != "" and ResourceLoader.exists(tex_path))
-		btn.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		btn.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
-		if min_h <= 220:
-			btn.add_theme_constant_override("icon_max_width", 60)
-		elif tex_path.contains("/artifacts/") or tex_path.contains("/talents/"):
-			btn.add_theme_constant_override("icon_max_width", 116)
+		var pic: TextureRect = TextureRect.new()
+		pic.texture = final_tex
+		pic.custom_minimum_size = Vector2(icon_px, icon_px)
+		pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		pic.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		box.add_child(pic)
+
+	var lbl: Label = Label.new()
+	lbl.text = str(btn.get_meta("card_text"))
+	lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lbl.vertical_alignment = VERTICAL_ALIGNMENT_TOP
+	lbl.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var font_size: int = btn.get_theme_font_size("font_size")
+	if font_size > 0:
+		lbl.add_theme_font_size_override("font_size", font_size)
+	lbl.add_theme_color_override("font_color", btn.get_theme_color("font_color"))
+	box.add_child(lbl)
+
+	# Card grows to fit its content once, so all cards of a step share one size.
+	var need_h: float = 16.0 + (float(icon_px) + 6.0 if final_tex != null else 0.0) + lbl.get_minimum_size().y
+	btn.custom_minimum_size.y = maxf(float(min_h), need_h)
 	if is_selected:
 		btn.modulate = Color(1.0, 0.94, 0.62, 1.0)
 	return btn
