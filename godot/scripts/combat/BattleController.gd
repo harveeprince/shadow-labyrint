@@ -1286,6 +1286,7 @@ func _advance_turn() -> void:
 				return
 	for u in units:
 		u.set_active_turn(u == active_unit)
+	_update_occluders()
 	pending_spell = ""
 	board.aoe_preview.clear()
 	board.spell_targets.clear()
@@ -2006,6 +2007,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				if cell_changed:
 					for u in units:
 						u.set_hovered(u == hov_u)
+					_update_occluders(hov_u)
 				board.aoe_preview.clear()
 				board.clear_hover_arrows()
 				if pending_spell == "" and not _tab_order_shown:
@@ -2682,6 +2684,25 @@ func _spawn_light_pillar_vfx(target_pos: Vector2, col: Color) -> void:
 	tw.tween_property(beam, "modulate:a", 0.0, 0.55 / UnitNode.anim_speed)
 	tw.tween_property(beam, "scale:x", 1.45, 0.55 / UnitNode.anim_speed)
 	tw.chain().tween_callback(beam.queue_free)
+
+
+## Units drawn in front of (below on screen) and overlapping the focused unit fade out,
+## so a big T6-T7 creature can't hide the stack whose turn it is or that you hover.
+func _update_occluders(hover_u: UnitNode = null) -> void:
+	var focus: Array[UnitNode] = []
+	if active_unit != null and active_unit.count > 0:
+		focus.append(active_unit)
+	if hover_u != null and hover_u.count > 0 and hover_u != active_unit:
+		focus.append(hover_u)
+	for u in units:
+		var occl: bool = false
+		if u.count > 0 and not focus.has(u):
+			for f in focus:
+				var dy: float = u.position.y - f.position.y
+				if dy > 0.0 and dy < 110.0 and absf(u.position.x - f.position.x) < 80.0:
+					occl = true
+					break
+		u.set_occluding(occl)
 
 
 func _get_unit_at(cell: Vector2i, include_dead: bool = false) -> UnitNode:
