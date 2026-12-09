@@ -132,6 +132,10 @@ func _ready() -> void:
 		status_label.text = "Помилка завантаження data/game_data.json"
 		return
 
+	if _is_touch_device():
+		# No keyboard on phones: drop hotkey hints from button labels.
+		$HUD/BottomBar/BtnWait.text = "⏳ Чекати"
+		$HUD/BottomBar/BtnDefend.text = "🛡️ Захист"
 	$HUD/BottomBar/BtnWait.pressed.connect(_on_wait_pressed)
 	$HUD/BottomBar/BtnDefend.pressed.connect(_on_defend_pressed)
 	$HUD/BottomBar/BtnZoomIn.pressed.connect(func() -> void: _zoom_step(1.15))
@@ -275,7 +279,7 @@ func _on_auto_battle_toggled() -> void:
 	_refresh_auto_button()
 	SoundFX.play(self, "click", -5.0, 0.0)
 	if auto_battle_enabled:
-		_set_log("🤖 Автобій увімкнено (Esc — зупинити).")
+		_set_log("🤖 Автобій увімкнено (Esc — зупинити)." if not _is_touch_device() else "🤖 Автобій увімкнено (натисни ще раз, щоб зупинити).")
 		if not is_deploying and not is_busy and winner == -1 and active_unit != null and _is_human_turn():
 			_run_ai_turn()
 	else:
@@ -304,10 +308,12 @@ func _refresh_tutorial_banner() -> void:
 		return
 	tutorial_bar.visible = true
 	$HUD/MiniLogBg.visible = false
-	var is_mob: bool = OS.has_feature("mobile")
+	var is_mob: bool = _is_touch_device()
 	var insp_hint: String = "затисни пальцем на юніті (~0.4с)" if is_mob else "затисни ПКМ на юніті або квадраті закляття"
 	var start_hint: String = "кнопку «⚔️ Почати бій!»" if is_mob else "«⚔️ Почати бій!» (або Space)"
 
+	var spell_key_hint: String = "" if is_mob else " (або клавішу 1)"
+	var cancel_hint: String = "" if is_mob else " (Esc — скасувати)"
 	if not _tutorial_done_steps.has("deploy"):
 		tut_label.text = "🎓 Крок 1/6 — Розстановка: клікни по юніту і перестав у жовту зону, потім натисни %s." % start_hint
 	elif not _tutorial_done_steps.has("inspect"):
@@ -322,9 +328,17 @@ func _refresh_tutorial_banner() -> void:
 		else:
 			tut_label.text = "🎓 Крок 5/6 — Ближня атака: наведи курсор на край гекса ворога (обери кут удару) і клікни!"
 	elif not _tutorial_done_steps.has("spell"):
-		tut_label.text = "🎓 Крок 6/6 — Магія: натисни на квадрат Вогняної кулі знизу (або клавішу 1) і кинь по ворогу! (Esc — скасувати)."
+		tut_label.text = "🎓 Крок 6/6 — Магія: натисни на квадрат Вогняної кулі знизу%s і кинь по ворогу!%s" % [spell_key_hint, cancel_hint]
 	else:
-		tut_label.text = "🎉 Навчання пройдено! Гарячі клавіші: W (Чекати), D (Захист), 1–4 (Закляття), Esc (Скасувати). Добивай ворога!"
+		if is_mob:
+			tut_label.text = "🎉 Навчання пройдено! Кнопки «Чекати» і «Захист» на панелі, закляття знизу. Добивай ворога!"
+		else:
+			tut_label.text = "🎉 Навчання пройдено! Гарячі клавіші: W (Чекати), D (Захист), 1–4 (Закляття), Esc (Скасувати). Добивай ворога!"
+
+
+## Touch phones/tablets have no keyboard: hide hotkey hints there.
+func _is_touch_device() -> bool:
+	return OS.has_feature("mobile") or OS.has_feature("web_android") or OS.has_feature("web_ios")
 
 
 func _clear_pending_attack() -> void:
@@ -388,7 +402,10 @@ func _show_hero_inspector(side: int) -> void:
 	var faction_ua: Dictionary = { "humans": "Люди", "tieflings": "Тіфлінги", "elves": "Ельфи", "dwarves": "Гноми" }
 	var fac_txt: String = str(faction_ua.get(str(h_def.get("faction", "")), "Фракція"))
 	var h_title: String = str(h_def.get("title", "Герой"))
-	var passive_txt: String = str(h_def.get("passive", "—"))
+	var passive_txt: String = str(h_def.get("passiveDesc", "—"))
+	if bool(bld.get("useAltPassive", false)):
+		var alt_p: Dictionary = ProgressionSystem.get_hero_alt_passive(hero_id)
+		passive_txt = "%s: %s" % [str(alt_p.get("name", "")), str(alt_p.get("desc", ""))]
 
 	var art_id: String = str(bld.get("artifactSetId", ""))
 	var art_txt: String = "немає"
@@ -479,7 +496,7 @@ func _show_inspector_at_screen_pos(screen_pos: Vector2) -> void:
 	var atk_bonus: int = int(st["hero_atk"]) + int(st["buff_atk"])
 	var def_bonus: int = int(st["hero_def"]) + int(st["buff_def"])
 
-	insp_title.text = "%s %s  •  Tier %d (%s)" % [str(d.get("icon", "⚔️")), str(d.get("name", "")), int(d.get("tier", 1)), owner_name]
+	insp_title.text = "%s %s  •  Рівень %d (%s)" % [str(d.get("icon", "⚔️")), str(d.get("name", "")), int(d.get("tier", 1)), owner_name]
 	insp_body.text = "%s\n%s\n↩️ Контратака: %s%s\n\n❤️ %s\n💥 Урон (1 боєць): %d–%d  •  Весь стек (×%d): %d–%d\n⚔️ Атака: %d (база %d %+d)  •  🛡️ Захист: %d (база %d %+d)\n👟 Хід: %d гексів  •  ✨ Опір магії: %d%%  •  🍀 Удача: %d%%\n📜 Особливість: %s%s" % [
 		combat_type_s, move_type_s, ret_status_s, traits_line,
 		status_str,
@@ -712,13 +729,14 @@ func _is_tutorial_action_allowed(action_kind: String) -> bool:
 		return true
 	if stage == action_kind:
 		return true
+	var is_mob: bool = _is_touch_device()
 	var msgs: Dictionary = {
-		"deploy": "🎓 Крок 1/6: спершу перестав юніта (або натисни «⚔️ Почати бій!» / Space).",
+		"deploy": "🎓 Крок 1/6: спершу перестав юніта (або натисни «⚔️ Почати бій!»%s)." % ("" if is_mob else " / Space"),
 		"inspect": "🎓 Крок 2/6: спочатку відкрий Інспектор (ПКМ по юніту або довгий тап)!",
 		"move": "🎓 Крок 3/6: спочатку зроби рух на вільний підсвічений гекс!",
 		"ranged": "🎓 Крок 4/6: спочатку вистріли Штормовим Стрільцем по ворогу!",
 		"melee": "🎓 Крок 5/6: спочатку виконай ближню атаку під кутом по ворогу!",
-		"spell": "🎓 Крок 6/6: спочатку застосуй закляття Вогняної кулі (квадрат знизу або клавіша 1)!"
+		"spell": "🎓 Крок 6/6: спочатку застосуй закляття Вогняної кулі (квадрат знизу%s)!" % ("" if is_mob else " або клавіша 1")
 	}
 	_set_log(str(msgs.get(stage, "🎓 Виконай поточний крок навчання!")))
 	return false
@@ -802,7 +820,7 @@ func _on_start_battle_pressed() -> void:
 	_mark_tutorial_step("deploy")
 	var p1_s: Dictionary = side_stats[0]
 	var art_info: String = (" • %s" % str(p1_s.get("artifact_name", ""))) if str(p1_s.get("artifact_name", "")) != "" else ""
-	_set_log("⚔️ %s (ATK +%d / DEF +%d / SP %d%s) — Бій почався!" % [
+	_set_log("⚔️ %s (Атака +%d / Захист +%d / Сила магії %d%s) — Бій почався!" % [
 		hero_names[0], int(p1_s.get("attack", 0)), int(p1_s.get("defense", 0)), int(p1_s.get("spell_power", 4)), art_info
 	])
 	_start_new_round(true)
@@ -1094,16 +1112,11 @@ func _start_new_round(is_first: bool) -> void:
 		round_num += 1
 		if round_num > MAX_ROUNDS:
 			winner = 2 # Draw / Stalemate cap
+			round_num = MAX_ROUNDS
 			active_unit = null
 			status_label.text = "⚖️ НІЧИЯ! Досягнуто ліміт %d раундів." % MAX_ROUNDS
-			end_title.text = "⚖️ НІЧИЯ (Ліміт раундів)"
-			end_stats.text = "Бій досяг максимального ліміту (%d раундів)." % MAX_ROUNDS
-			btn_copy_build.visible = (MatchState.mode != "tutorial") and not side_builds[0].is_empty()
-			btn_new_draft.visible = (MatchState.mode != "tutorial")
-			turn_order_bg.visible = false
-			spell_bar.visible = false
-			$HUD/MiniLogBg.visible = false
-			end_overlay.visible = true
+			# Same path as win/loss so the draw is recorded in stats, quests, Glory and replay (report N6).
+			_show_end_overlay(2)
 			return
 	side_cast_this_round = [false, false]
 	var p1_held_rune_this_round: bool = false
@@ -1285,7 +1298,11 @@ func _show_end_overlay(win_side: int) -> void:
 			else:
 				p2_stacks += 1
 				p2_units += u.count
-	if win_side == 0:
+	var is_draw: bool = win_side == 2
+	if is_draw:
+		end_title.text = "⚖️ НІЧИЯ (Ліміт раундів)"
+		end_title.add_theme_color_override("font_color", Color(0.92, 0.86, 0.66))
+	elif win_side == 0:
 		SoundFX.play(self, "victory", -3.0, 0.0)
 		if MatchState.mode == "tutorial":
 			MatchState.mark_tutorial_completed()
@@ -1307,6 +1324,8 @@ func _show_end_overlay(win_side: int) -> void:
 	var mvp_kills: int = 0
 	for k in unit_damage_map.keys():
 		var rec: Dictionary = unit_damage_map[k]
+		if str(rec["name"]).begins_with("🔮 "):
+			continue # MVP is a stack; hero spell damage still counts in side totals
 		if int(rec["dmg"]) > mvp_dmg:
 			mvp_dmg = int(rec["dmg"])
 			mvp_kills = int(rec["kills"])
@@ -1318,7 +1337,7 @@ func _show_end_overlay(win_side: int) -> void:
 	var reward_block: String = ""
 	if MatchState.mode != "tutorial" and MatchState.mode != "hotseat" and not MatchState.is_automated_test_runner(get_tree()):
 		var p1_hid: String = str(side_stats[0].get("hero_id", ""))
-		PlayerStats.record_match(win_side == 0, p1_hid)
+		PlayerStats.record_match(win_side == 0, p1_hid, is_draw)
 		var telem: Dictionary = {
 			"spells_cast": p1_spells_cast,
 			"melee_hits": p1_melee_hits,
@@ -1343,14 +1362,14 @@ func _show_end_overlay(win_side: int) -> void:
 			)
 			reward_block += "\n📅 Денний виклик — Очки: %d" % d_score
 
-	end_stats.text = "⏱️ Час: %s  •  Раундів: %d  •  🔮 Заклять: %d  •  🎲 Seed: #%d\n%s\n⚔️ Шкода: %d vs %d  •  💚 Зцілення: %d vs %d\n☠️ Знищено стеків: %d vs %d\n%s: %d стеків (%d бійців)  |  %s: %d стеків (%d бійців)%s\n💾 Повтор збережено: %s" % [
+	end_stats.text = "⏱️ Час: %s  •  Раундів: %d  •  🔮 Заклять: %d  •  🎲 Seed: #%d\n%s\n⚔️ Шкода: %d vs %d  •  💚 Зцілення: %d vs %d\n☠️ Знищено стеків: %d vs %d\n%s: %s (%s)  |  %s: %s (%s)%s\n💾 Повтор збережено: %s" % [
 		dur_str, round_num, spells_cast_count, current_match_seed,
 		mvp_line,
 		side_damage_dealt[0], side_damage_dealt[1],
 		side_healing_done[0], side_healing_done[1],
 		side_stacks_killed[0], side_stacks_killed[1],
-		hero_names[0], p1_stacks, p1_units,
-		hero_names[1], p2_stacks, p2_units,
+		hero_names[0], _plural_ua(p1_stacks, "стек", "стеки", "стеків"), _plural_ua(p1_units, "боєць", "бійці", "бійців"),
+		hero_names[1], _plural_ua(p2_stacks, "стек", "стеки", "стеків"), _plural_ua(p2_units, "боєць", "бійці", "бійців"),
 		reward_block,
 		replay_path.get_file()
 	]
@@ -1365,6 +1384,18 @@ func _show_end_overlay(win_side: int) -> void:
 	end_overlay.visible = true
 	if MatchState.mode == "tutorial" and win_side == 0 and not MatchState.is_automated_test_runner(get_tree()):
 		_auto_return_to_menu_after_tutorial()
+
+
+## "3 стеки", "5 стеків", "21 стек": Ukrainian plural for counts.
+static func _plural_ua(n: int, one: String, few: String, many: String) -> String:
+	var n100: int = absi(n) % 100
+	var n10: int = absi(n) % 10
+	var word: String = many
+	if n10 == 1 and n100 != 11:
+		word = one
+	elif n10 >= 2 and n10 <= 4 and (n100 < 12 or n100 > 14):
+		word = few
+	return "%d %s" % [n, word]
 
 
 func _auto_return_to_menu_after_tutorial() -> void:
@@ -2471,11 +2502,11 @@ func _spawn_lightning_vfx(target_pos: Vector2) -> void:
 	var line: Line2D = Line2D.new()
 	line.width = 5.0
 	line.default_color = Color(0.65, 0.92, 1.0, 1.0)
-	var top: Vector2 = target_pos + Vector2(randf_range(-24, 24), -380)
+	var top: Vector2 = target_pos + Vector2(SoundFX._rng().randf_range(-24, 24), -380)
 	var pts: PackedVector2Array = PackedVector2Array([top])
 	for i in range(1, 7):
 		var t: float = float(i) / 7.0
-		var pt: Vector2 = top.lerp(target_pos + Vector2(0, -40), t) + Vector2(randf_range(-22, 22), 0)
+		var pt: Vector2 = top.lerp(target_pos + Vector2(0, -40), t) + Vector2(SoundFX._rng().randf_range(-22, 22), 0)
 		pts.append(pt)
 	pts.append(target_pos + Vector2(0, -32))
 	line.points = pts

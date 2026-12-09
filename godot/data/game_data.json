@@ -634,221 +634,221 @@
       "id": "xavian",
       "faction": "humans",
       "name": "Ксавіан Залізокороль",
-      "title": "Paladin",
+      "title": "Паладин",
       "icon": "👑",
       "affinity": "earth",
       "stats": { "attack": 4, "defense": 6, "spellPower": 3, "knowledge": 3 },
       "signatureSpell": "mass_stone_skin",
-      "passiveDesc": "+2 до Захисту всієї армії, старт із Mass Stone Skin"
+      "passiveDesc": "+2 до Захисту всієї армії, старт із «Масова Кам'яна Шкіра»"
     },
     {
       "id": "lyra",
       "faction": "humans",
       "name": "Ліра Небесна",
-      "title": "Sorcerer",
+      "title": "Чародійка",
       "icon": "🌩️",
       "affinity": "air",
       "stats": { "attack": 2, "defense": 2, "spellPower": 6, "knowledge": 6 },
       "signatureSpell": "chain_lightning",
-      "passiveDesc": "+20% урону закляттями Повітря, старт із Chain Lightning"
+      "passiveDesc": "+20% урону закляттями Повітря, старт із «Ланцюгова Блискавка»"
     },
     {
       "id": "torgar",
       "faction": "humans",
       "name": "Торґар Руноносець",
-      "title": "Artificer",
+      "title": "Артефактор",
       "icon": "⚒️",
       "affinity": "earth",
       "stats": { "attack": 3, "defense": 5, "spellPower": 4, "knowledge": 4 },
       "signatureSpell": "summon_earth",
-      "passiveDesc": "+15% опору магії армії, старт із Summon Earth Elemental"
+      "passiveDesc": "+15% опору магії армії, старт із «Призов Елементаля Землі»"
     },
     {
       "id": "celine",
       "faction": "humans",
       "name": "Селін Духоводій",
-      "title": "Cleric",
+      "title": "Жрець",
       "icon": "☀️",
       "affinity": "water",
       "stats": { "attack": 2, "defense": 4, "spellPower": 5, "knowledge": 5 },
       "signatureSpell": "mass_cure",
-      "passiveDesc": "+25% до лікування, старт із Mass Cure"
+      "passiveDesc": "+25% до лікування, старт із «Масове Лікування»"
     },
     {
       "id": "ragnar",
       "faction": "humans",
       "name": "Рагнар Падший",
-      "title": "Warlock",
+      "title": "Чорнокнижник",
       "icon": "🗡️",
       "affinity": "fire",
       "stats": { "attack": 6, "defense": 3, "spellPower": 4, "knowledge": 3 },
       "signatureSpell": "bloodlust",
-      "passiveDesc": "+10% урону в ближньому бою, старт із Bloodlust"
+      "passiveDesc": "+10% урону в ближньому бою, старт із «Жага Крові»"
     },
     {
       "id": "asmodeus",
       "faction": "tieflings",
       "name": "Асмодей Пекельний",
-      "title": "Warlock",
+      "title": "Чорнокнижник",
       "icon": "🔥",
       "affinity": "fire",
       "stats": { "attack": 4, "defense": 2, "spellPower": 6, "knowledge": 4 },
       "signatureSpell": "fireball",
-      "passiveDesc": "+20% урону закляттями Вогню, старт із Fireball"
+      "passiveDesc": "+20% урону закляттями Вогню, старт із «Вогняна Куля»"
     },
     {
       "id": "lilith",
       "faction": "tieflings",
       "name": "Ліліт Крижана",
-      "title": "Sorcerer",
+      "title": "Чародійка",
       "icon": "🧊",
       "affinity": "water",
       "stats": { "attack": 2, "defense": 3, "spellPower": 6, "knowledge": 5 },
       "signatureSpell": "ice_bolt",
-      "passiveDesc": "+20% урону закляттями Води, старт із Ice Bolt"
+      "passiveDesc": "+20% урону закляттями Води, старт із «Крижана Стріла»"
     },
     {
       "id": "zarok",
       "faction": "tieflings",
       "name": "Зарок Рогатий",
-      "title": "Paladin",
+      "title": "Паладин",
       "icon": "😈",
       "affinity": "fire",
       "stats": { "attack": 6, "defense": 4, "spellPower": 3, "knowledge": 3 },
       "signatureSpell": "haste",
-      "passiveDesc": "+2 до Атаки всієї армії, старт із Haste"
+      "passiveDesc": "+2 до Атаки всієї армії, старт із «Прискорення»"
     },
     {
       "id": "vira",
       "faction": "tieflings",
       "name": "Віра Тіньдиявол",
-      "title": "Rogue",
+      "title": "Розбійниця",
       "icon": "🌑",
       "affinity": "fire",
       "stats": { "attack": 5, "defense": 3, "spellPower": 4, "knowledge": 4 },
       "signatureSpell": "blind",
-      "passiveDesc": "+15% шанс Удачі (подвійний урон), старт із Blind"
+      "passiveDesc": "+15% шанс Удачі (подвійний урон), старт із «Осліплення»"
     },
     {
       "id": "draken",
       "faction": "tieflings",
       "name": "Дракен Вогнетитан",
-      "title": "Barbarian",
+      "title": "Варвар",
       "icon": "🪓",
       "affinity": "fire",
       "stats": { "attack": 7, "defense": 4, "spellPower": 2, "knowledge": 3 },
       "signatureSpell": "curse",
-      "passiveDesc": "+1 до Швидкості всієї армії, старт із Curse"
+      "passiveDesc": "+1 до Швидкості всієї армії, старт із «Прокляття»"
     },
     {
       "id": "eldrin",
       "faction": "elves",
       "name": "Елдрін Місяцелез",
-      "title": "Ranger",
+      "title": "Слідопит",
       "icon": "🏹",
       "affinity": "air",
       "stats": { "attack": 5, "defense": 3, "spellPower": 4, "knowledge": 4 },
       "signatureSpell": "haste",
-      "passiveDesc": "+20% урону стрільців, старт із Haste"
+      "passiveDesc": "+20% урону стрільців, старт із «Прискорення»"
     },
     {
       "id": "celesta",
       "faction": "elves",
       "name": "Селеста Часова",
-      "title": "Wizard",
+      "title": "Маг",
       "icon": "⏳",
       "affinity": "water",
       "stats": { "attack": 2, "defense": 3, "spellPower": 6, "knowledge": 5 },
       "signatureSpell": "slow",
-      "passiveDesc": "+1 до Швидкості всієї армії, старт із Slow"
+      "passiveDesc": "+1 до Швидкості всієї армії, старт із «Сповільнення»"
     },
     {
       "id": "talorin",
       "faction": "elves",
       "name": "Талорін Сновидець",
-      "title": "Bard",
+      "title": "Бард",
       "icon": "🎵",
       "affinity": "air",
       "stats": { "attack": 3, "defense": 3, "spellPower": 5, "knowledge": 5 },
       "signatureSpell": "lightning_bolt",
-      "passiveDesc": "+15% шанс Удачі всієї армії, старт із Lightning Bolt"
+      "passiveDesc": "+15% шанс Удачі всієї армії, старт із «Блискавка»"
     },
     {
       "id": "liriel",
       "faction": "elves",
       "name": "Ліріель Фейклинок",
-      "title": "Druid",
+      "title": "Друїд",
       "icon": "🌿",
       "affinity": "water",
       "stats": { "attack": 3, "defense": 4, "spellPower": 5, "knowledge": 4 },
       "signatureSpell": "resurrection",
-      "passiveDesc": "+25% до лікування та воскресіння, старт із Resurrection"
+      "passiveDesc": "+25% до лікування та воскресіння, старт із «Воскресіння»"
     },
     {
       "id": "virian",
       "faction": "elves",
       "name": "Віріан Тіньолень",
-      "title": "Rogue",
+      "title": "Розбійник",
       "icon": "🌙",
       "affinity": "air",
       "stats": { "attack": 6, "defense": 3, "spellPower": 3, "knowledge": 4 },
       "signatureSpell": "blind",
-      "passiveDesc": "+10% урону в ближньому бою, старт із Blind"
+      "passiveDesc": "+10% урону в ближньому бою, старт із «Осліплення»"
     },
     {
       "id": "brinn",
       "faction": "dwarves",
       "name": "Брінн Стоунфордж",
-      "title": "Artificer",
+      "title": "Артефактор",
       "icon": "🔧",
       "affinity": "earth",
       "stats": { "attack": 3, "defense": 6, "spellPower": 4, "knowledge": 3 },
       "signatureSpell": "summon_earth",
-      "passiveDesc": "+2 до Захисту армії, старт із Summon Earth Elemental"
+      "passiveDesc": "+2 до Захисту армії, старт із «Призов Елементаля Землі»"
     },
     {
       "id": "durgan",
       "faction": "dwarves",
       "name": "Дурган Рунсміс",
-      "title": "Wizard",
+      "title": "Маг",
       "icon": "🔥",
       "affinity": "fire",
       "stats": { "attack": 2, "defense": 4, "spellPower": 6, "knowledge": 4 },
       "signatureSpell": "fireball",
-      "passiveDesc": "+20% урону закляттями Вогню, старт із Fireball"
+      "passiveDesc": "+20% урону закляттями Вогню, старт із «Вогняна Куля»"
     },
     {
       "id": "flori",
       "faction": "dwarves",
       "name": "Флорі Гемфайр",
-      "title": "Cleric",
+      "title": "Жрець",
       "icon": "💎",
       "affinity": "fire",
       "stats": { "attack": 3, "defense": 5, "spellPower": 4, "knowledge": 4 },
       "signatureSpell": "mass_stone_skin",
-      "passiveDesc": "+15% опору магії армії, старт із Mass Stone Skin"
+      "passiveDesc": "+15% опору магії армії, старт із «Масова Кам'яна Шкіра»"
     },
     {
       "id": "krag",
       "faction": "dwarves",
       "name": "Краг Тітанбрейкер",
-      "title": "Barbarian",
+      "title": "Варвар",
       "icon": "🔨",
       "affinity": "earth",
       "stats": { "attack": 7, "defense": 5, "spellPower": 2, "knowledge": 2 },
       "signatureSpell": "bloodlust",
-      "passiveDesc": "+12% урону в ближньому бою, старт із Bloodlust"
+      "passiveDesc": "+12% урону в ближньому бою, старт із «Жага Крові»"
     },
     {
       "id": "zinda",
       "faction": "dwarves",
       "name": "Зінда Глибокоголоса",
-      "title": "Bard",
+      "title": "Бард",
       "icon": "🛡️",
       "affinity": "earth",
       "stats": { "attack": 3, "defense": 6, "spellPower": 3, "knowledge": 4 },
       "signatureSpell": "stone_skin",
-      "passiveDesc": "-10% отримуваного фізичного урону, старт із Stone Skin"
+      "passiveDesc": "-10% отримуваного фізичного урону, старт із «Кам'яна Шкіра»"
     }
   ],
   "spells": [

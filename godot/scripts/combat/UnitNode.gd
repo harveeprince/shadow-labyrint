@@ -21,7 +21,6 @@ void fragment() {
 
 static var _circle_shader: Shader = null
 static var _walk_shader: Shader = null
-static var _ranged_icon_tex: ImageTexture = null
 static var _global_popup_seq: int = 0
 static var anim_speed: float = 1.0 # 1.0 or 2.0 (safe tween/timer speed multiplier)
 
@@ -292,7 +291,7 @@ func setup(p_def: Dictionary, p_side: int, p_cell: Vector2i, p_count: int, hex_r
 	initial_count = p_count
 	top_hp = int(p_def.get("hp", 10))
 	ammo = int(p_def.get("ammo", 0))
-	_idle_phase = randf() * TAU
+	_idle_phase = SoundFX._rng().randf() * TAU
 
 	position = HexMath.hex_to_iso(cell, hex_radius)
 	_apply_depth_scale(float(cell.y))

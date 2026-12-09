@@ -12,6 +12,16 @@ static var _loaded_cfg: bool = false
 static var master_volume: float = 0.85 # SFX volume (kept name for full compatibility)
 static var music_volume: float = 0.45  # Ambient music volume
 static var _music_player: AudioStreamPlayer = null
+## Own RNG for sound synthesis/pitch jitter, so audio never consumes the global
+## generator that BattleController seeds for deterministic battles (report N5).
+static var fx_rng: RandomNumberGenerator = null
+
+
+static func _rng() -> RandomNumberGenerator:
+	if fx_rng == null:
+		fx_rng = RandomNumberGenerator.new()
+		fx_rng.randomize()
+	return fx_rng
 
 
 static func load_settings() -> void:
@@ -81,9 +91,12 @@ static func ensure_ambient_music(host: Node) -> void:
 	var p: AudioStreamPlayer = AudioStreamPlayer.new()
 	p.name = "FatehexAmbientMusic"
 	p.stream = _get_ambient_music_stream()
-	root_node.add_child(p)
 	_music_player = p
-	_apply_music_volume()
+	# The root is still busy adding the first scene's children while MainMenu._ready runs,
+	# so a direct add_child fails and play() errors out (no menu music). Defer it and
+	# start playback once the player is actually in the tree.
+	p.tree_entered.connect(func() -> void: _apply_music_volume(), CONNECT_ONE_SHOT)
+	root_node.add_child.call_deferred(p)
 
 
 static func _get_ambient_music_stream() -> AudioStreamWAV:
@@ -168,7 +181,7 @@ static func _get_stream(sfx_name: String) -> AudioStreamWAV:
 			for i in range(n):
 				var t: float = float(i) / float(SAMPLE_RATE)
 				var env: float = exp(-t * 55.0)
-				var noise: float = (randf() * 2.0 - 1.0) * 0.55
+				var noise: float = (_rng().randf() * 2.0 - 1.0) * 0.55
 				samples[i] = (sin(TAU * (115.0 - t * 600.0) * t) * 0.5 + noise * 0.4) * env * 0.32
 		"melee":
 			var n: int = int(SAMPLE_RATE * 0.19)
@@ -177,7 +190,7 @@ static func _get_stream(sfx_name: String) -> AudioStreamWAV:
 				var t: float = float(i) / float(SAMPLE_RATE)
 				var env: float = exp(-t * 22.0)
 				var clang: float = sin(TAU * 880.0 * t) * 0.30 + sin(TAU * 1340.0 * t) * 0.22 + sin(TAU * 195.0 * t) * 0.45
-				var burst: float = (randf() * 2.0 - 1.0) * exp(-t * 42.0) * 0.45
+				var burst: float = (_rng().randf() * 2.0 - 1.0) * exp(-t * 42.0) * 0.45
 				samples[i] = (clang + burst) * env * 0.42
 		"ranged":
 			var n: int = int(SAMPLE_RATE * 0.16)
@@ -186,7 +199,7 @@ static func _get_stream(sfx_name: String) -> AudioStreamWAV:
 				var t: float = float(i) / float(SAMPLE_RATE)
 				var env: float = exp(-t * 24.0)
 				var twang: float = sin(TAU * (360.0 + t * 900.0) * t) * 0.35
-				var whoosh: float = (randf() * 2.0 - 1.0) * 0.30
+				var whoosh: float = (_rng().randf() * 2.0 - 1.0) * 0.30
 				samples[i] = (twang + whoosh) * env * 0.36
 		"death":
 			var n: int = int(SAMPLE_RATE * 0.36)
@@ -195,7 +208,7 @@ static func _get_stream(sfx_name: String) -> AudioStreamWAV:
 				var t: float = float(i) / float(SAMPLE_RATE)
 				var env: float = exp(-t * 8.5)
 				var fall: float = sin(TAU * (180.0 * exp(-t * 3.8)) * t) * 0.55
-				var thud: float = (randf() * 2.0 - 1.0) * exp(-t * 18.0) * 0.45
+				var thud: float = (_rng().randf() * 2.0 - 1.0) * exp(-t * 18.0) * 0.45
 				samples[i] = (fall + thud) * env * 0.44
 		"fireball":
 			var n: int = int(SAMPLE_RATE * 0.42)
@@ -204,7 +217,7 @@ static func _get_stream(sfx_name: String) -> AudioStreamWAV:
 				var t: float = float(i) / float(SAMPLE_RATE)
 				var env: float = exp(-t * 7.5)
 				var boom: float = sin(TAU * (85.0 * exp(-t * 3.0)) * t) * 0.55
-				var roar: float = (randf() * 2.0 - 1.0) * 0.50
+				var roar: float = (_rng().randf() * 2.0 - 1.0) * 0.50
 				samples[i] = (boom + roar) * env * 0.48
 		"lightning":
 			var n: int = int(SAMPLE_RATE * 0.28)
@@ -212,7 +225,7 @@ static func _get_stream(sfx_name: String) -> AudioStreamWAV:
 			for i in range(n):
 				var t: float = float(i) / float(SAMPLE_RATE)
 				var env: float = exp(-t * 14.0)
-				var crack: float = (randf() * 2.0 - 1.0) * 0.65
+				var crack: float = (_rng().randf() * 2.0 - 1.0) * 0.65
 				var buzz: float = sin(TAU * (1400.0 - t * 2800.0) * t) * 0.35
 				samples[i] = (crack + buzz) * env * 0.42
 		"buff":
@@ -252,7 +265,7 @@ static func play(host: Node, sfx_name: String, volume_db: float = -4.0, pitch_ji
 	var p: AudioStreamPlayer = AudioStreamPlayer.new()
 	p.stream = _get_stream(sfx_name)
 	p.volume_db = volume_db + linear_to_db(master_volume)
-	p.pitch_scale = 1.0 + randf_range(-pitch_jitter, pitch_jitter)
+	p.pitch_scale = 1.0 + _rng().randf_range(-pitch_jitter, pitch_jitter)
 	host.add_child(p)
 	p.finished.connect(p.queue_free)
 	p.play()

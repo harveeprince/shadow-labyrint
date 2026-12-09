@@ -552,6 +552,10 @@ func _on_friend_code_start() -> void:
 	if decoded.is_empty():
 		fc_status.text = "⚠️ Некоректний код! Має починатися з FH1-..."
 		return
+	var invalid_reason: String = MatchState.validate_build(decoded, _menu_loader)
+	if invalid_reason != "":
+		fc_status.text = "⚠️ Код не відповідає правилам драфту: %s." % invalid_reason
+		return
 	SoundFX.play(self, "click")
 	MatchState.reset()
 	MatchState.mode = "ai"
