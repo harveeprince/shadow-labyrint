@@ -24,3 +24,14 @@ jobs:
 
       - name: Run FATEHEX Logic Tests (20/20) + Full Deterministic Sim + Scene Smoke-Tests
         run: godot --headless --path godot --script res://scripts/core/RunTestsHeadless.gd
+
+      - name: Run GdUnit4 unit tests (godot/test)
+        run: godot --headless --path godot -s res://addons/gdUnit4/bin/GdUnitCmdTool.gd --add res://test --ignoreHeadlessMode -c
+
+      - name: Upload GdUnit4 report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gdunit4-report
+          path: godot/reports/
+          if-no-files-found: ignore
