@@ -1128,6 +1128,7 @@ func _start_new_round(is_first: bool) -> void:
 		u.defending = false
 		u.retaliated_this_round = false
 		u.morale_used_this_round = false
+		u.hit_this_round = false
 		if not is_first:
 			u.tick_round_effects()
 			if u.side == 0 and u.active_rune != "":
@@ -2756,6 +2757,7 @@ func _execute_attack(attacker: UnitNode, defender: UnitNode, move_cell: Vector2i
 		var cur_tot: int = (defender.count - 1) * max_hp_d + defender.top_hp
 		dmg = mini(dmg, maxi(1, cur_tot - max_hp_d))
 	defender.blind_turns = 0
+	defender.hit_this_round = true
 	var res: Dictionary = defender.apply_damage(dmg)
 	var killed: int = int(res["killed"])
 	var destroyed: bool = bool(res["destroyed"])
@@ -2796,6 +2798,7 @@ func _execute_attack(attacker: UnitNode, defender: UnitNode, move_cell: Vector2i
 		_shake_camera(4.5)
 		var ret_roll: Dictionary = _compute_damage(defender, attacker, false, true)
 		var ret_dmg: int = int(ret_roll["dmg"])
+		attacker.hit_this_round = true
 		var ret_res: Dictionary = attacker.apply_damage(ret_dmg)
 		var ret_killed: int = int(ret_res["killed"])
 		_record_combat_damage(defender.side, str(defender.def.get("name", "")), ret_dmg, ret_killed, bool(ret_res["destroyed"]))
@@ -2923,7 +2926,28 @@ func _save_replay_file() -> String:
 	if f2:
 		f2.store_string(json_str)
 		f2.close()
+	_prune_old_replays(MAX_SAVED_REPLAYS)
 	return seed_path
+
+
+const MAX_SAVED_REPLAYS: int = 20
+
+
+## Keeps only the newest `keep` match_*.json replays (last_match.json is always kept).
+static func _prune_old_replays(keep: int) -> void:
+	var dir: DirAccess = DirAccess.open("user://replays")
+	if dir == null:
+		return
+	var files: Array = []
+	for fname in dir.get_files():
+		if fname.begins_with("match_") and fname.ends_with(".json"):
+			var path: String = "user://replays/" + fname
+			files.append({ "path": path, "mtime": FileAccess.get_modified_time(path) })
+	if files.size() <= keep:
+		return
+	files.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return int(a["mtime"]) > int(b["mtime"]))
+	for i in range(keep, files.size()):
+		DirAccess.remove_absolute(str(files[i]["path"]))
 
 
 func _on_copy_my_build_code() -> void:

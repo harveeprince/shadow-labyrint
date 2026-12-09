@@ -394,5 +394,37 @@ static func run_all(hex_radius: float = 50.0, loader: DataLoader = null) -> bool
 		push_error("CombatTests FAILED: Hero Mastery alternative passive failed")
 		return false
 
+	# 20. Unit passives from data: Pit Fiend +15% melee, Militia -15% first hit/round,
+	#     Bone Devil / Faerie Dragon luck, Celestial Lion morale.
+	total += 1
+	var pf_def: Dictionary = loader.get_unit("pit_fiend")
+	var mil_def: Dictionary = loader.get_unit("human_militia")
+	var dummy_def: Dictionary = loader.get_unit("stone_giant")
+	var base_state := func(d: Dictionary, s: int, c: Vector2i) -> Dictionary:
+		return { "def": d, "side": s, "cell": c, "count": 1, "hero_atk": 0, "hero_def": 0, "buff_atk": 0, "buff_def": 0 }
+	var pf_melee: float = CombatRules.compute_damage_multiplier(base_state.call(pf_def, 0, Vector2i(2, 2)), base_state.call(dummy_def, 1, Vector2i(3, 2)), false)
+	var pf_plain_def: Dictionary = pf_def.duplicate()
+	pf_plain_def.erase("meleeDmgPct")
+	var pf_plain: float = CombatRules.compute_damage_multiplier(base_state.call(pf_plain_def, 0, Vector2i(2, 2)), base_state.call(dummy_def, 1, Vector2i(3, 2)), false)
+	var mil_fresh: Dictionary = base_state.call(mil_def, 1, Vector2i(3, 2))
+	var mil_hit: Dictionary = mil_fresh.duplicate()
+	mil_hit["hit_this_round"] = true
+	var vs_fresh: float = CombatRules.compute_damage_multiplier(base_state.call(dummy_def, 0, Vector2i(2, 2)), mil_fresh, false)
+	var vs_hit: float = CombatRules.compute_damage_multiplier(base_state.call(dummy_def, 0, Vector2i(2, 2)), mil_hit, false)
+	var lion_army: Array = [{ "unitId": "celestial_lion", "count": 4 }, { "unitId": "imp_scout", "count": 30 }, { "unitId": "fey_stag", "count": 15 }]
+	var no_lion_army: Array = [{ "unitId": "titan_remnant", "count": 2 }, { "unitId": "imp_scout", "count": 30 }, { "unitId": "fey_stag", "count": 15 }]
+	var ok_up: bool = (
+		absf(pf_melee / pf_plain - 1.15) < 0.001
+		and absf(vs_fresh / vs_hit - 0.85) < 0.001
+		and int(loader.get_unit("bone_devil").get("luckBonus", 0)) == 10
+		and int(loader.get_unit("faerie_dragon").get("luckBonus", 0)) == 15
+		and BattleEngine.compute_army_morale(lion_army, loader) == BattleEngine.compute_army_morale(no_lion_army, loader) + 5
+	)
+	if ok_up:
+		passed += 1
+	else:
+		push_error("CombatTests FAILED: Unit passives (Pit Fiend / Militia / luck / morale) failed")
+		return false
+
 	print("✅ FATEHEX Automated Tests: %d/%d PASSED" % [passed, total])
 	return passed == total

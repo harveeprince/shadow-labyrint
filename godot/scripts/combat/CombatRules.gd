@@ -71,6 +71,15 @@ static func compute_damage_multiplier(
 		if m_pct != 0:
 			mod *= maxf(0.25, 1.0 + float(m_pct) / 100.0)
 
+	# Unit passives from game_data.json (Pit Fiend: +15% melee; Militia Shield Wall: -15% from first hit per round)
+	if not is_ranged:
+		var unit_melee_pct: int = int(atk_def.get("meleeDmgPct", 0))
+		if unit_melee_pct != 0:
+			mod *= 1.0 + float(unit_melee_pct) / 100.0
+	var first_hit_pct: int = int(def_def.get("firstHitReductionPct", 0))
+	if first_hit_pct > 0 and not bool(defender.get("hit_this_round", false)):
+		mod *= maxf(0.0, 1.0 - float(first_hit_pct) / 100.0)
+
 	var taken_pct: int = int(defender.get("dmg_taken_pct", 0))
 	if taken_pct != 0:
 		mod *= maxf(0.25, 1.0 + float(taken_pct) / 100.0)

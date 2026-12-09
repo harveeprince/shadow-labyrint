@@ -103,6 +103,7 @@ var blind_turns: int = 0
 var fortune_turns: int = 0
 var precision_turns: int = 0
 var active_rune: String = "" # "" | "fury" | "bastion" | "mana" (from Runic Altar arena hexes)
+var hit_this_round: bool = false # Militia Shield Wall: first physical hit each round is reduced
 
 
 func clear_all_effects() -> void:
@@ -215,7 +216,7 @@ func revive(new_count: int, new_top_hp: int) -> void:
 
 
 func get_effective_luck() -> int:
-	return clampi(bonus_luck + (35 if fortune_turns > 0 else 0), 0, 80)
+	return clampi(bonus_luck + int(def.get("luckBonus", 0)) + (35 if fortune_turns > 0 else 0), 0, 80)
 
 var _is_full_body: bool = false
 var _tex_idle: Texture2D = null
@@ -583,6 +584,7 @@ func to_rule_state() -> Dictionary:
 		"ammo": ammo,
 		"defending": defending,
 		"retaliated": retaliated_this_round,
+		"hit_this_round": hit_this_round,
 		"hero_atk": hero_atk,
 		"hero_def": hero_def,
 		"buff_atk": get_net_buff_atk(),

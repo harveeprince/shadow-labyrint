@@ -54,6 +54,7 @@
       "isRanged": false,
       "isFlying": false,
       "ammo": 0,
+      "firstHitReductionPct": 15,
       "ability": "Щитовий стрій: -15% урону від першої атаки в раунді"
     },
     {
@@ -159,7 +160,8 @@
       "isRanged": false,
       "isFlying": true,
       "ammo": 0,
-      "ability": "Політ, +1 до моралі союзників"
+      "moraleBonus": 5,
+      "ability": "Політ, +5% до шансу моралі всієї армії"
     },
     {
       "id": "titan_remnant",
@@ -266,6 +268,7 @@
       "isRanged": false,
       "isFlying": true,
       "ammo": 0,
+      "luckBonus": 10,
       "ability": "Політ, отруйне жало (+10% крит-шанс)"
     },
     {
@@ -330,6 +333,7 @@
       "isRanged": false,
       "isFlying": true,
       "ammo": 0,
+      "meleeDmgPct": 15,
       "ability": "Політ, пекельна аура (+15% урону в ближньому бою)"
     },
     {
@@ -415,6 +419,7 @@
       "isRanged": false,
       "isFlying": true,
       "ammo": 0,
+      "luckBonus": 15,
       "ability": "Політ, 45% опір магії, +15% шанс Удачі"
     },
     {
