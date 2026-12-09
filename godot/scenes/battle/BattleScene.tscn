@@ -343,6 +343,8 @@ theme_override_font_sizes/font_size = 12
 text = "📜 Лог бою"
 autowrap_mode = 2
 clip_text = true
+text_overrun_behavior = 3
+max_lines_visible = 5
 
 [node name="InspectorCard" type="PanelContainer" parent="HUD"]
 visible = false

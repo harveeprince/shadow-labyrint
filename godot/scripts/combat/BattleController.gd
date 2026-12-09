@@ -702,7 +702,7 @@ func _start_battle() -> void:
 	if MatchState.mode == "tutorial":
 		_play_tutorial_intro_banner()
 	else:
-		_set_log("🗺️ Арена: %s %s — %s" % [str(scenario["icon"]), str(scenario["name"]), str(scenario["desc"])])
+		_set_log("🗺️ Арена: %s %s" % [str(scenario["icon"]), str(scenario["name"])])
 
 
 func _has_melee_attack_target() -> bool:
@@ -3084,7 +3084,10 @@ func _on_feedback_save() -> void:
 
 
 func _set_log(msg: String) -> void:
-	log_label.text = msg
+	# The bottom bar has no room for long log lines (they got cut with "…"), and the same
+	# text is already shown in the mini log top-left, so the bottom label stays an empty spacer.
+	log_label.text = ""
+	log_label.tooltip_text = msg
 	_log_history.push_front(msg)
 	if _log_history.size() > 40:
 		_log_history.resize(40)
