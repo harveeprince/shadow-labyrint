@@ -200,7 +200,7 @@ func _render_step() -> void:
 
 	elif step >= 1 and step <= 7:
 		var tier_idx: int = step - 1
-		title_label.text = "%s — Пік Монстра Tier %d (1 з 2)" % [p_tag, step]
+		title_label.text = "%s — Вибір істоти: Рівень %d (1 з 2)" % [p_tag, step]
 		hint_label.text = "Клікни по картці монстра — миттєвий перехід на наступний тір!"
 		btn_next.visible = false
 
@@ -213,13 +213,17 @@ func _render_step() -> void:
 			var max_d: int = int(u.get("maxDmg", 2))
 			var role_s: String = ("🏹 Стрілець (%d стріл)" % int(u.get("ammo", 8))) if bool(u.get("isRanged", false)) else "⚔️ Ближній бій"
 			var move_s: String = "🦅 Літає" if bool(u.get("isFlying", false)) else "🥾 Наземний"
-			var txt: String = "%s (×%d)  •  Рівень %d\n%s  •  %s\n❤️ HP %d  •  💥 Урон %d–%d (стек: %d–%d)\n⚔️ Атака %d | 🛡️ Захист %d | 👟 Швидкість %d | ✨ Опір %d%%\n📜 %s" % [
+			var ability_s: String = str(u.get("ability", ""))
+			var mr: int = int(u.get("magicResist", 0))
+			# Don't repeat magic resist when the ability text already states it ("Опір магії 25%").
+			var mr_s: String = (" | ✨ Опір магії %d%%" % mr) if (mr > 0 and not ability_s.to_lower().contains("опір")) else ""
+			var txt: String = "%s (×%d)  •  Рівень %d\n%s  •  %s\n❤️ HP %d  •  💥 Урон %d–%d (стек: %d–%d)\n⚔️ Атака %d | 🛡️ Захист %d | 👟 Швидкість %d%s\n📜 %s" % [
 				str(u.get("name", "")), cnt, int(u.get("tier", 1)),
 				role_s, move_s,
 				int(u.get("hp", 10)), min_d, max_d, min_d * cnt, max_d * cnt,
 				int(u.get("attack", 5)), int(u.get("defense", 5)),
-				int(u.get("speed", 4)), int(u.get("magicResist", 0)),
-				str(u.get("ability", ""))
+				int(u.get("speed", 4)), mr_s,
+				ability_s
 			]
 			var card := _make_card_button(txt, "res://assets/units/%s.png" % u_id, false, 440, 340)
 			card.tooltip_text = "⚔️ Атака (%d): +5%% урону за кожну одиницю понад Захист цілі\n🛡️ Захист (%d): -3%% вхідного урону за одиницю понад Атаку ворога\n👟 Швидкість (%d): на скільки гексів ходить і порядок ходу в раунді\n✨ Опір магії (%d%%): на скільки зменшує урон від ворожих заклять" % [
@@ -457,7 +461,7 @@ func _rebuild_army_strip() -> void:
 			var u_tip: String = "T%d %s (×%d)" % [i + 1, str(u_def.get("name", uid)), cnt]
 			army_strip.add_child(_make_strip_slot(u_tex, "×%d" % cnt, u_tip, Color(0.76, 0.60, 0.28, 0.92), 50))
 		else:
-			army_strip.add_child(_make_strip_slot(null, "", "Слот армії Tier %d" % (i + 1), Color(0.32, 0.28, 0.22, 0.65), 50, "T%d" % (i + 1)))
+			army_strip.add_child(_make_strip_slot(null, "", "Слот армії: Рівень %d" % (i + 1), Color(0.32, 0.28, 0.22, 0.65), 50, "T%d" % (i + 1)))
 
 	# 3. Picked spells mini-squares (signature + chosen)
 	var sp_ids: Array[String] = []
