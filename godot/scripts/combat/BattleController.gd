@@ -841,7 +841,7 @@ func _show_pass_device_overlay() -> void:
 		return
 	pass_device_overlay = ColorRect.new()
 	pass_device_overlay.name = "PassDeviceOverlay"
-	pass_device_overlay.color = Color(0.02, 0.02, 0.03, 0.97)
+	pass_device_overlay.color = Color(0.02, 0.02, 0.03, 1.0)
 	pass_device_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	pass_device_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
 	$HUD.add_child(pass_device_overlay)
