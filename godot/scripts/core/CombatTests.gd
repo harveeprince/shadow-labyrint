@@ -281,6 +281,30 @@ static func run_all(hex_radius: float = 50.0, loader: DataLoader = null) -> bool
 	var bad_talent_code: String = "FH1-" + Marshalls.raw_to_base64(JSON.stringify({"h": "lyra", "a": ["human_militia"], "t": "not_an_array"}).to_utf8_buffer())
 	var bad_spell_code: String = "FH1-" + Marshalls.raw_to_base64(JSON.stringify({"h": "lyra", "a": ["human_militia"], "s": 123}).to_utf8_buffer())
 	var safe_stats: Dictionary = MatchState.resolve_build_stats({"heroId": "lyra", "talentIds": "bad", "spellIds": 42}, loader)
+	# Suspicious-but-well-formed codes (report N1/N2): string army, huge counts, duplicate tiers.
+	var string_army_code: String = "FH1-" + Marshalls.raw_to_base64(JSON.stringify({"h": "lyra", "a": ["pit_fiend"]}).to_utf8_buffer())
+	var huge_build: Dictionary = orig_b.duplicate(true)
+	(huge_build["army"] as Array)[6] = {"unitId": "pit_fiend", "count": 999}
+	var dup_build: Dictionary = orig_b.duplicate(true)
+	var dup_army: Array = []
+	for _i in range(7):
+		dup_army.append({"unitId": "pit_fiend", "count": 2})
+	dup_build["army"] = dup_army
+	var fake_hero_build: Dictionary = orig_b.duplicate(true)
+	fake_hero_build["heroId"] = "not_a_hero"
+	var extra_spells_build: Dictionary = orig_b.duplicate(true)
+	var all_spell_ids: Array = []
+	for sp in loader.raw_data.get("spells", []):
+		all_spell_ids.append(str(sp.get("id", "")))
+	extra_spells_build["spellIds"] = all_spell_ids
+	var ok_validation: bool = (
+		MatchState.decode_build_code(string_army_code).is_empty()
+		and MatchState.validate_build(dec_b, loader) == ""
+		and MatchState.validate_build(MatchState.decode_build_code(MatchState.encode_build_code(huge_build)), loader) != ""
+		and MatchState.validate_build(MatchState.decode_build_code(MatchState.encode_build_code(dup_build)), loader) != ""
+		and MatchState.validate_build(MatchState.decode_build_code(MatchState.encode_build_code(fake_hero_build)), loader) != ""
+		and MatchState.validate_build(MatchState.decode_build_code(MatchState.encode_build_code(extra_spells_build)), loader) != ""
+	)
 	var ok_bc: bool = (
 		b_code.begins_with("FH1-")
 		and str(dec_b.get("heroId", "")) == str(orig_b.get("heroId", ""))
@@ -290,6 +314,7 @@ static func run_all(hex_radius: float = 50.0, loader: DataLoader = null) -> bool
 		and MatchState.decode_build_code(bad_talent_code).is_empty()
 		and MatchState.decode_build_code(bad_spell_code).is_empty()
 		and not safe_stats.is_empty()
+		and ok_validation
 	)
 	if ok_bc:
 		passed += 1
@@ -351,6 +376,18 @@ static func run_all(hex_radius: float = 50.0, loader: DataLoader = null) -> bool
 		and int(lyra_alt.get("luck", 0)) == 10
 		and ProgressionSystem.ALT_PASSIVES.size() == 20
 	)
+	# Every hero in game data must have its own alt passive (report N3), and no stray ids.
+	var hero_ids: Dictionary = {}
+	for h in loader.raw_data.get("heroes", []):
+		var hid: String = str(h.get("id", ""))
+		hero_ids[hid] = true
+		if not ProgressionSystem.ALT_PASSIVES.has(hid):
+			push_error("CombatTests: hero '%s' has no alt passive" % hid)
+			ok_alt = false
+	for ap_id in ProgressionSystem.ALT_PASSIVES.keys():
+		if not hero_ids.has(str(ap_id)):
+			push_error("CombatTests: alt passive for unknown hero '%s'" % str(ap_id))
+			ok_alt = false
 	if ok_alt:
 		passed += 1
 	else:

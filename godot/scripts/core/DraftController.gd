@@ -67,7 +67,7 @@ func _init_player_draft(player_idx: int) -> void:
 		var offer_pair: Array = []
 		for u in pair:
 			var base_cnt: int = int(u.get("baseStack", 5))
-			var cnt: int = maxi(1, int(round(float(base_cnt) * randf_range(0.9, 1.18))))
+			var cnt: int = maxi(1, int(round(float(base_cnt) * randf_range(0.9, MatchState.MAX_STACK_MULT))))
 			offer_pair.append({ "unit": u, "count": cnt })
 		army_offers.append(offer_pair)
 

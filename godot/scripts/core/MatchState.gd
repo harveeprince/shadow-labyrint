@@ -6,6 +6,8 @@ extends RefCounted
 
 const DRAFT_SPELL_PICKS: int = 3 # + 1 hero signature spell = 4 spells total
 const DRAFT_TALENT_PICKS: int = 2
+const ARMY_SLOTS: int = 7           # one stack per tier T1..T7
+const MAX_STACK_MULT: float = 1.18  # draft offers roll baseStack * [0.9, 1.18]
 
 static var mode: String = "ai"             # "ai" | "hotseat" | "quick3v3" | "tutorial"
 static var arena_scenario: String = "ruins" # "random" | "ruins" | "pass" | "plains" | "altar"
@@ -85,19 +87,22 @@ static func decode_build_code(code: String) -> Dictionary:
 		return {}
 	var raw_army: Array = c["a"] as Array
 	var clean_army: Array = []
+	if raw_army.size() > ARMY_SLOTS:
+		return {}
 	for item_v in raw_army:
-		if typeof(item_v) == TYPE_STRING:
-			var uid_s: String = str(item_v).strip_edges()
-			if uid_s == "":
-				return {}
-			clean_army.append(uid_s)
-		elif typeof(item_v) == TYPE_DICTIONARY:
-			var item_d: Dictionary = item_v as Dictionary
-			if typeof(item_d.get("unitId")) != TYPE_STRING or str(item_d.get("unitId", "")).is_empty():
-				return {}
-			clean_army.append(item_d)
-		else:
+		# Battle code expects { unitId, count } dictionaries: bare strings would crash at battle start.
+		if typeof(item_v) != TYPE_DICTIONARY:
 			return {}
+		var item_d: Dictionary = item_v as Dictionary
+		if typeof(item_d.get("unitId")) != TYPE_STRING or str(item_d.get("unitId", "")).strip_edges().is_empty():
+			return {}
+		var cnt_v: Variant = item_d.get("count")
+		if typeof(cnt_v) != TYPE_INT and typeof(cnt_v) != TYPE_FLOAT:
+			return {}
+		var cnt_f: float = float(cnt_v)
+		if cnt_f != floorf(cnt_f) or cnt_f < 1.0:
+			return {}
+		clean_army.append({ "unitId": str(item_d["unitId"]).strip_edges(), "count": int(cnt_f) })
 	if clean_army.is_empty():
 		return {}
 
@@ -130,6 +135,72 @@ static func decode_build_code(code: String) -> Dictionary:
 		"artifactSetId": str(art_val),
 		"talentIds": clean_talents
 	}
+
+
+## Checks a decoded friend build against the draft rules: known hero, 7 stacks with
+## one per tier T1..T7, count <= baseStack * MAX_STACK_MULT, up to 4 unique known spells,
+## up to 2 unique known talents, known artifact set. Returns "" when valid, otherwise
+## a short reason in Ukrainian for the UI.
+static func validate_build(build: Dictionary, loader: DataLoader) -> String:
+	if build.is_empty() or loader == null:
+		return "порожній код"
+	if loader.get_hero(str(build.get("heroId", ""))).is_empty():
+		return "невідомий герой"
+	var army_v: Variant = build.get("army", [])
+	if typeof(army_v) != TYPE_ARRAY:
+		return "армія пошкоджена"
+	var army: Array = army_v as Array
+	if army.size() != ARMY_SLOTS:
+		return "армія має містити 7 стеків"
+	var seen_tiers: Dictionary = {}
+	for slot_v in army:
+		if typeof(slot_v) != TYPE_DICTIONARY:
+			return "армія пошкоджена"
+		var slot: Dictionary = slot_v as Dictionary
+		var u: Dictionary = loader.get_unit(str(slot.get("unitId", "")))
+		if u.is_empty():
+			return "невідомий юніт"
+		var tier: int = int(u.get("tier", 0))
+		if tier < 1 or tier > ARMY_SLOTS or seen_tiers.has(tier):
+			return "по одному стеку на кожен рівень"
+		seen_tiers[tier] = true
+		var cnt: int = int(slot.get("count", 0))
+		var max_cnt: int = max_stack_count(u)
+		if cnt < 1 or cnt > max_cnt:
+			return "завелика кількість у стеку"
+	var spells_v: Variant = build.get("spellIds", [])
+	if typeof(spells_v) != TYPE_ARRAY:
+		return "закляття пошкоджені"
+	var spells: Array = spells_v as Array
+	if spells.size() > DRAFT_SPELL_PICKS + 1:
+		return "забагато заклять"
+	var seen_spells: Dictionary = {}
+	for sid_v in spells:
+		var sid: String = str(sid_v)
+		if loader.get_spell(sid).is_empty() or seen_spells.has(sid):
+			return "некоректні закляття"
+		seen_spells[sid] = true
+	var talents_v: Variant = build.get("talentIds", [])
+	if typeof(talents_v) != TYPE_ARRAY:
+		return "таланти пошкоджені"
+	var talents: Array = talents_v as Array
+	if talents.size() > DRAFT_TALENT_PICKS:
+		return "забагато талантів"
+	var seen_talents: Dictionary = {}
+	for tid_v in talents:
+		var tid: String = str(tid_v)
+		if loader.get_talent(tid).is_empty() or seen_talents.has(tid):
+			return "некоректні таланти"
+		seen_talents[tid] = true
+	var art_id: String = str(build.get("artifactSetId", ""))
+	if art_id != "" and loader.get_artifact_set(art_id).is_empty():
+		return "невідомий набір артефактів"
+	return ""
+
+
+static func max_stack_count(unit_def: Dictionary) -> int:
+	var base_cnt: int = int(unit_def.get("baseStack", 5))
+	return maxi(1, int(round(float(base_cnt) * MAX_STACK_MULT)))
 
 
 static func pick_random(items: Array, count: int) -> Array:

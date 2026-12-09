@@ -10,6 +10,7 @@ static func load_stats() -> Dictionary:
 	var def_stats: Dictionary = {
 		"wins": 0,
 		"losses": 0,
+		"draws": 0,
 		"streak": 0,
 		"best_streak": 0,
 		"hero_picks": {}
@@ -30,9 +31,12 @@ static func load_stats() -> Dictionary:
 	return d
 
 
-static func record_match(won: bool, hero_id: String) -> Dictionary:
+static func record_match(won: bool, hero_id: String, is_draw: bool = false) -> Dictionary:
 	var st: Dictionary = load_stats()
-	if won:
+	if is_draw:
+		st["draws"] = int(st.get("draws", 0)) + 1
+		st["streak"] = 0
+	elif won:
 		st["wins"] = int(st["wins"]) + 1
 		st["streak"] = int(st["streak"]) + 1
 		st["best_streak"] = maxi(int(st["best_streak"]), int(st["streak"]))

@@ -81,23 +81,23 @@ const ALT_PASSIVES: Dictionary = {
 	"xavian": { "name": "Залізна Стіна", "desc": "+20% Опір магії і +1 Захист замість чистої броні", "magic_resist": 20, "defense": 1 },
 	"celine": { "name": "Вогняна Покара", "desc": "+20% сили заклять Вогню і +2 Сила магії замість бонусу зцілення", "school_bonus_school": "fire", "school_bonus_pct": 20, "spell_power": 2 },
 	"draken": { "name": "Вогняний Клинок", "desc": "+15% урон у ближньому бою і +2 Атака замість бонусу магії Вогню", "melee_dmg_pct": 15, "attack": 2 },
-	"aria": { "name": "Крижана Стріла", "desc": "+15% урон стрільців і +15% магія Води", "ranged_dmg_pct": 15, "school_bonus_school": "water", "school_bonus_pct": 15 },
+	"ragnar": { "name": "Лють Падшого", "desc": "+18% урон у ближньому бою і +2 Атака замість звичайного ближнього бонусу", "melee_dmg_pct": 18, "attack": 2 },
 	# Tieflings
 	"asmodeus": { "name": "Пекельний Натиск", "desc": "+1 Швидкість і +15% урон у ближньому бою замість бонусу Вогню", "speed": 1, "melee_dmg_pct": 15 },
-	"malakor": { "name": "Арканіст Безодні", "desc": "+40 мани і +20% сили заклять Землі", "bonus_mana": 40, "school_bonus_school": "earth", "school_bonus_pct": 20 },
-	"vespera": { "name": "Тіньовий Удар", "desc": "+20% Удача і +2 Атака замість магічного фокусу", "luck": 20, "attack": 2 },
+	"vira": { "name": "Тіньовий Удар", "desc": "+20% Удача і +2 Атака замість магічного фокусу", "luck": 20, "attack": 2 },
 	"zarok": { "name": "Око Безодні", "desc": "+20% урон стрільців і +10% Удача замість ближнього натиску", "ranged_dmg_pct": 20, "luck": 10 },
 	"lilith": { "name": "Льодовий Щит", "desc": "+25% Опір магії і +2 Захист замість проклять", "magic_resist": 25, "defense": 2 },
 	# Elves
-	"sylvara": { "name": "Місячний Залп", "desc": "+20% урон стрільців і +10% Удача", "ranged_dmg_pct": 20, "luck": 10 },
+	"talorin": { "name": "Місячний Залп", "desc": "+20% урон стрільців і +10% Удача", "ranged_dmg_pct": 20, "luck": 10 },
 	"eldrin": { "name": "Швидкий Клинок", "desc": "+1 Швидкість і +15% урон у ближньому бою замість стрільби", "speed": 1, "melee_dmg_pct": 15 },
 	"liriel": { "name": "Заклинателька Фей", "desc": "+20% сили заклять Повітря і +30 мани", "school_bonus_school": "air", "school_bonus_pct": 20, "bonus_mana": 30 },
-	"feyra": { "name": "Жива Броня", "desc": "-10% вхідного фізичного урону і +15% Опір магії", "dmg_taken_pct": -10, "magic_resist": 15 },
+	"virian": { "name": "Тіньовий Стрибок", "desc": "+15% Удача і +10% урон у ближньому бою", "luck": 15, "melee_dmg_pct": 10 },
 	"celesta": { "name": "Прискорення Часу", "desc": "+1 Швидкість і +20% сили заклять Води", "speed": 1, "school_bonus_school": "water", "school_bonus_pct": 20 },
 	# Dwarves
 	"durgan": { "name": "Коваль Грому", "desc": "+20% сили заклять Землі і +2 Сила магії", "school_bonus_school": "earth", "school_bonus_pct": 20, "spell_power": 2 },
 	"torgar": { "name": "Рунний Захист", "desc": "+25% Опір магії і -10% вхідного фізичного урону", "magic_resist": 25, "dmg_taken_pct": -10 },
-	"brynja": { "name": "Молот Глибин", "desc": "+18% урон у ближньому бою і +2 Атака", "melee_dmg_pct": 18, "attack": 2 },
+	"brinn": { "name": "Жива Броня", "desc": "-10% вхідного фізичного урону і +15% Опір магії замість Захисту", "dmg_taken_pct": -10, "magic_resist": 15 },
+	"flori": { "name": "Самоцвітний Арканіст", "desc": "+40 мани і +20% сили заклять Землі замість опору магії", "bonus_mana": 40, "school_bonus_school": "earth", "school_bonus_pct": 20 },
 	"krag": { "name": "Стрілець Гір", "desc": "+20% урон стрільців і +2 Захист замість ближнього бою", "ranged_dmg_pct": 20, "defense": 2 },
 	"zinda": { "name": "Гімн Відновлення", "desc": "+30% ефективності зцілення і +30 мани", "heal_pct": 30, "bonus_mana": 30 }
 }

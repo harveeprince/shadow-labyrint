@@ -388,7 +388,10 @@ func _show_hero_inspector(side: int) -> void:
 	var faction_ua: Dictionary = { "humans": "Люди", "tieflings": "Тіфлінги", "elves": "Ельфи", "dwarves": "Гноми" }
 	var fac_txt: String = str(faction_ua.get(str(h_def.get("faction", "")), "Фракція"))
 	var h_title: String = str(h_def.get("title", "Герой"))
-	var passive_txt: String = str(h_def.get("passive", "—"))
+	var passive_txt: String = str(h_def.get("passiveDesc", "—"))
+	if bool(bld.get("useAltPassive", false)):
+		var alt_p: Dictionary = ProgressionSystem.get_hero_alt_passive(hero_id)
+		passive_txt = "%s: %s" % [str(alt_p.get("name", "")), str(alt_p.get("desc", ""))]
 
 	var art_id: String = str(bld.get("artifactSetId", ""))
 	var art_txt: String = "немає"
@@ -1094,16 +1097,11 @@ func _start_new_round(is_first: bool) -> void:
 		round_num += 1
 		if round_num > MAX_ROUNDS:
 			winner = 2 # Draw / Stalemate cap
+			round_num = MAX_ROUNDS
 			active_unit = null
 			status_label.text = "⚖️ НІЧИЯ! Досягнуто ліміт %d раундів." % MAX_ROUNDS
-			end_title.text = "⚖️ НІЧИЯ (Ліміт раундів)"
-			end_stats.text = "Бій досяг максимального ліміту (%d раундів)." % MAX_ROUNDS
-			btn_copy_build.visible = (MatchState.mode != "tutorial") and not side_builds[0].is_empty()
-			btn_new_draft.visible = (MatchState.mode != "tutorial")
-			turn_order_bg.visible = false
-			spell_bar.visible = false
-			$HUD/MiniLogBg.visible = false
-			end_overlay.visible = true
+			# Same path as win/loss so the draw is recorded in stats, quests, Glory and replay (report N6).
+			_show_end_overlay(2)
 			return
 	side_cast_this_round = [false, false]
 	var p1_held_rune_this_round: bool = false
@@ -1285,7 +1283,11 @@ func _show_end_overlay(win_side: int) -> void:
 			else:
 				p2_stacks += 1
 				p2_units += u.count
-	if win_side == 0:
+	var is_draw: bool = win_side == 2
+	if is_draw:
+		end_title.text = "⚖️ НІЧИЯ (Ліміт раундів)"
+		end_title.add_theme_color_override("font_color", Color(0.92, 0.86, 0.66))
+	elif win_side == 0:
 		SoundFX.play(self, "victory", -3.0, 0.0)
 		if MatchState.mode == "tutorial":
 			MatchState.mark_tutorial_completed()
@@ -1318,7 +1320,7 @@ func _show_end_overlay(win_side: int) -> void:
 	var reward_block: String = ""
 	if MatchState.mode != "tutorial" and MatchState.mode != "hotseat" and not MatchState.is_automated_test_runner(get_tree()):
 		var p1_hid: String = str(side_stats[0].get("hero_id", ""))
-		PlayerStats.record_match(win_side == 0, p1_hid)
+		PlayerStats.record_match(win_side == 0, p1_hid, is_draw)
 		var telem: Dictionary = {
 			"spells_cast": p1_spells_cast,
 			"melee_hits": p1_melee_hits,
@@ -2471,11 +2473,11 @@ func _spawn_lightning_vfx(target_pos: Vector2) -> void:
 	var line: Line2D = Line2D.new()
 	line.width = 5.0
 	line.default_color = Color(0.65, 0.92, 1.0, 1.0)
-	var top: Vector2 = target_pos + Vector2(randf_range(-24, 24), -380)
+	var top: Vector2 = target_pos + Vector2(SoundFX._rng().randf_range(-24, 24), -380)
 	var pts: PackedVector2Array = PackedVector2Array([top])
 	for i in range(1, 7):
 		var t: float = float(i) / 7.0
-		var pt: Vector2 = top.lerp(target_pos + Vector2(0, -40), t) + Vector2(randf_range(-22, 22), 0)
+		var pt: Vector2 = top.lerp(target_pos + Vector2(0, -40), t) + Vector2(SoundFX._rng().randf_range(-22, 22), 0)
 		pts.append(pt)
 	pts.append(target_pos + Vector2(0, -32))
 	line.points = pts

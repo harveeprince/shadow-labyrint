@@ -292,7 +292,7 @@ func setup(p_def: Dictionary, p_side: int, p_cell: Vector2i, p_count: int, hex_r
 	initial_count = p_count
 	top_hp = int(p_def.get("hp", 10))
 	ammo = int(p_def.get("ammo", 0))
-	_idle_phase = randf() * TAU
+	_idle_phase = SoundFX._rng().randf() * TAU
 
 	position = HexMath.hex_to_iso(cell, hex_radius)
 	_apply_depth_scale(float(cell.y))
