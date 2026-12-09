@@ -91,9 +91,12 @@ static func ensure_ambient_music(host: Node) -> void:
 	var p: AudioStreamPlayer = AudioStreamPlayer.new()
 	p.name = "FatehexAmbientMusic"
 	p.stream = _get_ambient_music_stream()
-	root_node.add_child(p)
 	_music_player = p
-	_apply_music_volume()
+	# The root is still busy adding the first scene's children while MainMenu._ready runs,
+	# so a direct add_child fails and play() errors out (no menu music). Defer it and
+	# start playback once the player is actually in the tree.
+	p.tree_entered.connect(func() -> void: _apply_music_volume(), CONNECT_ONE_SHOT)
+	root_node.add_child.call_deferred(p)
 
 
 static func _get_ambient_music_stream() -> AudioStreamWAV:
