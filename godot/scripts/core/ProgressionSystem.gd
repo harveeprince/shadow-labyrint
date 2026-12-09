@@ -158,6 +158,7 @@ static func set_progressive_unlock_mode(enabled: bool) -> void:
 
 
 static func get_glory_level(glory_xp: int) -> int:
+	@warning_ignore("integer_division") # intended: whole levels only
 	return clampi(1 + int(glory_xp / GLORY_PER_LEVEL), 1, MAX_GLORY_LEVEL)
 
 

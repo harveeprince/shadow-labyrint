@@ -21,7 +21,6 @@ void fragment() {
 
 static var _circle_shader: Shader = null
 static var _walk_shader: Shader = null
-static var _ranged_icon_tex: ImageTexture = null
 static var _global_popup_seq: int = 0
 static var anim_speed: float = 1.0 # 1.0 or 2.0 (safe tween/timer speed multiplier)
 
