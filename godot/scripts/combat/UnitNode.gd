@@ -226,6 +226,13 @@ var _tex_death: Texture2D = null
 var _tex_walk: Array[Texture2D] = []
 
 var _visual_root: Node2D
+const BADGE_Z: int = 28
+
+
+## Fade this unit's sprite (not its badges) when it stands in front of the unit in focus.
+func set_occluding(val: bool) -> void:
+	if _visual_root:
+		_visual_root.modulate.a = 0.42 if (val and count > 0) else 1.0
 var _sprite: Sprite2D = null
 var _anim_sprite: AnimatedSprite2D = null
 var _walk_mat: ShaderMaterial = null
@@ -505,6 +512,13 @@ func _build_visuals() -> void:
 	_status_label.add_theme_color_override("font_outline_color", Color.BLACK)
 	_status_label.add_theme_constant_override("outline_size", 2)
 	add_child(_status_label)
+
+	# Stack count, HP bar, ranged and status badges draw above ALL units (absolute z),
+	# so a big creature standing in front no longer hides its neighbour's numbers.
+	for badge_v in [_hp_bg, _hp_fill, _pill_bg, _count_label, _ranged_badge, _status_bg, _status_label]:
+		if badge_v != null:
+			(badge_v as CanvasItem).z_as_relative = false
+			(badge_v as CanvasItem).z_index = BADGE_Z
 
 	# Floating bouncing pointer above active unit's head (bold bright yellow so you ALWAYS spot whose turn it is!)
 	_active_arrow = Label.new()
