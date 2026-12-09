@@ -451,8 +451,8 @@ func _show_inspector_at_screen_pos(screen_pos: Vector2) -> void:
 	var local_pos: Vector2 = board.to_local(world_pos)
 	var cell: Vector2i = HexMath.iso_to_hex(local_pos, board.hex_radius)
 	var u: UnitNode = _get_unit_at(cell, true)
-	if u == null:
-		return
+	if u == null or not u.visible:
+		return # hidden units (hot-seat P1 army during P2 deploy) must not be inspectable
 	var d: Dictionary = u.def
 	var st: Dictionary = u.to_rule_state()
 	var total_atk: int = int(d.get("attack", 8)) + int(st["hero_atk"]) + int(st["buff_atk"])
@@ -702,7 +702,7 @@ func _start_battle() -> void:
 	if MatchState.mode == "tutorial":
 		_play_tutorial_intro_banner()
 	else:
-		_set_log("🗺️ Арена: %s %s — %s" % [str(scenario["icon"]), str(scenario["name"]), str(scenario["desc"])])
+		_set_log("🗺️ Арена: %s %s" % [str(scenario["icon"]), str(scenario["name"])])
 
 
 func _has_melee_attack_target() -> bool:
@@ -811,7 +811,10 @@ func _on_start_battle_pressed() -> void:
 		return
 	if MatchState.mode == "hotseat" and deploy_side == 0:
 		_enter_deploy_phase(1)
+		_show_pass_device_overlay()
 		return
+	_hide_pass_device_overlay()
+	_set_side_units_visible(0, true)
 	is_deploying = false
 	deploy_selected_unit = null
 	board.deploy_cells.clear()
@@ -824,6 +827,62 @@ func _on_start_battle_pressed() -> void:
 		hero_names[0], int(p1_s.get("attack", 0)), int(p1_s.get("defense", 0)), int(p1_s.get("spell_power", 4)), art_info
 	])
 	_start_new_round(true)
+
+
+var pass_device_overlay: ColorRect = null
+
+
+## Hot-seat: hide Player 1's army and ask to hand the device over, so Player 2
+## doesn't see where Player 1 deployed. P1 units reappear when the battle starts.
+func _show_pass_device_overlay() -> void:
+	_set_side_units_visible(0, false)
+	if pass_device_overlay != null and is_instance_valid(pass_device_overlay):
+		pass_device_overlay.visible = true
+		return
+	pass_device_overlay = ColorRect.new()
+	pass_device_overlay.name = "PassDeviceOverlay"
+	pass_device_overlay.color = Color(0.02, 0.02, 0.03, 1.0)
+	pass_device_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	pass_device_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
+	$HUD.add_child(pass_device_overlay)
+	var center: CenterContainer = CenterContainer.new()
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	pass_device_overlay.add_child(center)
+	var box: VBoxContainer = VBoxContainer.new()
+	box.add_theme_constant_override("separation", 22)
+	box.alignment = BoxContainer.ALIGNMENT_CENTER
+	center.add_child(box)
+	var title: Label = Label.new()
+	title.text = "📱 Передай пристрій Гравцю 2"
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.add_theme_font_size_override("font_size", 34)
+	title.add_theme_color_override("font_color", Color(1.0, 0.86, 0.45))
+	box.add_child(title)
+	var sub: Label = Label.new()
+	sub.text = "%s, твоя черга розставляти армію.\nРозстановку Гравця 1 приховано." % hero_names[1]
+	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	sub.add_theme_font_size_override("font_size", 20)
+	box.add_child(sub)
+	var btn: Button = Button.new()
+	btn.text = "✋ Я Гравець 2, почати"
+	btn.custom_minimum_size = Vector2(320, 72)
+	btn.add_theme_font_size_override("font_size", 22)
+	btn.pressed.connect(func() -> void:
+		SoundFX.play(self, "click")
+		_hide_pass_device_overlay()
+	)
+	box.add_child(btn)
+
+
+func _hide_pass_device_overlay() -> void:
+	if pass_device_overlay != null and is_instance_valid(pass_device_overlay):
+		pass_device_overlay.visible = false
+
+
+func _set_side_units_visible(side: int, vis: bool) -> void:
+	for u in units:
+		if u.side == side:
+			u.visible = vis
 
 
 func _setup_quick_3v3_battle() -> void:
@@ -3025,7 +3084,10 @@ func _on_feedback_save() -> void:
 
 
 func _set_log(msg: String) -> void:
-	log_label.text = msg
+	# The bottom bar has no room for long log lines (they got cut with "…"), and the same
+	# text is already shown in the mini log top-left, so the bottom label stays an empty spacer.
+	log_label.text = ""
+	log_label.tooltip_text = msg
 	_log_history.push_front(msg)
 	if _log_history.size() > 40:
 		_log_history.resize(40)
