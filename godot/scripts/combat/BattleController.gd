@@ -148,7 +148,6 @@ func _ready() -> void:
 		tutorial_bar.visible = false
 		$HUD/MiniLogBg.visible = true
 	)
-	$HUD/BottomBar/BtnRestart.pressed.connect(_start_battle)
 	$HUD/BottomBar/BtnFeedback.pressed.connect(_open_feedback_modal)
 	$HUD/BottomBar/BtnMenu.pressed.connect(_open_pause_menu)
 
