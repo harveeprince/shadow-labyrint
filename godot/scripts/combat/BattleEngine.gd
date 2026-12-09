@@ -55,11 +55,16 @@ static func compute_army_morale(army: Array, loader: DataLoader) -> int:
 	var max_same: int = 0
 	for v in counts.values():
 		max_same = maxi(max_same, int(v))
+	var base: int = 8
 	if max_same >= 6:
-		return 18
-	if max_same >= 4:
-		return 12
-	return 8
+		base = 18
+	elif max_same >= 4:
+		base = 12
+	# Unit passives like Celestial Lion add flat morale chance for the whole army
+	var bonus: int = 0
+	for slot_v in army:
+		bonus += int(loader.get_unit(str((slot_v as Dictionary).get("unitId", ""))).get("moraleBonus", 0))
+	return base + bonus
 
 
 static func is_morale_immune(unit_def: Dictionary) -> bool:
@@ -85,6 +90,7 @@ func _add_unit(unit_id: String, side: int, cell: Vector2i, cnt: int, loader: Dat
 		"waited": false,
 		"defending": false,
 		"retaliated": false,
+		"hit_this_round": false,
 		"morale_used": false,
 		"hero_atk": int(st.get("attack", 0)),
 		"hero_def": int(st.get("defense", 0)),
@@ -92,7 +98,7 @@ func _add_unit(unit_id: String, side: int, cell: Vector2i, cnt: int, loader: Dat
 		"melee_dmg_pct": int(st.get("melee_dmg_pct", 0)),
 		"ranged_dmg_pct": int(st.get("ranged_dmg_pct", 0)),
 		"dmg_taken_pct": int(st.get("dmg_taken_pct", 0)),
-		"luck": int(st.get("luck", 0)),
+		"luck": int(st.get("luck", 0)) + int(d.get("luckBonus", 0)),
 		"blind_turns": 0,
 		"curse_turns": 0
 	})
@@ -132,6 +138,7 @@ func get_next_actor() -> Dictionary:
 				u["waited"] = false
 				u["defending"] = false
 				u["retaliated"] = false
+				u["hit_this_round"] = false
 				u["morale_used"] = false
 				unacted.append(u)
 
@@ -174,6 +181,7 @@ func _apply_hit(attacker: Dictionary, defender: Dictionary, is_ranged: bool) -> 
 	var can_ret: bool = CombatRules.will_retaliate(attacker["def"] as Dictionary, defender, is_ranged)
 	var dmg: int = _roll_damage(attacker, defender, is_ranged, false)
 	defender["blind_turns"] = 0
+	defender["hit_this_round"] = true
 	var max_hp: int = int((defender["def"] as Dictionary).get("hp", 10))
 	var res: Dictionary = CombatRules.calculate_stack_kills(int(defender["count"]), int(defender["top_hp"]), max_hp, dmg)
 	defender["count"] = int(res["new_count"])
@@ -182,6 +190,7 @@ func _apply_hit(attacker: Dictionary, defender: Dictionary, is_ranged: bool) -> 
 	if int(defender["count"]) > 0 and int(attacker["count"]) > 0 and can_ret:
 		defender["retaliated"] = true
 		var ret_dmg: int = _roll_damage(defender, attacker, false, true)
+		attacker["hit_this_round"] = true
 		var atk_hp: int = int((attacker["def"] as Dictionary).get("hp", 10))
 		var r_res: Dictionary = CombatRules.calculate_stack_kills(int(attacker["count"]), int(attacker["top_hp"]), atk_hp, ret_dmg)
 		attacker["count"] = int(r_res["new_count"])

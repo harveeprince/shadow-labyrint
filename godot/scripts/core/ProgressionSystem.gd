@@ -385,14 +385,16 @@ static func record_battle_result(
 	var daily_score: int = 0
 	if is_daily:
 		daily_score = compute_daily_score(won, rounds, surviving_stacks)
-		if won:
-			glory_gain += 60
 		var recs: Dictionary = p.get("daily_records", {})
 		var prev_rec: Dictionary = (recs[ds] as Dictionary) if (recs.has(ds) and typeof(recs[ds]) == TYPE_DICTIONARY) else {}
-		if prev_rec.is_empty() or daily_score > int(prev_rec.get("score", 0)):
+		var already_won_today: bool = bool(prev_rec.get("won", false))
+		# Daily win bonus only once per day, otherwise replaying the Daily farms Glory.
+		if won and not already_won_today:
+			glory_gain += 60
+		if prev_rec.is_empty() or daily_score > int(prev_rec.get("score", 0)) or (won and not already_won_today):
 			recs[ds] = {
-				"won": won or bool(prev_rec.get("won", false)),
-				"score": daily_score,
+				"won": won or already_won_today,
+				"score": maxi(daily_score, int(prev_rec.get("score", 0))),
 				"rounds": rounds,
 				"survivors": surviving_stacks
 			}

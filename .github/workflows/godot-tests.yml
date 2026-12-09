@@ -22,5 +22,5 @@ jobs:
       - name: Import Godot project resources (strict)
         run: godot --headless --path godot --import
 
-      - name: Run FATEHEX Logic Tests (19/19) + Full Deterministic Sim + Scene Smoke-Tests
+      - name: Run FATEHEX Logic Tests (20/20) + Full Deterministic Sim + Scene Smoke-Tests
         run: godot --headless --path godot --script res://scripts/core/RunTestsHeadless.gd
