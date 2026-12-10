@@ -1430,8 +1430,13 @@ func _check_winner() -> bool:
 	return false
 
 
+## Reward rows for the end screen: [label, value]; label "" = a note line.
+var _end_rows: Array = []
+
+
 func _show_end_overlay(win_side: int) -> void:
 	BattleSave.clear()
+	_end_rows.clear()
 	var p1_stacks: int = 0
 	var p1_units: int = 0
 	var p2_stacks: int = 0
@@ -1505,6 +1510,18 @@ func _show_end_overlay(win_side: int) -> void:
 			opened_now.append_array(ProgressionSystem.unlocks_at_level(lv, loader))
 		if not opened_now.is_empty():
 			reward_block += "\n🔓 Відкрито для нагород Походу: " + ", ".join(opened_now)
+		var glory_val: String = "+%d" % int(rew["glory_gain"])
+		if int(rew["new_glory_lvl"]) > int(rew["prev_glory_lvl"]):
+			glory_val += " · рівень %d!" % int(rew["new_glory_lvl"])
+		_end_rows.append(["Слава", glory_val])
+		var hero_val: String = "+%d" % int(rew["hero_xp_gain"])
+		if int(rew["new_mastery_lvl"]) > int(rew["prev_mastery_lvl"]):
+			hero_val += " · майстерність %d!" % int(rew["new_mastery_lvl"])
+		_end_rows.append(["Досвід героя", hero_val])
+		if not opened_now.is_empty():
+			_end_rows.append(["", "Відкрито для нагород Походу: " + ", ".join(opened_now)])
+		for q_v in (rew.get("completed_quests", []) as Array):
+			_end_rows.append(["", "Завдання виконано: " + str(q_v)])
 		var cq: Array = rew.get("completed_quests", [])
 		if not cq.is_empty():
 			reward_block += "\n✅ Завдання: " + ", ".join(cq)
@@ -1514,6 +1531,7 @@ func _show_end_overlay(win_side: int) -> void:
 				MatchState.daily_challenge, win_side == 0, d_score, round_num, p1_stacks
 			)
 			reward_block += "\n📅 Денний виклик — Очки: %d" % d_score
+			_end_rows.append(["Денний виклик", "%d очок" % d_score])
 
 	end_stats.text = "⏱️ Час: %s  •  Раундів: %d  •  🔮 Заклять: %d  •  🎲 Seed: #%d\n%s\n⚔️ Шкода: %d vs %d  •  💚 Зцілення: %d vs %d\n☠️ Знищено стеків: %d vs %d\n%s: %s (%s)  |  %s: %s (%s)%s\n💾 Повтор збережено: %s" % [
 		dur_str, round_num, spells_cast_count, current_match_seed,
@@ -1539,6 +1557,7 @@ func _show_end_overlay(win_side: int) -> void:
 	btn_rematch.visible = not is_run # no retries inside a run: losses must matter
 	if is_run:
 		btn_copy_build.visible = false
+	_build_end_sheet(win_side, dur_str, mvp_name, mvp_dmg, mvp_kills, p1_stacks, p1_units, p2_stacks, p2_units, replay_path.get_file())
 	end_overlay.visible = true
 	if MatchState.mode == "tutorial" and win_side == 0 and not MatchState.is_automated_test_runner(get_tree()):
 		_auto_return_to_menu_after_tutorial()
@@ -3375,6 +3394,19 @@ func _apply_run_result(won: bool) -> String:
 		if u.side == 0 and u.count > 0:
 			survivors.append({ "unitId": u.unit_id, "count": u.count })
 	var res: Dictionary = RunState.finish_battle(won, survivors, round_num)
+	var run_val: String = "бій %d з %d · загинуло %d" % [int(RunState.data.get("battles_won", 0)), RunState.total_battles(), int(res.get("lost_units", 0))]
+	if int(res.get("gold", 0)) > 0:
+		run_val += " · +%d золота" % int(res["gold"])
+	_end_rows.append(["Похід", run_val])
+	if str(res.get("floor_cleared", "")) != "":
+		_end_rows.append(["Поверх пройдено", "%s +%d Слави" % [str(res["floor_cleared"]), int(res.get("floor_glory", 0))]])
+	match str(res.get("status", "")):
+		"won": _end_rows.append(["", "🏆 Лабіринт пройдено!"])
+		"lost": _end_rows.append(["", "Похід завершено: армія не встояла."])
+	if RunState.is_weekly() and str(res.get("status", "")) != "active":
+		_end_rows.append(["Тижневий виклик", "%d очок" % int(RunState.data.get("weekly_score", 0))])
+	if RunState.has_pending_reward():
+		_end_rows.append(["", "🎁 На мапі чекає нагорода на вибір"])
 	var line: String = "\n🗺️ Похід: пройдено боїв %d / %d  •  загинуло наших: %d" % [
 		int(RunState.data.get("battles_won", 0)), RunState.total_battles(), int(res.get("lost_units", 0))
 	]
@@ -3396,3 +3428,168 @@ func _apply_run_result(won: bool) -> String:
 	if RunState.is_weekly() and str(res.get("status", "")) != "active":
 		line += "\n🗓️ Тижневий виклик: %d очок" % int(RunState.data.get("weekly_score", 0))
 	return line
+
+
+# ───────────────────────── end screen look ─────────────────────────
+
+## End screen in the menu's style: big title, battle numbers side by side, a rewards block,
+## the main button first. The old one-line texts stay in end_title/end_stats (hidden).
+func _build_end_sheet(win_side: int, dur_str: String, mvp_name: String, mvp_dmg: int, mvp_kills: int,
+		p1_stacks: int, p1_units: int, p2_stacks: int, p2_units: int, replay_file: String) -> void:
+	var vbox: VBoxContainer = end_title.get_parent() as VBoxContainer
+	var card: PanelContainer = vbox.get_parent() as PanelContainer
+	var old: Node = vbox.get_node_or_null("EndSheet")
+	if old != null:
+		vbox.remove_child(old)
+		old.queue_free()
+	card.custom_minimum_size = Vector2(620, 0)
+	var sb: StyleBoxFlat = StyleBoxFlat.new()
+	sb.bg_color = Color(0.06, 0.05, 0.042, 0.97)
+	sb.border_color = Color(0.80, 0.63, 0.30, 0.9)
+	sb.set_border_width_all(1)
+	sb.border_width_top = 3
+	sb.set_corner_radius_all(6)
+	sb.content_margin_left = 30
+	sb.content_margin_right = 30
+	sb.content_margin_top = 22
+	sb.content_margin_bottom = 22
+	sb.shadow_color = Color(0, 0, 0, 0.6)
+	sb.shadow_size = 18
+	card.add_theme_stylebox_override("panel", sb)
+	vbox.add_theme_constant_override("separation", 8)
+	end_title.visible = false
+	end_stats.visible = false
+
+	var sheet: VBoxContainer = VBoxContainer.new()
+	sheet.name = "EndSheet"
+	sheet.add_theme_constant_override("separation", 8)
+	vbox.add_child(sheet)
+	vbox.move_child(sheet, end_title.get_index() + 1)
+
+	var title_s: String = "Перемога"
+	var col: Color = Color(0.97, 0.82, 0.45)
+	if win_side == 2:
+		title_s = "Нічия"
+		col = Color(0.88, 0.84, 0.70)
+	elif win_side == 1:
+		title_s = "Поразка"
+		col = Color(0.92, 0.42, 0.36)
+	elif MatchState.mode == "tutorial":
+		title_s = "Навчання пройдено"
+	var t: Label = _end_label(title_s, 46, col, MenuStyle.display_font(3))
+	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	sheet.add_child(t)
+	var who: String = hero_names[0] if win_side != 1 else (hero_names[1] if MatchState.mode == "hotseat" else "ШІ · " + hero_names[1])
+	var sub: Label = _end_label("%s  ·  раунд %d  ·  %s" % [who, round_num, dur_str], 16, Color(0.72, 0.67, 0.58))
+	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	sheet.add_child(sub)
+	var line: TextureRect = MenuStyle.fade_line(560.0, 0.55)
+	sheet.add_child(line)
+
+	# Battle numbers: our side | enemy side.
+	var grid: GridContainer = GridContainer.new()
+	grid.columns = 3
+	grid.add_theme_constant_override("h_separation", 24)
+	grid.add_theme_constant_override("v_separation", 4)
+	sheet.add_child(grid)
+	var head_cols: Array = [["", Color(0, 0, 0, 0)], [hero_names[0], Color(0.96, 0.82, 0.45)], [hero_names[1], Color(0.92, 0.55, 0.48)]]
+	for hc in head_cols:
+		var hl: Label = _end_label(str(hc[0]), 15, hc[1], MenuStyle.item_font())
+		hl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT if str(hc[0]) != "" else HORIZONTAL_ALIGNMENT_LEFT
+		hl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		grid.add_child(hl)
+	var rows: Array = [
+		["Шкода", str(side_damage_dealt[0]), str(side_damage_dealt[1])],
+		["Зцілення", str(side_healing_done[0]), str(side_healing_done[1])],
+		["Знищено загонів", str(side_stacks_killed[0]), str(side_stacks_killed[1])],
+		["Лишилось", "%d загонів · %d" % [p1_stacks, p1_units], "%d загонів · %d" % [p2_stacks, p2_units]],
+	]
+	for r in rows:
+		for i in range(3):
+			var l: Label = _end_label(str(r[i]), 17, Color(0.93, 0.89, 0.80) if i == 0 else Color(1.0, 0.95, 0.84), MenuStyle.body_font() if i == 0 else MenuStyle.font("AlegreyaSans-Bold"))
+			l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT if i == 0 else HORIZONTAL_ALIGNMENT_RIGHT
+			l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			grid.add_child(l)
+	if mvp_dmg > 0:
+		var mvp: Label = _end_label("Найкращий загін бою: %s — %d урону, %d вбито" % [mvp_name.substr(2) if mvp_name.length() > 2 else mvp_name, mvp_dmg, mvp_kills], 15, Color(0.72, 0.67, 0.58))
+		sheet.add_child(mvp)
+
+	if not _end_rows.is_empty():
+		var box: PanelContainer = PanelContainer.new()
+		var bsb: StyleBoxFlat = StyleBoxFlat.new()
+		bsb.bg_color = Color(0.10, 0.08, 0.06, 0.9)
+		bsb.border_color = Color(0.79, 0.64, 0.29)
+		bsb.border_width_left = 3
+		bsb.set_corner_radius_all(3)
+		bsb.content_margin_left = 14
+		bsb.content_margin_right = 12
+		bsb.content_margin_top = 8
+		bsb.content_margin_bottom = 8
+		box.add_theme_stylebox_override("panel", bsb)
+		sheet.add_child(box)
+		var rv: VBoxContainer = VBoxContainer.new()
+		rv.add_theme_constant_override("separation", 3)
+		box.add_child(rv)
+		rv.add_child(_end_label("Нагороди", 18, Color(0.93, 0.76, 0.40), MenuStyle.item_font()))
+		for row_v in _end_rows:
+			var row: Array = row_v as Array
+			if str(row[0]) == "":
+				var note: Label = _end_label(str(row[1]), 15, Color(0.86, 0.82, 0.72))
+				note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+				note.custom_minimum_size.x = 520
+				rv.add_child(note)
+				continue
+			var h: HBoxContainer = HBoxContainer.new()
+			var a: Label = _end_label(str(row[0]), 16, Color(0.93, 0.89, 0.80))
+			a.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			h.add_child(a)
+			var b: Label = _end_label(str(row[1]), 16, Color(1.0, 0.92, 0.70), MenuStyle.font("AlegreyaSans-Bold"))
+			h.add_child(b)
+			rv.add_child(h)
+
+	var foot: Label = _end_label("Зерно бою #%d · повтор: %s" % [current_match_seed, replay_file], 12, Color(0.5, 0.47, 0.42))
+	foot.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	sheet.add_child(foot)
+
+	# Buttons: the next step first and bright, the rest quiet.
+	var is_run: bool = MatchState.mode == "run"
+	btn_new_draft.text = "До мапи Походу" if is_run else "Новий драфт"
+	btn_rematch.text = "Реванш (ті ж армії)"
+	btn_end_menu.text = "Головне меню"
+	btn_end_feedback.text = "Залишити відгук"
+	btn_copy_build.text = btn_copy_build.text.substr(2).strip_edges() if btn_copy_build.text.begins_with("📋") or btn_copy_build.text.begins_with("📅") else btn_copy_build.text
+	MenuStyle.style_primary(btn_new_draft if btn_new_draft.visible else btn_end_menu, 22)
+	(btn_new_draft if btn_new_draft.visible else btn_end_menu).alignment = HORIZONTAL_ALIGNMENT_CENTER
+	for b in [btn_rematch, btn_end_feedback, btn_copy_build, btn_end_menu]:
+		if b == btn_end_menu and not btn_new_draft.visible:
+			continue
+		MenuStyle.style_quiet(b, 16, true)
+		b.custom_minimum_size.y = 40
+	# Primary button goes right under the sheet; small extras share one row.
+	var prim: Button = btn_new_draft if btn_new_draft.visible else btn_end_menu
+	vbox.move_child(prim, sheet.get_index() + 1)
+	var row: HBoxContainer = vbox.get_node_or_null("EndExtraRow") as HBoxContainer
+	if row == null:
+		row = HBoxContainer.new()
+		row.name = "EndExtraRow"
+		row.add_theme_constant_override("separation", 8)
+		vbox.add_child(row)
+		for b in [btn_end_feedback, btn_copy_build]:
+			b.get_parent().remove_child(b)
+			row.add_child(b)
+			b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	vbox.move_child(row, vbox.get_child_count() - 1)
+	btn_end_feedback.add_theme_font_size_override("font_size", 14)
+	btn_copy_build.add_theme_font_size_override("font_size", 14)
+	btn_copy_build.text = "Скопіювати результат" if _last_daily_share_text != "" else "Код армії для друга"
+
+
+func _end_label(text: String, size: int, color: Color, f: Font = null) -> Label:
+	var l: Label = Label.new()
+	l.text = text
+	l.add_theme_font_size_override("font_size", size)
+	l.add_theme_color_override("font_color", color)
+	var ff: Font = f if f != null else MenuStyle.body_font()
+	if ff != null:
+		l.add_theme_font_override("font", ff)
+	return l
