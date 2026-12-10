@@ -48,7 +48,9 @@ static func total_battles() -> int:
 
 
 ## Starts a new run with the player's drafted build and saves it. run_seed 0 = random seed.
-static func start_new_run(player_build: Dictionary, loader: DataLoader, run_seed: int = 0) -> Dictionary:
+static func start_new_run(player_build: Dictionary, loader: DataLoader, run_seed: int = 0, weekly: Dictionary = {}) -> Dictionary:
+	if not weekly.is_empty():
+		run_seed = int(weekly.get("seed", run_seed))
 	if run_seed <= 0:
 		run_seed = randi_range(100000, 999999)
 	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
@@ -65,7 +67,9 @@ static func start_new_run(player_build: Dictionary, loader: DataLoader, run_seed
 		"status": "active",          # "active" | "won" | "lost"
 		"build": build,              # current player build; build.army shrinks with losses
 		"start_army": army.duplicate(true),
-		"floors": generate_floors(loader, rng, str(loader.get_hero(str(build.get("heroId", ""))).get("faction", ""))),
+		"floors": [],                # filled below, once the weekly rule is known
+		"weekly": weekly.duplicate(true), # {} = ordinary run; else { week, seed, rule, ... }
+		"rounds_total": 0,           # battle rounds over the whole run (weekly score)
 		"floor": 0,                  # current floor index
 		"step": 0,                   # current step index on that floor (the end fight is the last step)
 		"current_node": "",          # node id of the battle being fought, "" on the map
@@ -78,6 +82,7 @@ static func start_new_run(player_build: Dictionary, loader: DataLoader, run_seed
 		"battles_won": 0,
 		"history": [],               # [{ node, won, lost_units }]
 	}
+	data["floors"] = generate_floors(loader, rng, str(loader.get_hero(str(build.get("heroId", ""))).get("faction", "")))
 	save()
 	ProgressionSystem.record_run_started()
 	return data
@@ -229,7 +234,7 @@ static func make_enemy_build(loader: DataLoader, rng: RandomNumberGenerator, fac
 		var cnt: int = maxi(1, int(round(float(int(chosen.get("baseStack", 5))) * power * rng.randf_range(0.9, 1.1))))
 		var uid: String = str(chosen.get("id", ""))
 		# The Boss leads elite troops wherever an elite version exists.
-		if kind == "boss" and EliteUnits.has_elite(uid):
+		if (kind == "boss" or weekly_rule() == "elite_enemies") and EliteUnits.has_elite(uid):
 			uid = EliteUnits.elite_id(uid)
 		army.append({ "unitId": uid, "count": cnt })
 
@@ -356,7 +361,7 @@ static func begin_node(node_id: String) -> bool:
 ## Applies a finished battle to the run. survivors = [{unitId, count}] of the player's side.
 ## A draw counts as a defeat: the run cannot go on without clearing the node.
 ## Returns { status, node, lost_units, floor_cleared (medal or "") }.
-static func finish_battle(won: bool, survivors: Array) -> Dictionary:
+static func finish_battle(won: bool, survivors: Array, rounds: int = 0) -> Dictionary:
 	var node_id: String = str(data.get("current_node", ""))
 	var result: Dictionary = { "status": str(data.get("status", "")), "node": node_id, "lost_units": 0, "floor_cleared": "" }
 	if not is_active() or node_id == "":
@@ -382,6 +387,7 @@ static func finish_battle(won: bool, survivors: Array) -> Dictionary:
 	result["lost_units"] = before - army_unit_total()
 
 	(data["history"] as Array).append({ "node": node_id, "won": won, "lost_units": result["lost_units"] })
+	data["rounds_total"] = int(data.get("rounds_total", 0)) + maxi(0, rounds)
 	data["current_node"] = ""
 	if not won or new_army.is_empty():
 		data["status"] = "lost"
@@ -411,6 +417,11 @@ static func finish_battle(won: bool, survivors: Array) -> Dictionary:
 	result["status"] = str(data["status"])
 	if result["status"] != "active":
 		ProgressionSystem.record_run_end(result["status"] == "won", int(data.get("battles_won", 0)))
+		if is_weekly():
+			data["weekly_score"] = weekly_score()
+			data["weekly_result"] = ProgressionSystem.record_weekly_result(
+				int((data["weekly"] as Dictionary).get("week", 0)), int(data["weekly_score"]),
+				int(data.get("battles_won", 0)), result["status"] == "won", int(data.get("floor", 0)))
 	save()
 	return result
 
@@ -481,7 +492,7 @@ static func camp_heal_all_gain() -> int:
 ## Applies the Camp choice. choice "all" = half of the fallen back in every stack;
 ## "one" = the stack unit_id fully restored. Returns the number of units brought back.
 static func apply_camp(choice: String, unit_id: String = "") -> int:
-	if not has_pending_camp() or bool(data.get("camp_healed", false)):
+	if not has_pending_camp() or bool(data.get("camp_healed", false)) or weekly_rule() == "no_heal":
 		return 0
 	var gained: int = 0
 	var new_army: Array = []
@@ -526,6 +537,8 @@ static func battle_gold(node: Dictionary) -> int:
 	var g: int = 30 + 10 * maxi(0, int(node.get("battle_index", 0)))
 	if str(node.get("kind", "")) == "guard":
 		g += 60
+	if weekly_rule() == "double_gold":
+		g *= 2
 	return g
 
 
@@ -961,3 +974,68 @@ static func buy_elite_upgrade(unit_id: String) -> bool:
 	make_elite(unit_id)
 	save()
 	return true
+
+
+# ───────────────────────── Weekly challenge ─────────────────────────
+## One run a week, the same for every player: the map, enemies, rewards and draft offers
+## come from the week number, plus one rule of the week. The best score stays on the device.
+
+const WEEKLY_RULES: Array[Dictionary] = [
+	{ "id": "mana_x2", "icon": "🔮", "name": "Тиждень магії", "desc": "Мана обох героїв ×2 у кожному бою." },
+	{ "id": "elite_enemies", "icon": "⭐", "name": "Тиждень еліти", "desc": "Усі вороги ведуть елітні війська, де вони є." },
+	{ "id": "no_heal", "icon": "🩸", "name": "Тиждень без лікування", "desc": "У Таборі не лікують, лише наймають за золото." },
+	{ "id": "double_gold", "icon": "💰", "name": "Тиждень скарбів", "desc": "Золото за бої ×2." },
+]
+
+
+## Weeks since 1970, counted from Monday (1970-01-01 was a Thursday).
+static func week_index(unix_time: float = -1.0) -> int:
+	var t: float = unix_time if unix_time >= 0.0 else Time.get_unix_time_from_system()
+	@warning_ignore("integer_division")
+	return (int(t / 86400.0) + 3) / 7
+
+
+static func weekly_config(week: int = -1) -> Dictionary:
+	var w: int = week if week >= 0 else week_index()
+	var rule: Dictionary = WEEKLY_RULES[w % WEEKLY_RULES.size()]
+	var monday: int = (w * 7 - 3) * 86400
+	return {
+		"week": w,
+		"seed": 100000 + (w * 7919) % 900000,
+		"rule": str(rule["id"]),
+		"rule_icon": str(rule["icon"]),
+		"rule_name": str(rule["name"]),
+		"rule_desc": str(rule["desc"]),
+		"from": Time.get_date_string_from_unix_time(monday),
+		"to": Time.get_date_string_from_unix_time(monday + 6 * 86400),
+	}
+
+
+static func is_weekly() -> bool:
+	return not (data.get("weekly", {}) as Dictionary).is_empty()
+
+
+static func weekly_rule() -> String:
+	return str((data.get("weekly", {}) as Dictionary).get("rule", ""))
+
+
+## Score: battles and floors, the army that is left, and speed.
+static func weekly_score() -> int:
+	var start_total: int = 0
+	for s_v in (data.get("start_army", []) as Array):
+		start_total += int((s_v as Dictionary).get("count", 0))
+	var left_share: float = float(army_unit_total()) / float(maxi(1, start_total))
+	var score: int = int(data.get("battles_won", 0)) * 300 + int(data.get("floor", 0)) * 500
+	score += int(round(left_share * 1000.0))
+	if str(data.get("status", "")) == "won":
+		score += 1000
+	score += maxi(0, 70 - int(data.get("rounds_total", 0))) * 10
+	return score
+
+
+static func weekly_share_text() -> String:
+	var w: Dictionary = data.get("weekly", {}) as Dictionary
+	return "FATEHEX • Тижневий виклик %s–%s\n%s %s\nБоїв: %d / %d • Очки: %d" % [
+		str(w.get("from", "")), str(w.get("to", "")), str(w.get("rule_icon", "")), str(w.get("rule_name", "")),
+		int(data.get("battles_won", 0)), total_battles(), int(data.get("weekly_score", weekly_score()))
+	]

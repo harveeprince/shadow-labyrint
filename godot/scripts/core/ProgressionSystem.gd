@@ -125,6 +125,7 @@ static func load_profile() -> Dictionary:
 		"daily_date": "",
 		"daily_quests": [],
 		"daily_records": {},
+		"weekly_records": {},
 		"collection": {}
 	}
 	if not FileAccess.file_exists(_path()):
@@ -629,3 +630,44 @@ static func _name_in(loader: DataLoader, list_key: String, id: String) -> String
 		if str((e_v as Dictionary).get("id", "")) == id:
 			return str((e_v as Dictionary).get("name", id))
 	return id
+
+
+# ───────────────────────── Weekly challenge records ─────────────────────────
+const WEEKLY_BADGE_GLORY: int = 100
+
+
+static func get_weekly_record(week: int, profile: Dictionary = {}) -> Dictionary:
+	var p: Dictionary = profile if not profile.is_empty() else load_profile()
+	var recs: Dictionary = p.get("weekly_records", {}) as Dictionary
+	return (recs[str(week)] as Dictionary) if recs.has(str(week)) else {}
+
+
+## Keeps the best score of the week. The week's badge (+100 Glory) is given once,
+## for clearing at least the first floor. Returns { best, new_best, badge, glory }.
+static func record_weekly_result(week: int, score: int, battles: int, won: bool, floors: int) -> Dictionary:
+	var p: Dictionary = load_profile()
+	var recs: Dictionary = p.get("weekly_records", {}) as Dictionary
+	var rec: Dictionary = (recs[str(week)] as Dictionary) if recs.has(str(week)) else {}
+	var new_best: bool = score > int(rec.get("score", -1))
+	if new_best:
+		rec["score"] = score
+		rec["battles"] = battles
+	rec["won"] = bool(rec.get("won", false)) or won
+	rec["attempts"] = int(rec.get("attempts", 0)) + 1
+	var badge: bool = floors >= 1 and not bool(rec.get("badge", false))
+	if badge:
+		rec["badge"] = true
+		p["glory_xp"] = int(p.get("glory_xp", 0)) + WEEKLY_BADGE_GLORY
+	recs[str(week)] = rec
+	p["weekly_records"] = recs
+	save_profile(p)
+	return { "best": int(rec["score"]), "new_best": new_best, "badge": badge, "glory": WEEKLY_BADGE_GLORY if badge else 0 }
+
+
+static func weekly_badge_count(profile: Dictionary = {}) -> int:
+	var p: Dictionary = profile if not profile.is_empty() else load_profile()
+	var n: int = 0
+	for r_v in (p.get("weekly_records", {}) as Dictionary).values():
+		if typeof(r_v) == TYPE_DICTIONARY and bool((r_v as Dictionary).get("badge", false)):
+			n += 1
+	return n

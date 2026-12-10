@@ -67,6 +67,8 @@ var _today_daily: Dictionary = {}
 var _quit_dialog: ConfirmationDialog = null
 var _new_run_dialog: ConfirmationDialog = null
 var btn_tab_collection: Button = null
+var btn_weekly: Button = null
+var _start_weekly_next: bool = false
 
 
 func _ready() -> void:
@@ -92,7 +94,12 @@ func _ready() -> void:
 	_refresh_continue_button()
 	btn_continue.pressed.connect(_on_continue_pressed)
 	btn_continue_run.pressed.connect(_on_continue_run_pressed)
-	btn_run.pressed.connect(_on_new_run_pressed)
+	btn_weekly = btn_run.duplicate(0) as Button
+	btn_weekly.name = "BtnWeekly"
+	btn_run.add_sibling(btn_weekly)
+	btn_run.pressed.connect(_on_new_run_pressed.bind(false))
+	btn_weekly.pressed.connect(_on_new_run_pressed.bind(true))
+	_refresh_weekly_button()
 
 	# Top-level 3-item navigation
 	btn_new_game.pressed.connect(func() -> void:
@@ -256,7 +263,18 @@ func _on_continue_run_pressed() -> void:
 	get_tree().change_scene_to_file("res://scenes/run/RunMapScene.tscn")
 
 
-func _on_new_run_pressed() -> void:
+func _refresh_weekly_button() -> void:
+	if btn_weekly == null:
+		return
+	var cfg: Dictionary = RunState.weekly_config()
+	var rec: Dictionary = ProgressionSystem.get_weekly_record(int(cfg["week"]))
+	var best: String = ("  •  рекорд %d" % int(rec.get("score", 0))) if not rec.is_empty() else ""
+	btn_weekly.text = "🗓️  ТИЖНЕВИЙ ВИКЛИК  •  %s %s%s" % [str(cfg["rule_icon"]), str(cfg["rule_name"]), best]
+	btn_weekly.tooltip_text = "%s–%s: однаковий Похід для всіх. %s" % [str(cfg["from"]), str(cfg["to"]), str(cfg["rule_desc"])]
+
+
+func _on_new_run_pressed(weekly: bool = false) -> void:
+	_start_weekly_next = weekly
 	if str(RunState.load_save().get("status", "")) == "active":
 		if _new_run_dialog == null:
 			_new_run_dialog = ConfirmationDialog.new()
@@ -276,6 +294,8 @@ func _start_new_run_draft() -> void:
 	SoundFX.play(self, "click")
 	MatchState.reset()
 	MatchState.mode = "run"
+	if _start_weekly_next:
+		MatchState.run_weekly = RunState.weekly_config()
 	get_tree().change_scene_to_file("res://scenes/menus/DraftScene.tscn")
 
 
@@ -747,7 +767,9 @@ func _collection_lines(prof: Dictionary) -> PackedStringArray:
 	lines.append("🗺️ ПОХІД ЛАБІРИНТОМ: походів %d, перемог %d, найкраще — %d / %d боїв" % [
 		int(c["runs_started"]), int(c["runs_won"]), int(c["best_battles"]), RunState.total_battles()
 	])
-	lines.append("🥉 %d   🥈 %d   🥇 %d  (медалі за поверхи)" % [int(medals.get("bronze", 0)), int(medals.get("silver", 0)), int(medals.get("gold", 0))])
+	lines.append("🥉 %d   🥈 %d   🥇 %d  (медалі за поверхи)   🏵️ %d  (знаки тижня)" % [
+		int(medals.get("bronze", 0)), int(medals.get("silver", 0)), int(medals.get("gold", 0)), ProgressionSystem.weekly_badge_count(prof)
+	])
 	lines.append("")
 	var elites: Array = c["elites"] as Array
 	lines.append("⭐ ЕЛІТА (%d / %d) — знайдена в Поході, далі купується в Таборі:" % [elites.size(), EliteUnits.ELITES.size()])

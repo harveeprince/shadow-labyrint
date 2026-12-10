@@ -143,3 +143,72 @@ func test_filter_never_leaves_too_few() -> void:
 	_set_glory_level(1)
 	var locked_only: Array = [{ "id": "pit_fiend" }, { "id": "fey_stag" }]
 	assert_int(ProgressionSystem.filter_unlocked("unit", locked_only, 2).size()).is_equal(2)
+
+
+func test_weekly_config_is_stable_and_rotates_rules() -> void:
+	var a: Dictionary = RunState.weekly_config(2900)
+	var b: Dictionary = RunState.weekly_config(2900)
+	assert_int(int(a["seed"])).is_equal(int(b["seed"]))
+	assert_str(str(a["rule"])).is_equal(str(b["rule"]))
+	assert_str(str(RunState.weekly_config(2901)["rule"])).is_not_equal(str(a["rule"]))
+	# 2026-12-10 (Thursday) and 2026-12-07 (Monday) are the same week; 2026-12-06 (Sunday) is the week before.
+	var thu: int = RunState.week_index(Time.get_unix_time_from_datetime_string("2026-12-10T12:00:00"))
+	var mon: int = RunState.week_index(Time.get_unix_time_from_datetime_string("2026-12-07T00:00:01"))
+	var sun: int = RunState.week_index(Time.get_unix_time_from_datetime_string("2026-12-06T23:59:00"))
+	assert_int(thu).is_equal(mon)
+	assert_int(sun).is_equal(mon - 1)
+	assert_str(str(RunState.weekly_config(mon)["from"])).is_equal("2026-12-07")
+
+
+func test_weekly_run_same_map_and_rules_apply() -> void:
+	var cfg: Dictionary = RunState.weekly_config(2903) # double_gold
+	_start_weekly(cfg)
+	var map1: String = var_to_str(RunState.data["floors"])
+	assert_bool(RunState.is_weekly()).is_true()
+	_start_weekly(cfg)
+	assert_str(var_to_str(RunState.data["floors"])).is_equal(map1)
+	var node: Dictionary = { "battle_index": 0, "kind": "battle" }
+	var cfg_rule: String = str(cfg["rule"])
+	if cfg_rule == "double_gold":
+		assert_int(RunState.battle_gold(node)).is_equal(60)
+
+
+func test_no_heal_week_blocks_camp_heal() -> void:
+	var cfg: Dictionary = {}
+	for w in range(2900, 2910):
+		if str(RunState.weekly_config(w)["rule"]) == "no_heal":
+			cfg = RunState.weekly_config(w)
+			break
+	_start_weekly(cfg)
+	RunState.data["pending_camp"] = true
+	assert_int(RunState.apply_camp("all")).is_equal(0)
+	assert_bool(bool(RunState.data.get("camp_healed", false))).is_false()
+
+
+func test_weekly_record_keeps_best_and_badge_once() -> void:
+	var r1: Dictionary = ProgressionSystem.record_weekly_result(2900, 1500, 3, false, 1)
+	assert_bool(bool(r1["badge"])).is_true()
+	assert_int(int(r1["glory"])).is_equal(ProgressionSystem.WEEKLY_BADGE_GLORY)
+	var r2: Dictionary = ProgressionSystem.record_weekly_result(2900, 900, 2, false, 1)
+	assert_bool(bool(r2["badge"])).is_false()
+	assert_bool(bool(r2["new_best"])).is_false()
+	assert_int(int(r2["best"])).is_equal(1500)
+	assert_int(ProgressionSystem.weekly_badge_count()).is_equal(1)
+
+
+func test_weekly_run_end_records_score() -> void:
+	_start_weekly(RunState.weekly_config(2902))
+	RunState.data["current_node"] = (RunState.available_nodes()[0] as Dictionary)["id"]
+	RunState.finish_battle(false, [], 5)
+	assert_int(int(RunState.data.get("weekly_score", -1))).is_greater_equal(0)
+	assert_bool(ProgressionSystem.get_weekly_record(2902).is_empty()).is_false()
+
+
+func _start_weekly(cfg: Dictionary) -> void:
+	var h: Dictionary = loader.raw_data["heroes"][0] as Dictionary
+	var army: Array = []
+	for u_v in (loader.raw_data["units"] as Array):
+		var u: Dictionary = u_v as Dictionary
+		if str(u.get("faction", "")) == str(h.get("faction", "")) and army.size() < 4:
+			army.append({ "unitId": str(u["id"]), "count": 10 })
+	RunState.start_new_run({ "heroId": str(h["id"]), "army": army, "spellIds": [], "talentIds": [], "artifactSetId": "" }, loader, 0, cfg)

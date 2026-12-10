@@ -17,6 +17,7 @@ static var first_boot_checked: bool = false
 static var p1_build: Dictionary = {}
 static var p2_build: Dictionary = {}
 static var custom_enemy_build: Dictionary = {} # Optional friend build code for Async PvP!
+static var run_weekly: Dictionary = {}         # Weekly challenge config for the next run draft ({} = ordinary run)
 static var daily_challenge: Dictionary = {}    # Active Daily Challenge config (empty for normal matches)
 
 const PROFILE_PATH: String = "user://profile.cfg"
@@ -51,6 +52,7 @@ static func reset() -> void:
 	p2_build = {}
 	custom_enemy_build = {}
 	daily_challenge = {}
+	run_weekly = {}
 
 
 static func encode_build_code(build: Dictionary) -> String:

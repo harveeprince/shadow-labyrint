@@ -116,6 +116,10 @@ func _refresh() -> void:
 	var total: int = RunState.total_battles()
 	var won: int = int(d.get("battles_won", 0))
 	_title_label.text = "🗺️ Похід Лабіринтом — пройдено боїв: %d / %d" % [won, total]
+	if RunState.is_weekly():
+		var wk: Dictionary = d["weekly"] as Dictionary
+		_title_label.text = "🗓️ Тижневий виклик • %s %s — боїв: %d / %d" % [str(wk.get("rule_icon", "")), str(wk.get("rule_name", "")), won, total]
+		_title_label.tooltip_text = str(wk.get("rule_desc", ""))
 	_refresh_army()
 	_rebuild_floors()
 	_camp_overlay.visible = false
@@ -339,6 +343,29 @@ func _show_result() -> void:
 		(" ".join(medals)) if not medals.is_empty() else "жодного"
 	]
 	v.add_child(info)
+	if RunState.is_weekly():
+		var wr: Dictionary = RunState.data.get("weekly_result", {}) as Dictionary
+		var wl: Label = Label.new()
+		wl.name = "WeeklyScore"
+		wl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		wl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		wl.add_theme_font_size_override("font_size", 20)
+		wl.add_theme_color_override("font_color", Color(1.0, 0.88, 0.5))
+		var wtxt: String = "🗓️ Тижневий виклик: %d очок" % int(RunState.data.get("weekly_score", RunState.weekly_score()))
+		wtxt += ("  •  🆕 новий рекорд тижня!" if bool(wr.get("new_best", false)) else "  •  рекорд тижня %d" % int(wr.get("best", 0)))
+		if bool(wr.get("badge", false)):
+			wtxt += "\n🏵️ Знак тижня отримано: +%d Слави" % int(wr.get("glory", 0))
+		wl.text = wtxt
+		v.add_child(wl)
+		var share: Button = Button.new()
+		share.name = "BtnWeeklyShare"
+		share.text = "📋 Скопіювати результат для друзів"
+		share.custom_minimum_size = Vector2(0, 46)
+		share.pressed.connect(func() -> void:
+			DisplayServer.clipboard_set(RunState.weekly_share_text())
+			share.text = "✅ Скопійовано"
+		)
+		v.add_child(share)
 	var btn: Button = Button.new()
 	btn.name = "BtnFinishRun"
 	btn.text = "✅ Завершити похід"
@@ -446,7 +473,11 @@ func _show_camp() -> void:
 	_text(v, "💰 Золото походу: %d" % RunState.gold())
 
 	var healed: bool = bool(RunState.data.get("camp_healed", false))
-	_text(v, "Лікування (одне на Табір):" if not healed else "✅ Лікування вже зроблено")
+	if RunState.weekly_rule() == "no_heal":
+		_text(v, "🩸 Тиждень без лікування: цього разу Табір не лікує.")
+		healed = true
+	else:
+		_text(v, "Лікування (одне на Табір):" if not healed else "✅ Лікування вже зроблено")
 	if not healed:
 		var gain_all: int = RunState.camp_heal_all_gain()
 		if gain_all > 0:

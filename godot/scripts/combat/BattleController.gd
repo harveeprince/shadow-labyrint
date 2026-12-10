@@ -529,6 +529,8 @@ func _apply_resolved_side(side: int, build: Dictionary) -> void:
 	side_stats[side] = resolved
 	hero_names[side] = str(resolved.get("hero_name", "Герой"))
 	side_max_mana[side] = int(resolved.get("max_mana", 100))
+	if MatchState.mode == "run" and RunState.weekly_rule() == "mana_x2":
+		side_max_mana[side] *= 2
 	side_mana[side] = side_max_mana[side]
 	side_spell_power[side] = int(resolved.get("spell_power", 4))
 	side_spell_dmg_pct[side] = int(resolved.get("spell_dmg_pct", 0))
@@ -3314,7 +3316,7 @@ func _apply_run_result(won: bool) -> String:
 	for u in units:
 		if u.side == 0 and u.count > 0:
 			survivors.append({ "unitId": u.unit_id, "count": u.count })
-	var res: Dictionary = RunState.finish_battle(won, survivors)
+	var res: Dictionary = RunState.finish_battle(won, survivors, round_num)
 	var line: String = "\n🗺️ Похід: пройдено боїв %d / %d  •  загинуло наших: %d" % [
 		int(RunState.data.get("battles_won", 0)), RunState.total_battles(), int(res.get("lost_units", 0))
 	]
@@ -3333,4 +3335,6 @@ func _apply_run_result(won: bool) -> String:
 			line += "\n🏆 Лабіринт пройдено!"
 		"lost":
 			line += "\n💀 Похід завершено: армія не встояла."
+	if RunState.is_weekly() and str(res.get("status", "")) != "active":
+		line += "\n🗓️ Тижневий виклик: %d очок" % int(RunState.data.get("weekly_score", 0))
 	return line

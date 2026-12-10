@@ -42,6 +42,9 @@ func _ready() -> void:
 	btn_reroll.pressed.connect(_on_reroll_hero)
 	btn_next.pressed.connect(_on_next_pressed)
 
+	# Weekly challenge: the same draft offers for everyone this week.
+	if MatchState.mode == "run" and not MatchState.run_weekly.is_empty():
+		seed(int(MatchState.run_weekly.get("seed", 1)))
 	_init_player_draft(0)
 
 
@@ -617,5 +620,6 @@ func _start_run(build: Dictionary) -> void:
 	if str((BattleSave.load_save().get("match", {}) as Dictionary).get("mode", "")) == "run":
 		BattleSave.clear() # an unfinished battle of the old run must not come back
 	MatchState.p1_build = build
-	RunState.start_new_run(build, loader)
+	RunState.start_new_run(build, loader, 0, MatchState.run_weekly)
+	MatchState.run_weekly = {}
 	get_tree().change_scene_to_file("res://scenes/run/RunMapScene.tscn")
