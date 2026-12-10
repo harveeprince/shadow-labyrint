@@ -14,6 +14,8 @@ extends Control
 @onready var stats_view: VBoxContainer = $CenterBox/Card/VBox/StatsView
 
 @onready var btn_continue: Button = $CenterBox/Card/VBox/MainView/BtnContinue
+@onready var btn_continue_run: Button = $CenterBox/Card/VBox/MainView/BtnContinueRun
+@onready var btn_run: Button = $CenterBox/Card/VBox/NewGameView/BtnRun
 @onready var btn_new_game: Button = $CenterBox/Card/VBox/MainView/BtnNewGame
 @onready var btn_settings: Button = $CenterBox/Card/VBox/MainView/BtnSettings
 @onready var btn_stats: Button = $CenterBox/Card/VBox/MainView/BtnStats
@@ -63,6 +65,7 @@ var _active_glory_tab: String = "glory"
 var _menu_loader: DataLoader = null
 var _today_daily: Dictionary = {}
 var _quit_dialog: ConfirmationDialog = null
+var _new_run_dialog: ConfirmationDialog = null
 
 
 func _ready() -> void:
@@ -87,6 +90,8 @@ func _ready() -> void:
 
 	_refresh_continue_button()
 	btn_continue.pressed.connect(_on_continue_pressed)
+	btn_continue_run.pressed.connect(_on_continue_run_pressed)
+	btn_run.pressed.connect(_on_new_run_pressed)
 
 	# Top-level 3-item navigation
 	btn_new_game.pressed.connect(func() -> void:
@@ -179,6 +184,8 @@ func _notification(what: int) -> void:
 func _handle_back() -> void:
 	if _quit_dialog != null and _quit_dialog.visible:
 		_quit_dialog.hide()
+	elif _new_run_dialog != null and _new_run_dialog.visible:
+		_new_run_dialog.hide()
 	elif friend_overlay.visible:
 		friend_overlay.visible = false
 	elif not main_view.visible:
@@ -202,9 +209,60 @@ func _ask_quit() -> void:
 
 func _refresh_continue_button() -> void:
 	var save: Dictionary = BattleSave.load_save()
-	btn_continue.visible = not save.is_empty()
+	var run_save: Dictionary = RunState.load_save()
+	var run_open: bool = not run_save.is_empty()
+	# A battle of the run is continued through "Продовжити похід", not as a separate battle.
+	var battle_is_run: bool = str((save.get("match", {}) as Dictionary).get("mode", "")) == "run"
+	btn_continue.visible = not save.is_empty() and not battle_is_run
 	if btn_continue.visible:
 		btn_continue.text = "▶  ПРОДОВЖИТИ БІЙ\n%s" % BattleSave.describe(save)
+	btn_continue_run.visible = run_open
+	if run_open:
+		var st: String = str(run_save.get("status", "active"))
+		var sub: String = "бій %d з %d" % [int(run_save.get("battles_won", 0)) + 1, RunState.total_battles()]
+		if st != "active":
+			sub = "підсумок походу"
+		elif battle_is_run:
+			sub += " • бій триває"
+		btn_continue_run.text = "🗺️  ПРОДОВЖИТИ ПОХІД\n%s" % sub
+
+
+func _on_continue_run_pressed() -> void:
+	SoundFX.play(self, "click")
+	RunState.data = {}
+	if not RunState.ensure_loaded():
+		_refresh_continue_button()
+		return
+	var save: Dictionary = BattleSave.load_save()
+	if str((save.get("match", {}) as Dictionary).get("mode", "")) == "run" and str(RunState.data.get("current_node", "")) != "":
+		MatchState.reset()
+		BattleSave.pending_resume = save
+		get_tree().change_scene_to_file("res://scenes/battle/BattleScene.tscn")
+		return
+	get_tree().change_scene_to_file("res://scenes/run/RunMapScene.tscn")
+
+
+func _on_new_run_pressed() -> void:
+	if str(RunState.load_save().get("status", "")) == "active":
+		if _new_run_dialog == null:
+			_new_run_dialog = ConfirmationDialog.new()
+			_new_run_dialog.title = "Похід Лабіринтом"
+			_new_run_dialog.dialog_text = "Почати новий похід?\nПоточний похід буде втрачено."
+			_new_run_dialog.ok_button_text = "Новий похід"
+			_new_run_dialog.cancel_button_text = "Ні"
+			_new_run_dialog.theme = ThemeBuilder.get_theme()
+			_new_run_dialog.confirmed.connect(_start_new_run_draft)
+			add_child(_new_run_dialog)
+		_new_run_dialog.popup_centered()
+		return
+	_start_new_run_draft()
+
+
+func _start_new_run_draft() -> void:
+	SoundFX.play(self, "click")
+	MatchState.reset()
+	MatchState.mode = "run"
+	get_tree().change_scene_to_file("res://scenes/menus/DraftScene.tscn")
 
 
 func _on_continue_pressed() -> void:
@@ -227,12 +285,14 @@ func _show_view(view_name: String, play_sfx: bool = true) -> void:
 	stats_view.visible = (view_name == "stats")
 	match view_name:
 		"main":
-			if btn_continue.visible:
+			if btn_continue_run.visible:
+				btn_continue_run.grab_focus()
+			elif btn_continue.visible:
 				btn_continue.grab_focus()
 			else:
 				btn_new_game.grab_focus()
 		"new_game":
-			btn_draft_ai.grab_focus()
+			btn_run.grab_focus()
 		"settings":
 			btn_settings_back.grab_focus()
 		"stats":

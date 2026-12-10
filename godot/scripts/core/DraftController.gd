@@ -342,7 +342,7 @@ func _render_step() -> void:
 		title_label.text = "%s — Таланти (обери 2 з 4)" % p_tag
 		hint_label.text = "Обрано %d / 2 бойових талантів" % picked_talents.size()
 		btn_next.visible = true
-		btn_next.text = "⚔️ У БІЙ!" if (MatchState.mode != "hotseat" or current_player == 1) else "✅ Готово → Гравець 2"
+		btn_next.text = "🗺️ У ПОХІД!" if MatchState.mode == "run" else "⚔️ У БІЙ!" if (MatchState.mode != "hotseat" or current_player == 1) else "✅ Готово → Гравець 2"
 		btn_next.disabled = (picked_talents.size() < 2)
 
 		for t in talent_options:
@@ -542,9 +542,12 @@ func _on_next_pressed() -> void:
 
 
 func _on_auto_draft() -> void:
+	var build := MatchState.create_auto_build(loader)
+	if MatchState.mode == "run":
+		_start_run(build)
+		return
 	if MatchState.mode != "hotseat":
 		MatchState.mode = "ai"
-	var build := MatchState.create_auto_build(loader)
 	if current_player == 0:
 		MatchState.p1_build = build
 		if MatchState.mode == "hotseat":
@@ -558,7 +561,7 @@ func _on_auto_draft() -> void:
 
 
 func _finalize_player_build() -> void:
-	if MatchState.mode != "hotseat":
+	if MatchState.mode != "hotseat" and MatchState.mode != "run":
 		MatchState.mode = "ai"
 	var all_spells: Array = []
 	var sig: String = str(selected_hero.get("signatureSpell", ""))
@@ -578,6 +581,9 @@ func _finalize_player_build() -> void:
 		"useAltPassive": (current_player == 0) and ProgressionSystem.get_hero_prefers_alt_passive(h_id_final)
 	}
 
+	if MatchState.mode == "run":
+		_start_run(build)
+		return
 	if current_player == 0:
 		MatchState.p1_build = build
 		if MatchState.mode == "hotseat":
@@ -588,3 +594,13 @@ func _finalize_player_build() -> void:
 	else:
 		MatchState.p2_build = build
 		get_tree().change_scene_to_file("res://scenes/battle/BattleScene.tscn")
+
+
+## «Похід Лабіринтом»: the drafted army starts a new run instead of a single battle.
+func _start_run(build: Dictionary) -> void:
+	RunState.clear()
+	if str((BattleSave.load_save().get("match", {}) as Dictionary).get("mode", "")) == "run":
+		BattleSave.clear() # an unfinished battle of the old run must not come back
+	MatchState.p1_build = build
+	RunState.start_new_run(build, loader)
+	get_tree().change_scene_to_file("res://scenes/run/RunMapScene.tscn")

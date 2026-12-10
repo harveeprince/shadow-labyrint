@@ -191,6 +191,9 @@ func _ready() -> void:
 	btn_fb_save.pressed.connect(_on_feedback_save)
 	btn_fb_close.pressed.connect(func() -> void: feedback_overlay.visible = false)
 	btn_new_draft.pressed.connect(func() -> void:
+		if MatchState.mode == "run":
+			get_tree().change_scene_to_file("res://scenes/run/RunMapScene.tscn")
+			return
 		var next_mode: String = "hotseat" if MatchState.mode == "hotseat" else "ai"
 		MatchState.reset()
 		MatchState.mode = next_mode
@@ -1418,6 +1421,8 @@ func _show_end_overlay(win_side: int) -> void:
 
 	var replay_path: String = _save_replay_file()
 	var reward_block: String = ""
+	if MatchState.mode == "run":
+		reward_block += _apply_run_result(win_side == 0)
 	if MatchState.mode != "tutorial" and MatchState.mode != "hotseat" and not MatchState.is_automated_test_runner(get_tree()):
 		var p1_hid: String = str(side_stats[0].get("hero_id", ""))
 		PlayerStats.record_match(win_side == 0, p1_hid, is_draw)
@@ -1464,6 +1469,11 @@ func _show_end_overlay(win_side: int) -> void:
 	btn_copy_build.visible = (MatchState.mode != "tutorial") and (not side_builds[0].is_empty() or _last_daily_share_text != "")
 	btn_copy_build.text = "📅 Скопіювати результат Денного виклику" if _last_daily_share_text != "" else "📋 Скопіювати код моєї армії (для друга)"
 	btn_new_draft.visible = (MatchState.mode != "tutorial")
+	var is_run: bool = MatchState.mode == "run"
+	btn_new_draft.text = "🗺️ До мапи Походу" if is_run else "🎲 Новий Драфт"
+	btn_rematch.visible = not is_run # no retries inside a run: losses must matter
+	if is_run:
+		btn_copy_build.visible = false
 	end_overlay.visible = true
 	if MatchState.mode == "tutorial" and win_side == 0 and not MatchState.is_automated_test_runner(get_tree()):
 		_auto_return_to_menu_after_tutorial()
@@ -3065,6 +3075,7 @@ func _open_pause_menu() -> void:
 	pause_music_label.text = "%s Музика: %d%%" % ["🔇" if mpct <= 1.0 else "🎵", int(mpct)]
 	btn_pause_speed.text = "⏩ Швидкість бою: %s" % ("2×" if UnitNode.anim_speed > 1.5 else "1×")
 	btn_pause_exit.text = "🚪 В меню (бій збережено)" if _can_autosave() else "🚪 Вийти в Головне Меню"
+	btn_pause_restart.visible = MatchState.mode != "run"
 	pause_overlay.visible = true
 	SoundFX.play(self, "click", -5.0, 0.0)
 
@@ -3285,3 +3296,28 @@ func _handle_back(from_system_back: bool) -> void:
 		_open_pause_menu()
 	elif from_system_back:
 		get_tree().change_scene_to_file("res://scenes/menus/MainMenu.tscn")
+
+
+# ───────────────────────── «Похід Лабіринтом» ─────────────────────────
+
+## Hands the battle result to the run: survivors become the army for the next battle.
+## Returns a line for the end screen.
+func _apply_run_result(won: bool) -> String:
+	if not RunState.ensure_loaded():
+		return ""
+	var survivors: Array = []
+	for u in units:
+		if u.side == 0 and u.count > 0:
+			survivors.append({ "unitId": u.unit_id, "count": u.count })
+	var res: Dictionary = RunState.finish_battle(won, survivors)
+	var line: String = "\n🗺️ Похід: пройдено боїв %d / %d  •  загинуло наших: %d" % [
+		int(RunState.data.get("battles_won", 0)), RunState.total_battles(), int(res.get("lost_units", 0))
+	]
+	if str(res.get("floor_cleared", "")) != "":
+		line += "\n%s Поверх пройдено!" % str(res["floor_cleared"])
+	match str(res.get("status", "")):
+		"won":
+			line += "\n🏆 Лабіринт пройдено!"
+		"lost":
+			line += "\n💀 Похід завершено: армія не встояла."
+	return line
