@@ -412,8 +412,10 @@ func _show_reward() -> void:
 	for i in range(opts.size()):
 		_button(v, "BtnReward%d" % i, RunState.describe_option(opts[i] as Dictionary, loader), func() -> void:
 			SoundFX.play(self, "click")
+			RunState.data["last_elite_glory"] = 0
 			RunState.choose_reward(i)
 			_refresh()
+			_toast_new_elite()
 		, 64)
 
 
@@ -483,6 +485,25 @@ func _show_camp() -> void:
 		)
 		hire_box.add_child(hb)
 
+	var elite_offers: Array = RunState.elite_upgrade_offers()
+	if not elite_offers.is_empty():
+		_text(v, "⭐ Еліта з колекції (за золото):")
+		for uid_v in elite_offers:
+			var euid: String = str(uid_v)
+			var eu: Dictionary = loader.get_unit(euid)
+			var ecost: int = RunState.elite_upgrade_cost(euid)
+			var eb: Button = _button(v, "BtnEliteUp_" + euid, "⭐ %s %s → %s — 💰%d" % [
+				str(eu.get("icon", "")), str(eu.get("name", "")),
+				str(loader.get_unit(EliteUnits.elite_id(euid)).get("name", "еліта")), ecost
+			], func() -> void:
+				if RunState.buy_elite_upgrade(euid):
+					SoundFX.play(self, "click")
+					_toast("⭐ Стек став елітним")
+					_refresh()
+			, 46)
+			if eb != null:
+				eb.disabled = RunState.gold() < ecost
+
 	if not bool(RunState.data.get("camp_hero_swapped", false)):
 		_text(v, "Змінити героя (армія лишається):")
 		var hero_row: HBoxContainer = HBoxContainer.new()
@@ -509,6 +530,12 @@ func _show_camp() -> void:
 		RunState.leave_camp()
 		_refresh()
 	, 58)
+
+
+func _toast_new_elite() -> void:
+	var g: int = int(RunState.data.get("last_elite_glory", 0))
+	if g > 0:
+		_toast("📚 Нова еліта в колекції! +%d Слави. Тепер її можна купити в Таборі." % g)
 
 
 func _on_camp_choice(choice: String, unit_id: String) -> void:

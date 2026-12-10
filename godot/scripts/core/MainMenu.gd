@@ -66,6 +66,7 @@ var _menu_loader: DataLoader = null
 var _today_daily: Dictionary = {}
 var _quit_dialog: ConfirmationDialog = null
 var _new_run_dialog: ConfirmationDialog = null
+var btn_tab_collection: Button = null
 
 
 func _ready() -> void:
@@ -129,6 +130,19 @@ func _ready() -> void:
 	btn_tab_stats.pressed.connect(func() -> void:
 		SoundFX.play(self, "click", -5.0)
 		_active_glory_tab = "stats"
+		_refresh_stats_view()
+	)
+	btn_tab_collection = Button.new()
+	btn_tab_collection.name = "BtnTabCollection"
+	btn_tab_collection.text = "📚 Колекція"
+	btn_tab_collection.custom_minimum_size = btn_tab_stats.custom_minimum_size
+	btn_tab_collection.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	btn_tab_collection.add_theme_font_size_override("font_size", 13)
+	btn_tab_stats.get_parent().add_child(btn_tab_collection)
+	btn_tab_collection.get_parent().move_child(btn_tab_collection, btn_tab_mastery.get_index() + 1)
+	btn_tab_collection.pressed.connect(func() -> void:
+		SoundFX.play(self, "click", -5.0)
+		_active_glory_tab = "collection"
 		_refresh_stats_view()
 	)
 
@@ -303,6 +317,8 @@ func _refresh_stats_view() -> void:
 	btn_tab_glory.modulate = Color(1.0, 0.92, 0.56) if _active_glory_tab == "glory" else Color(0.82, 0.82, 0.85)
 	btn_tab_mastery.modulate = Color(1.0, 0.92, 0.56) if _active_glory_tab == "mastery" else Color(0.82, 0.82, 0.85)
 	btn_tab_stats.modulate = Color(1.0, 0.92, 0.56) if _active_glory_tab == "stats" else Color(0.82, 0.82, 0.85)
+	if btn_tab_collection != null:
+		btn_tab_collection.modulate = Color(1.0, 0.92, 0.56) if _active_glory_tab == "collection" else Color(0.82, 0.82, 0.85)
 
 	var prof: Dictionary = ProgressionSystem.load_profile()
 	if _active_glory_tab == "glory":
@@ -335,6 +351,9 @@ func _refresh_stats_view() -> void:
 			lines.append("\n📅 Денний виклик: %s %s (ще не пройдено)" % [str(md.get("icon", "📅")), str(md.get("name", ""))])
 		stats_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		stats_label.text = "\n".join(lines)
+	elif _active_glory_tab == "collection":
+		stats_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		stats_label.text = "\n".join(_collection_lines(prof))
 	elif _active_glory_tab == "mastery":
 		var lines: PackedStringArray = PackedStringArray()
 		lines.append("👑 МАЙСТЕРНІСТЬ ГЕРОЇВ (Рв.3 — альт. пасивка, Рв.5 — Майстер):")
@@ -715,3 +734,54 @@ func _on_quick_3v3_pressed() -> void:
 	var err: Error = get_tree().change_scene_to_file("res://scenes/battle/BattleScene.tscn")
 	if err != OK:
 		push_error("MainMenu: Failed to open BattleScene.tscn (err=%d)" % err)
+
+
+## «Колекція» tab: what runs gave and what Glory opens next.
+func _collection_lines(prof: Dictionary) -> PackedStringArray:
+	var lines: PackedStringArray = PackedStringArray()
+	if _menu_loader == null:
+		return lines
+	var c: Dictionary = ProgressionSystem.get_collection(prof)
+	var glvl: int = ProgressionSystem.get_glory_level(int(prof.get("glory_xp", 0)))
+	var medals: Dictionary = c["medals"] as Dictionary
+	lines.append("🗺️ ПОХІД ЛАБІРИНТОМ: походів %d, перемог %d, найкраще — %d / %d боїв" % [
+		int(c["runs_started"]), int(c["runs_won"]), int(c["best_battles"]), RunState.total_battles()
+	])
+	lines.append("🥉 %d   🥈 %d   🥇 %d  (медалі за поверхи)" % [int(medals.get("bronze", 0)), int(medals.get("silver", 0)), int(medals.get("gold", 0))])
+	lines.append("")
+	var elites: Array = c["elites"] as Array
+	lines.append("⭐ ЕЛІТА (%d / %d) — знайдена в Поході, далі купується в Таборі:" % [elites.size(), EliteUnits.ELITES.size()])
+	for base_v in EliteUnits.ELITES.keys():
+		var eid: String = EliteUnits.elite_id(str(base_v))
+		var base_u: Dictionary = _menu_loader.get_unit(str(base_v))
+		if elites.has(eid):
+			lines.append("   ✅ %s %s ★" % [str(base_u.get("icon", "")), str(base_u.get("name", base_v))])
+		else:
+			lines.append("   ❔ ??? (%s)" % _faction_name_short(str(base_u.get("faction", ""))))
+	lines.append("")
+	lines.append("🔓 НАГОРОДИ ПОХОДУ ЗА РІВНЕМ СЛАВИ (зараз Рв. %d):" % glvl)
+	for kind_v in [["artifact", "artifactSets", "💎"], ["talent", "talents", "📜"], ["spell", "spells", "✨"]]:
+		var kind: String = str(kind_v[0])
+		var open_n: int = 0
+		var locked: Array = []
+		var all_v: Array = _menu_loader.raw_data.get(str(kind_v[1]), []) as Array
+		for e_v in all_v:
+			var e: Dictionary = e_v as Dictionary
+			var id: String = str(e.get("id", ""))
+			var need: int = ProgressionSystem.unlock_level(kind, id)
+			if glvl >= need:
+				open_n += 1
+			else:
+				locked.append([need, str(e.get("name", id))])
+		locked.sort_custom(func(a: Array, b: Array) -> bool: return int(a[0]) < int(b[0]))
+		lines.append("%s відкрито %d / %d" % [str(kind_v[2]), open_n, all_v.size()])
+		for l_v in locked:
+			lines.append("   🔒 Рв.%d — %s" % [int(l_v[0]), str(l_v[1])])
+	return lines
+
+
+func _faction_name_short(fid: String) -> String:
+	for f_v in (_menu_loader.raw_data.get("factions", []) as Array):
+		if str((f_v as Dictionary).get("id", "")) == fid:
+			return str((f_v as Dictionary).get("name", fid))
+	return fid

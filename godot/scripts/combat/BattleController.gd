@@ -1437,9 +1437,14 @@ func _show_end_overlay(win_side: int) -> void:
 		)
 		var lvl_up_s: String = ("  ⬆️ РІВЕНЬ СЛАВИ %d!" % int(rew["new_glory_lvl"])) if int(rew["new_glory_lvl"]) > int(rew["prev_glory_lvl"]) else ""
 		var m_up_s: String = ("  👑 МАЙСТЕРНІСТЬ Рв.%d!" % int(rew["new_mastery_lvl"])) if int(rew["new_mastery_lvl"]) > int(rew["prev_mastery_lvl"]) else ""
-		reward_block = "\n🏅 Шлях слави: +%d Слави%s  •  Досвід героя: +%d XP%s" % [
+		reward_block += "\n🏅 Шлях слави: +%d Слави%s  •  Досвід героя: +%d XP%s" % [
 			int(rew["glory_gain"]), lvl_up_s, int(rew["hero_xp_gain"]), m_up_s
 		]
+		var opened_now: Array = []
+		for lv in range(int(rew["prev_glory_lvl"]) + 1, int(rew["new_glory_lvl"]) + 1):
+			opened_now.append_array(ProgressionSystem.unlocks_at_level(lv, loader))
+		if not opened_now.is_empty():
+			reward_block += "\n🔓 Відкрито для нагород Походу: " + ", ".join(opened_now)
 		var cq: Array = rew.get("completed_quests", [])
 		if not cq.is_empty():
 			reward_block += "\n✅ Завдання: " + ", ".join(cq)
@@ -3318,7 +3323,11 @@ func _apply_run_result(won: bool) -> String:
 	if RunState.has_pending_reward():
 		line += "\n🎁 На мапі чекає нагорода на вибір"
 	if str(res.get("floor_cleared", "")) != "":
-		line += "\n%s Поверх пройдено!" % str(res["floor_cleared"])
+		line += "\n%s Поверх пройдено!  •  📚 +%d Слави" % [str(res["floor_cleared"]), int(res.get("floor_glory", 0))]
+		if int(res.get("floor_lvl_up", 0)) > 0:
+			var opened: Array = ProgressionSystem.unlocks_at_level(int(res["floor_lvl_up"]), loader)
+			if not opened.is_empty():
+				line += "\n🔓 Відкрито для нагород: " + ", ".join(opened)
 	match str(res.get("status", "")):
 		"won":
 			line += "\n🏆 Лабіринт пройдено!"

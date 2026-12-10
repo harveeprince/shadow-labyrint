@@ -79,6 +79,7 @@ static func start_new_run(player_build: Dictionary, loader: DataLoader, run_seed
 		"history": [],               # [{ node, won, lost_units }]
 	}
 	save()
+	ProgressionSystem.record_run_started()
 	return data
 
 
@@ -394,6 +395,9 @@ static func finish_battle(won: bool, survivors: Array) -> Dictionary:
 		var steps: Array = steps_on_floor(int(node.get("floor", 0)))
 		if int(node.get("step", 0)) >= steps.size() - 1:
 			result["floor_cleared"] = str((FLOOR_LAYOUT[int(node.get("floor", 0))] as Dictionary)["medal"])
+			var fr: Dictionary = ProgressionSystem.record_run_floor(floor_tier(int(node.get("floor", 0))))
+			result["floor_glory"] = int(fr["glory"])
+			result["floor_lvl_up"] = int(fr["new_lvl"]) if int(fr["new_lvl"]) > int(fr["prev_lvl"]) else 0
 			data["floor"] = int(data.get("floor", 0)) + 1
 			data["step"] = 0
 			if int(data["floor"]) >= floor_count():
@@ -405,6 +409,8 @@ static func finish_battle(won: bool, survivors: Array) -> Dictionary:
 		else:
 			data["step"] = int(data.get("step", 0)) + 1
 	result["status"] = str(data["status"])
+	if result["status"] != "active":
+		ProgressionSystem.record_run_end(result["status"] == "won", int(data.get("battles_won", 0)))
 	save()
 	return result
 
@@ -622,10 +628,11 @@ static func _spell_option(loader: DataLoader, rng: RandomNumberGenerator) -> Dic
 	var owned: Array = (data["build"] as Dictionary).get("spellIds", []) as Array
 	if owned.size() >= MAX_SPELLS:
 		return {}
+	var prof: Dictionary = ProgressionSystem.load_profile()
 	var pool: Array = []
 	for sp_v in (loader.raw_data.get("spells", []) as Array):
 		var sid: String = str((sp_v as Dictionary).get("id", ""))
-		if not owned.has(sid):
+		if not owned.has(sid) and ProgressionSystem.is_unlocked("spell", sid, prof):
 			pool.append(sid)
 	if pool.is_empty():
 		return {}
@@ -636,10 +643,11 @@ static func _talent_option(loader: DataLoader, rng: RandomNumberGenerator) -> Di
 	var owned: Array = (data["build"] as Dictionary).get("talentIds", []) as Array
 	if owned.size() >= MAX_TALENTS:
 		return {}
+	var prof: Dictionary = ProgressionSystem.load_profile()
 	var pool: Array = []
 	for t_v in (loader.raw_data.get("talents", []) as Array):
 		var tid: String = str((t_v as Dictionary).get("id", ""))
-		if not owned.has(tid):
+		if not owned.has(tid) and ProgressionSystem.is_unlocked("talent", tid, prof):
 			pool.append(tid)
 	if pool.is_empty():
 		return {}
@@ -648,10 +656,11 @@ static func _talent_option(loader: DataLoader, rng: RandomNumberGenerator) -> Di
 
 static func _artifact_option(loader: DataLoader, rng: RandomNumberGenerator) -> Dictionary:
 	var cur: String = str((data["build"] as Dictionary).get("artifactSetId", ""))
+	var prof: Dictionary = ProgressionSystem.load_profile()
 	var pool: Array = []
 	for a_v in (loader.raw_data.get("artifactSets", []) as Array):
 		var aid: String = str((a_v as Dictionary).get("id", ""))
-		if aid != cur:
+		if aid != cur and ProgressionSystem.is_unlocked("artifact", aid, prof):
 			pool.append(aid)
 	if pool.is_empty():
 		return {}
@@ -742,6 +751,7 @@ static func make_elite(unit_id: String) -> void:
 	if not found.has(eid):
 		found.append(eid)
 	data["elites_found"] = found
+	data["last_elite_glory"] = ProgressionSystem.record_elite_found(eid)
 
 
 ## Adds units to a stack; a stack that fell comes back in its draft place.
@@ -918,5 +928,35 @@ static func swap_hero(hero_id: String, loader: DataLoader) -> bool:
 	build["heroId"] = hero_id
 	build["useAltPassive"] = false
 	data["camp_hero_swapped"] = true
+	save()
+	return true
+
+
+# ───────────────────────── Camp: elites from the collection ─────────────────────────
+
+## Stacks of the army that can become elite in the Camp: their elite is already in the collection.
+static func elite_upgrade_offers() -> Array:
+	var out: Array = []
+	var prof: Dictionary = ProgressionSystem.load_profile()
+	for s_v in (data.get("start_army", []) as Array):
+		var uid: String = str((s_v as Dictionary).get("unitId", ""))
+		if EliteUnits.has_elite(uid) and ProgressionSystem.has_elite(EliteUnits.elite_id(uid), prof):
+			out.append(uid)
+	return out
+
+
+static func elite_upgrade_cost(unit_id: String) -> int:
+	return 40 + 20 * int(loader_ref().get_unit(unit_id).get("tier", 1))
+
+
+## Camp: turns a stack into its collected elite for gold. Returns true if paid.
+static func buy_elite_upgrade(unit_id: String) -> bool:
+	if not has_pending_camp() or not elite_upgrade_offers().has(unit_id):
+		return false
+	var cost: int = elite_upgrade_cost(unit_id)
+	if gold() < cost:
+		return false
+	data["gold"] = gold() - cost
+	make_elite(unit_id)
 	save()
 	return true
