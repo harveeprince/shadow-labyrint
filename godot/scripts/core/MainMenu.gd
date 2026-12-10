@@ -760,7 +760,8 @@ func _collection_lines(prof: Dictionary) -> PackedStringArray:
 			lines.append("   ❔ ??? (%s)" % _faction_name_short(str(base_u.get("faction", ""))))
 	lines.append("")
 	lines.append("🔓 НАГОРОДИ ПОХОДУ ЗА РІВНЕМ СЛАВИ (зараз Рв. %d):" % glvl)
-	for kind_v in [["artifact", "artifactSets", "💎"], ["talent", "talents", "📜"], ["spell", "spells", "✨"]]:
+	lines.append("(⚔️ юніти закриті лише з «Поступовим відкриттям»; 💎 сет, знайдений у Поході, відкривається й у драфті)")
+	for kind_v in [["unit", "units", "⚔️"], ["artifact", "artifactSets", "💎"], ["talent", "talents", "📜"], ["spell", "spells", "✨"]]:
 		var kind: String = str(kind_v[0])
 		var open_n: int = 0
 		var locked: Array = []
@@ -769,7 +770,7 @@ func _collection_lines(prof: Dictionary) -> PackedStringArray:
 			var e: Dictionary = e_v as Dictionary
 			var id: String = str(e.get("id", ""))
 			var need: int = ProgressionSystem.unlock_level(kind, id)
-			if glvl >= need:
+			if ProgressionSystem.is_unlocked(kind, id, prof):
 				open_n += 1
 			else:
 				locked.append([need, str(e.get("name", id))])

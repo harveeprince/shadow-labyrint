@@ -482,6 +482,11 @@ const SPELL_UNLOCKS: Dictionary = {
 	"inferno": 8, "slayer": 8,
 	"armageddon": 9, "mass_cure": 9
 }
+## Units: one per tier is closed at the start (only when «Поступове відкриття» is on, like heroes).
+const UNIT_UNLOCKS: Dictionary = {
+	"deep_gnome_miner": 2, "fey_stag": 3, "bearded_devil": 4, "iron_sentinel": 5,
+	"dwarf_earth_elem": 6, "time_elemental": 7, "pit_fiend": 8
+}
 const ARTIFACT_UNLOCKS: Dictionary = { "archmage_conclave": 3, "hellfire_pact": 5, "gods_balance": 7 }
 const TALENT_UNLOCKS: Dictionary = { "luck": 2, "resistance": 4, "sorcery": 6, "intelligence": 8 }
 
@@ -495,12 +500,26 @@ static func unlock_level(kind: String, id: String) -> int:
 		"spell": return int(SPELL_UNLOCKS.get(id, 1))
 		"artifact": return int(ARTIFACT_UNLOCKS.get(id, 1))
 		"talent": return int(TALENT_UNLOCKS.get(id, 1))
+		"unit": return int(UNIT_UNLOCKS.get(id, 1))
 	return 1
 
 
 static func is_unlocked(kind: String, id: String, profile: Dictionary = {}) -> bool:
 	var p: Dictionary = profile if not profile.is_empty() else load_profile()
+	if kind == "artifact" and (get_collection(p)["artifacts"] as Array).has(id):
+		return true
 	return get_glory_level(int(p.get("glory_xp", 0))) >= unlock_level(kind, id)
+
+
+## Draft filter for «Поступове відкриття»: keeps only open entries of `kind`,
+## unless fewer than `min_left` would stay (then the full list, so the draft never breaks).
+static func filter_unlocked(kind: String, entries: Array, min_left: int, profile: Dictionary = {}) -> Array:
+	var p: Dictionary = profile if not profile.is_empty() else load_profile()
+	var out: Array = []
+	for e_v in entries:
+		if is_unlocked(kind, str((e_v as Dictionary).get("id", "")), p):
+			out.append(e_v)
+	return out if out.size() >= min_left else entries
 
 
 ## The profile's collection with every field present.
@@ -509,6 +528,7 @@ static func get_collection(profile: Dictionary = {}) -> Dictionary:
 	var c: Dictionary = (p.get("collection", {}) as Dictionary) if typeof(p.get("collection", {})) == TYPE_DICTIONARY else {}
 	var defaults: Dictionary = {
 		"elites": [],
+		"artifacts": [],
 		"medals": { "bronze": 0, "silver": 0, "gold": 0 },
 		"runs_started": 0,
 		"runs_won": 0,
@@ -544,6 +564,18 @@ static func record_elite_found(elite_id: String) -> int:
 	return NEW_ELITE_GLORY
 
 
+## An artifact set taken in a run: from now on it is open in the draft too.
+static func record_artifact_found(set_id: String) -> void:
+	var p: Dictionary = load_profile()
+	var c: Dictionary = get_collection(p)
+	var arts: Array = c["artifacts"] as Array
+	if set_id == "" or arts.has(set_id):
+		return
+	arts.append(set_id)
+	c["artifacts"] = arts
+	_store_collection(p, c)
+
+
 static func record_run_started() -> void:
 	var p: Dictionary = load_profile()
 	var c: Dictionary = get_collection(p)
@@ -577,6 +609,9 @@ static func record_run_end(won: bool, battles_won: int) -> void:
 ## Everything that opens at this exact Glory level, as short text lines (for level-up messages).
 static func unlocks_at_level(lvl: int, loader: DataLoader) -> Array:
 	var out: Array = []
+	for uid in UNIT_UNLOCKS.keys():
+		if int(UNIT_UNLOCKS[uid]) == lvl:
+			out.append("⚔️ " + str(loader.get_unit(str(uid)).get("name", uid)))
 	for sid in SPELL_UNLOCKS.keys():
 		if int(SPELL_UNLOCKS[sid]) == lvl:
 			out.append("✨ " + str(loader.get_spell(str(sid)).get("name", sid)))

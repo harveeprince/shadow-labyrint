@@ -116,3 +116,30 @@ func test_floor_medal_gives_glory_and_run_records() -> void:
 	assert_int(int(c["runs_won"])).is_equal(1)
 	assert_int(int(c["best_battles"])).is_equal(7)
 	assert_int(int((c["medals"] as Dictionary)["bronze"])).is_equal(1)
+
+
+func test_one_unit_per_tier_is_closed_at_start() -> void:
+	_set_glory_level(1)
+	var per_tier: Dictionary = {}
+	for uid in ProgressionSystem.UNIT_UNLOCKS.keys():
+		var t: int = int(loader.get_unit(str(uid)).get("tier", 0))
+		per_tier[t] = int(per_tier.get(t, 0)) + 1
+		assert_bool(ProgressionSystem.is_unlocked("unit", str(uid))).is_false()
+	for t in range(1, 8):
+		assert_int(int(per_tier.get(t, 0))).is_equal(1)
+
+
+func test_found_artifact_opens_in_draft() -> void:
+	_set_glory_level(1)
+	assert_bool(ProgressionSystem.is_unlocked("artifact", "gods_balance")).is_false()
+	ProgressionSystem.record_artifact_found("gods_balance")
+	assert_bool(ProgressionSystem.is_unlocked("artifact", "gods_balance")).is_true()
+	var all_sets: Array = loader.raw_data["artifactSets"] as Array
+	var open_sets: Array = ProgressionSystem.filter_unlocked("artifact", all_sets, 3)
+	assert_int(open_sets.size()).is_equal(4)
+
+
+func test_filter_never_leaves_too_few() -> void:
+	_set_glory_level(1)
+	var locked_only: Array = [{ "id": "pit_fiend" }, { "id": "fey_stag" }]
+	assert_int(ProgressionSystem.filter_unlocked("unit", locked_only, 2).size()).is_equal(2)

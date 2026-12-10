@@ -732,6 +732,7 @@ static func apply_option(opt: Dictionary) -> void:
 			build["talentIds"] = tl
 		"artifact":
 			build["artifactSetId"] = str(opt.get("artifactSetId", build.get("artifactSetId", "")))
+			ProgressionSystem.record_artifact_found(str(build["artifactSetId"]))
 
 
 ## Replaces a stack with its elite version everywhere in the run (army and start counts),
