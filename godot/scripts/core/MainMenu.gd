@@ -13,6 +13,7 @@ extends Control
 @onready var settings_view: VBoxContainer = $CenterBox/Card/VBox/SettingsView
 @onready var stats_view: VBoxContainer = $CenterBox/Card/VBox/StatsView
 
+@onready var btn_continue: Button = $CenterBox/Card/VBox/MainView/BtnContinue
 @onready var btn_new_game: Button = $CenterBox/Card/VBox/MainView/BtnNewGame
 @onready var btn_settings: Button = $CenterBox/Card/VBox/MainView/BtnSettings
 @onready var btn_stats: Button = $CenterBox/Card/VBox/MainView/BtnStats
@@ -61,6 +62,7 @@ var _idle_t: float = 0.0
 var _active_glory_tab: String = "glory"
 var _menu_loader: DataLoader = null
 var _today_daily: Dictionary = {}
+var _quit_dialog: ConfirmationDialog = null
 
 
 func _ready() -> void:
@@ -82,6 +84,9 @@ func _ready() -> void:
 	_refresh_daily_button()
 	_refresh_prog_mode_button()
 	_refresh_stats_view()
+
+	_refresh_continue_button()
+	btn_continue.pressed.connect(_on_continue_pressed)
 
 	# Top-level 3-item navigation
 	btn_new_game.pressed.connect(func() -> void:
@@ -161,12 +166,56 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey:
 		var ke: InputEventKey = event as InputEventKey
 		if ke.pressed and not ke.echo and ke.keycode == KEY_ESCAPE:
-			if friend_overlay.visible:
-				friend_overlay.visible = false
-				get_viewport().set_input_as_handled()
-			elif not main_view.visible:
-				_show_view("main")
-				get_viewport().set_input_as_handled()
+			_handle_back()
+			get_viewport().set_input_as_handled()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
+		_handle_back()
+
+
+## Escape and the Android Back button: step back one screen; on the main screen ask "Вийти?".
+func _handle_back() -> void:
+	if _quit_dialog != null and _quit_dialog.visible:
+		_quit_dialog.hide()
+	elif friend_overlay.visible:
+		friend_overlay.visible = false
+	elif not main_view.visible:
+		_show_view("main")
+	else:
+		_ask_quit()
+
+
+func _ask_quit() -> void:
+	if _quit_dialog == null:
+		_quit_dialog = ConfirmationDialog.new()
+		_quit_dialog.title = "FATEHEX"
+		_quit_dialog.dialog_text = "Вийти з гри?"
+		_quit_dialog.ok_button_text = "Вийти"
+		_quit_dialog.cancel_button_text = "Ні"
+		_quit_dialog.theme = ThemeBuilder.get_theme()
+		_quit_dialog.confirmed.connect(func() -> void: get_tree().quit())
+		add_child(_quit_dialog)
+	_quit_dialog.popup_centered()
+
+
+func _refresh_continue_button() -> void:
+	var save: Dictionary = BattleSave.load_save()
+	btn_continue.visible = not save.is_empty()
+	if btn_continue.visible:
+		btn_continue.text = "▶  ПРОДОВЖИТИ БІЙ\n%s" % BattleSave.describe(save)
+
+
+func _on_continue_pressed() -> void:
+	var save: Dictionary = BattleSave.load_save()
+	if save.is_empty():
+		_refresh_continue_button()
+		return
+	SoundFX.play(self, "click")
+	MatchState.reset()
+	BattleSave.pending_resume = save
+	get_tree().change_scene_to_file("res://scenes/battle/BattleScene.tscn")
 
 
 func _show_view(view_name: String, play_sfx: bool = true) -> void:
@@ -178,7 +227,10 @@ func _show_view(view_name: String, play_sfx: bool = true) -> void:
 	stats_view.visible = (view_name == "stats")
 	match view_name:
 		"main":
-			btn_new_game.grab_focus()
+			if btn_continue.visible:
+				btn_continue.grab_focus()
+			else:
+				btn_new_game.grab_focus()
 		"new_game":
 			btn_draft_ai.grab_focus()
 		"settings":

@@ -244,5 +244,102 @@ func _run_suite() -> void:
 	await process_frame
 	print("✅ Scene Smoke-Test PASSED: Altar 3 Runes + 4-Faction Hero Casters + Hero Card + Tab Order + No-Retal + Seed/Replay/Feedback")
 
+	# 8. Android: battle save at turn start -> resume skips deployment with the same stacks; Back button
+	if not await _test_battle_save_and_back(battle_packed):
+		quit(1)
+		return
+	print("✅ Scene Test PASSED: Battle save -> Continue (same stacks, no deployment) + Back button + menu Continue")
+
 	print("🎉 RunTestsHeadless: ALL LOGIC + SCENE SMOKE TESTS PASSED")
 	quit(0)
+
+
+func _fail(msg: String) -> bool:
+	push_error("RunTestsHeadless: " + msg)
+	return false
+
+
+func _test_battle_save_and_back(battle_packed: PackedScene) -> bool:
+	BattleSave.clear()
+	BattleSave.pending_resume = {}
+	MatchState.reset()
+	MatchState.mode = "quick3v3"
+	MatchState.arena_scenario = "altar"
+	var b1: Node = battle_packed.instantiate()
+	root.add_child(b1)
+	await process_frame
+	if BattleSave.has_save():
+		return _fail("no battle save may exist during deployment")
+	b1.call("_on_start_battle_pressed")
+	var save: Dictionary = BattleSave.load_save()
+	if save.is_empty():
+		return _fail("battle save was not written at the first turn")
+	if str(save.get("scenario_id")) != "altar" or (save["units"] as Array).size() != 6:
+		return _fail("battle save has wrong arena or stack list")
+	# Back button: opens the pause menu, then closes it again.
+	b1.call("_handle_back", true)
+	if not (b1.get("pause_overlay") as Control).visible:
+		return _fail("Back did not open the pause menu in battle")
+	b1.call("_handle_back", true)
+	if (b1.get("pause_overlay") as Control).visible:
+		return _fail("second Back did not close the pause menu")
+	b1.queue_free()
+	await process_frame
+
+	# Hand-edit the save, as if a few turns had passed, so a fresh battle cannot match it by chance.
+	var units_s: Array = save["units"] as Array
+	(units_s[0] as Dictionary)["count"] = 2
+	(units_s[0] as Dictionary)["cell"] = Vector2i(4, 3)
+	(units_s[0] as Dictionary)["acted"] = true
+	(units_s[0] as Dictionary)["haste_turns"] = 2
+	(units_s[5] as Dictionary)["count"] = 0
+	save["round_num"] = 4
+	save["side_mana"] = [17, 33]
+	BattleSave.write(save)
+
+	# Main menu shows "Продовжити бій" while a save exists.
+	var menu_node: Node = (load("res://scenes/menus/MainMenu.tscn") as PackedScene).instantiate()
+	root.add_child(menu_node)
+	await process_frame
+	var btn_cont: Button = menu_node.find_child("BtnContinue", true, false) as Button
+	if btn_cont == null or not btn_cont.visible or not btn_cont.text.contains("Раунд 4"):
+		return _fail("main menu does not offer to continue the saved battle")
+	menu_node.queue_free()
+	await process_frame
+
+	MatchState.reset()
+	MatchState.arena_scenario = "ruins"
+	BattleSave.pending_resume = BattleSave.load_save()
+	var b2: Node = battle_packed.instantiate()
+	root.add_child(b2)
+	# Checked right after _ready, before the first resumed turn can move anything.
+	if bool(b2.get("is_deploying")):
+		return _fail("resumed battle went back to deployment")
+	if str(b2.get("active_scenario_id")) != "altar" or int(b2.get("round_num")) != 4 or MatchState.mode != "quick3v3":
+		return _fail("resumed battle lost arena, round or mode")
+	var mana: Array = b2.get("side_mana") as Array
+	if int(mana[0]) != 17 or int(mana[1]) != 33:
+		return _fail("resumed battle lost hero mana")
+	var r_units: Array = b2.get("units") as Array
+	if r_units.size() != 6:
+		return _fail("resumed battle has %d stacks instead of 6" % r_units.size())
+	var u0: UnitNode = r_units[0] as UnitNode
+	if u0.count != 2 or u0.cell != Vector2i(4, 3) or not u0.acted or u0.haste_turns != 2:
+		return _fail("resumed stack lost count/cell/acted/haste (%d %s %s %d)" % [u0.count, str(u0.cell), str(u0.acted), u0.haste_turns])
+	if (r_units[5] as UnitNode).count != 0:
+		return _fail("a dead stack came back alive after resume")
+	for i in range(r_units.size()):
+		var su: Dictionary = units_s[i] as Dictionary
+		var ru: UnitNode = r_units[i] as UnitNode
+		if ru.unit_id != str(su["unit_id"]) or ru.side != int(su["side"]):
+			return _fail("resumed stacks are in a different order")
+	await process_frame
+	var act: UnitNode = b2.get("active_unit") as UnitNode
+	if act == null or act == u0 or act.count <= 0:
+		return _fail("resumed battle did not pick a living, not-yet-acted stack")
+	b2.queue_free()
+	await process_frame
+	BattleSave.clear()
+	MatchState.reset()
+	MatchState.arena_scenario = "ruins"
+	return true

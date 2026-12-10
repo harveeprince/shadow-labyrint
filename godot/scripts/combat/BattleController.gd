@@ -122,6 +122,10 @@ var _touch_dragged: bool = false
 # Attack Confirmation (tap 1 = preview, tap 2 or button = execute)
 var _pending_attack: Dictionary = {}
 
+# Battle save (Android): a snapshot is written at the start of every turn.
+var _resumed_from_save: bool = false
+var _autosave_turn_counter: int = 0
+
 
 func _ready() -> void:
 	units_layer.y_sort_enabled = true
@@ -620,6 +624,15 @@ func _show_spell_inspector(spell_id: String, caster_side: int) -> void:
 
 
 func _start_battle() -> void:
+	var resume: Dictionary = BattleSave.pending_resume
+	BattleSave.pending_resume = {}
+	_resumed_from_save = not resume.is_empty()
+	_autosave_turn_counter = 0
+	if _resumed_from_save:
+		BattleSave.apply_match_state(resume)
+	elif MatchState.mode != "tutorial":
+		# A new battle replaces the old save, even before its first turn.
+		BattleSave.clear()
 	is_busy = false
 	auto_battle_enabled = false
 	_refresh_auto_button()
@@ -635,6 +648,8 @@ func _start_battle() -> void:
 	battle_start_msec = Time.get_ticks_msec()
 	var daily_seed: int = int(MatchState.daily_challenge.get("seed", 0)) if not MatchState.daily_challenge.is_empty() else 0
 	current_match_seed = daily_seed if daily_seed > 0 else (MatchState.forced_seed if MatchState.forced_seed > 0 else randi_range(100000, 999999))
+	if _resumed_from_save:
+		current_match_seed = int(resume.get("seed", current_match_seed))
 	seed(current_match_seed)
 	replay_actions.clear()
 	_last_feedback_shot = ""
@@ -664,6 +679,8 @@ func _start_battle() -> void:
 	units.clear()
 
 	var sc_id: String = "ruins" if MatchState.mode == "tutorial" else ArenaScenarios.resolve_id(MatchState.arena_scenario)
+	if _resumed_from_save:
+		sc_id = str(resume.get("scenario_id", sc_id))
 	active_scenario_id = sc_id
 	var scenario: Dictionary = ArenaScenarios.get_scenario(sc_id)
 	if arena_bg:
@@ -693,6 +710,10 @@ func _start_battle() -> void:
 		_setup_drafted_battle()
 	else:
 		_setup_quick_3v3_battle()
+
+	if _resumed_from_save:
+		_restore_from_snapshot(resume, scenario)
+		return
 
 	_rebuild_spell_bar(0)
 	_sync_unit_runes()
@@ -1219,6 +1240,7 @@ func _advance_turn() -> void:
 	if _check_winner():
 		_update_spell_buttons()
 		return
+	_autosave_battle()
 
 	var unacted: Array[UnitNode] = []
 	var waited: Array[UnitNode] = []
@@ -1346,6 +1368,7 @@ func _check_winner() -> bool:
 
 
 func _show_end_overlay(win_side: int) -> void:
+	BattleSave.clear()
 	var p1_stacks: int = 0
 	var p1_units: int = 0
 	var p2_stacks: int = 0
@@ -1885,20 +1908,7 @@ func _unhandled_input(event: InputEvent) -> void:
 					_on_defend_pressed()
 					return
 				KEY_ESCAPE:
-					if feedback_overlay.visible:
-						feedback_overlay.visible = false
-					elif pause_overlay.visible:
-						pause_overlay.visible = false
-					elif auto_battle_enabled:
-						auto_battle_enabled = false
-						_refresh_auto_button()
-						_set_log("🤖 Автобій зупинено.")
-					elif inspector_card.visible:
-						_hide_inspector()
-					elif pending_spell != "":
-						_cancel_pending_spell()
-					elif not end_overlay.visible:
-						_open_pause_menu()
+					_handle_back(false)
 					return
 				KEY_SPACE, KEY_ENTER, KEY_KP_ENTER:
 					if is_deploying:
@@ -3054,6 +3064,7 @@ func _open_pause_menu() -> void:
 	pause_music_slider.set_value_no_signal(mpct)
 	pause_music_label.text = "%s Музика: %d%%" % ["🔇" if mpct <= 1.0 else "🎵", int(mpct)]
 	btn_pause_speed.text = "⏩ Швидкість бою: %s" % ("2×" if UnitNode.anim_speed > 1.5 else "1×")
+	btn_pause_exit.text = "🚪 В меню (бій збережено)" if _can_autosave() else "🚪 Вийти в Головне Меню"
 	pause_overlay.visible = true
 	SoundFX.play(self, "click", -5.0, 0.0)
 
@@ -3116,3 +3127,161 @@ func _set_log(msg: String) -> void:
 		for i in range(mini(4, _log_history.size())):
 			top4.append(_log_history[i])
 		mini_log_label.text = "\n".join(top4)
+
+
+# ───────────────────────── Android: battle save, background pause, Back button ─────────────────────────
+
+func _can_autosave() -> bool:
+	return not is_deploying and winner == -1 and not _tutorial_active and BattleSave.is_resumable_mode(MatchState.mode)
+
+
+## Writes the battle state at the start of a turn, so a killed app comes back to this same turn.
+func _autosave_battle() -> void:
+	if not _can_autosave():
+		return
+	_autosave_turn_counter += 1
+	BattleSave.write(_build_battle_snapshot())
+
+
+func _build_battle_snapshot() -> Dictionary:
+	var saved_units: Array = []
+	for u in units:
+		saved_units.append(u.to_save_dict())
+	var saved_log: Array = []
+	for line in _log_history:
+		saved_log.append(line)
+	return {
+		"match": {
+			"mode": MatchState.mode,
+			"ai_difficulty": MatchState.ai_difficulty,
+			"p1_build": MatchState.p1_build.duplicate(true),
+			"p2_build": MatchState.p2_build.duplicate(true),
+			"custom_enemy_build": MatchState.custom_enemy_build.duplicate(true),
+			"daily_challenge": MatchState.daily_challenge.duplicate(true),
+		},
+		"seed": current_match_seed,
+		"scenario_id": active_scenario_id,
+		"round_num": round_num,
+		"turn_counter": _autosave_turn_counter,
+		"hero_names": [hero_names[0], hero_names[1]],
+		"side_mana": [side_mana[0], side_mana[1]],
+		"side_cast_this_round": [side_cast_this_round[0], side_cast_this_round[1]],
+		"side_morale": [side_morale[0], side_morale[1]],
+		"spells_cast_count": spells_cast_count,
+		"p1_melee_hits": p1_melee_hits,
+		"p1_ranged_hits": p1_ranged_hits,
+		"p1_spells_cast": p1_spells_cast,
+		"p1_rune_rounds": p1_rune_rounds,
+		"side_damage_dealt": [side_damage_dealt[0], side_damage_dealt[1]],
+		"side_healing_done": [side_healing_done[0], side_healing_done[1]],
+		"side_stacks_killed": [side_stacks_killed[0], side_stacks_killed[1]],
+		"unit_damage_map": unit_damage_map.duplicate(true),
+		"replay_actions": replay_actions.duplicate(true),
+		"elapsed_msec": Time.get_ticks_msec() - battle_start_msec,
+		"log": saved_log,
+		"units": saved_units,
+	}
+
+
+## Puts a saved battle back on the board and skips deployment. Called from _start_battle
+## after the scenario, heroes and side stats are set up from the saved builds.
+func _restore_from_snapshot(snap: Dictionary, scenario: Dictionary) -> void:
+	# The setup functions spawned fresh armies: swap them for the saved stacks, in the saved
+	# order, so that ties in turn order fall the same way as before.
+	for u in units:
+		units_layer.remove_child(u)
+		u.queue_free()
+	units.clear()
+	for d_v in (snap.get("units", []) as Array):
+		if typeof(d_v) != TYPE_DICTIONARY:
+			continue
+		var d: Dictionary = d_v as Dictionary
+		var side_i: int = clampi(int(d.get("side", 0)), 0, 1)
+		var cell_v: Variant = d.get("cell", Vector2i.ZERO)
+		var cell_i: Vector2i = cell_v as Vector2i if typeof(cell_v) == TYPE_VECTOR2I else Vector2i.ZERO
+		var node: UnitNode = _spawn_unit(str(d.get("unit_id", "")), side_i, cell_i, maxi(1, int(d.get("initial_count", 1))))
+		if node != null:
+			node.apply_save_dict(d, board.hex_radius)
+
+	round_num = maxi(1, int(snap.get("round_num", 1)))
+	_autosave_turn_counter = int(snap.get("turn_counter", 0))
+	for i in range(2):
+		side_mana[i] = clampi(int((snap.get("side_mana", side_mana) as Array)[i]), 0, side_max_mana[i])
+		side_cast_this_round[i] = bool((snap.get("side_cast_this_round", [false, false]) as Array)[i])
+		side_morale[i] = int((snap.get("side_morale", side_morale) as Array)[i])
+		side_damage_dealt[i] = int((snap.get("side_damage_dealt", [0, 0]) as Array)[i])
+		side_healing_done[i] = int((snap.get("side_healing_done", [0, 0]) as Array)[i])
+		side_stacks_killed[i] = int((snap.get("side_stacks_killed", [0, 0]) as Array)[i])
+	spells_cast_count = int(snap.get("spells_cast_count", 0))
+	p1_melee_hits = int(snap.get("p1_melee_hits", 0))
+	p1_ranged_hits = int(snap.get("p1_ranged_hits", 0))
+	p1_spells_cast = int(snap.get("p1_spells_cast", 0))
+	p1_rune_rounds = int(snap.get("p1_rune_rounds", 0))
+	unit_damage_map = (snap.get("unit_damage_map", {}) as Dictionary).duplicate(true)
+	replay_actions.assign(snap.get("replay_actions", []) as Array)
+	battle_start_msec = Time.get_ticks_msec() - maxi(0, int(snap.get("elapsed_msec", 0)))
+	_log_history.clear()
+	var saved_log: Array = snap.get("log", []) as Array
+	for i in range(saved_log.size() - 1, -1, -1):
+		_set_log(str(saved_log[i]))
+	# Same seed + turn number gives the same dice after a resume as a fresh run of this turn.
+	seed(current_match_seed + _autosave_turn_counter * 7919)
+
+	is_deploying = false
+	deploy_selected_unit = null
+	deploy_bar.visible = false
+	board.deploy_cells.clear()
+	spell_bar.visible = true
+	_rebuild_spell_bar(0)
+	_sync_unit_runes()
+	_refresh_tutorial_banner()
+	_set_log("💾 Бій відновлено: раунд %d, арена %s %s" % [round_num, str(scenario.get("icon", "")), str(scenario.get("name", ""))])
+	# The turn starts on the next frame, once the scene is fully in the tree.
+	call_deferred("_advance_turn")
+
+
+func _notification(what: int) -> void:
+	match what:
+		NOTIFICATION_APPLICATION_PAUSED:
+			_on_app_backgrounded()
+		NOTIFICATION_APPLICATION_FOCUS_OUT:
+			# On desktop, alt-tab must not pop the pause menu; on a phone focus-out means the app was left.
+			if OS.has_feature("mobile"):
+				_on_app_backgrounded()
+		NOTIFICATION_WM_GO_BACK_REQUEST:
+			_handle_back(true)
+
+
+## The app went to the background: the snapshot from the start of this turn is already on disk,
+## so only the pause menu is needed, so the player does not come back into a running battle.
+func _on_app_backgrounded() -> void:
+	if not is_inside_tree() or end_overlay == null:
+		return
+	if is_deploying or end_overlay.visible:
+		return
+	if auto_battle_enabled:
+		auto_battle_enabled = false
+		_refresh_auto_button()
+	if not pause_overlay.visible:
+		_open_pause_menu()
+
+
+## Escape on a keyboard and the Android Back button: close whatever is open on top,
+## otherwise open the pause menu. On the end screen the phone's Back leads to the main menu.
+func _handle_back(from_system_back: bool) -> void:
+	if feedback_overlay.visible:
+		feedback_overlay.visible = false
+	elif pause_overlay.visible:
+		pause_overlay.visible = false
+	elif auto_battle_enabled:
+		auto_battle_enabled = false
+		_refresh_auto_button()
+		_set_log("🤖 Автобій зупинено.")
+	elif inspector_card.visible:
+		_hide_inspector()
+	elif pending_spell != "":
+		_cancel_pending_spell()
+	elif not end_overlay.visible:
+		_open_pause_menu()
+	elif from_system_back:
+		get_tree().change_scene_to_file("res://scenes/menus/MainMenu.tscn")
