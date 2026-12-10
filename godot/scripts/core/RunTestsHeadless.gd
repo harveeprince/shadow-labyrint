@@ -223,6 +223,19 @@ func _run_suite() -> void:
 		push_error("RunTestsHeadless: No-Retaliation tactical marker did not show after retaliation")
 		quit(1)
 		return
+	# A stack standing in front of the focused creature fades its badges too, so they don't cover it.
+	first_u.set_occluding(true)
+	if (first_u.get("_pill_bg") as CanvasItem).self_modulate.a > 0.5 or (first_u.get("_count_label") as CanvasItem).self_modulate.a > 0.5:
+		push_error("RunTestsHeadless: badges of an occluding stack must fade")
+		quit(1)
+		return
+	first_u.set_occluding(false)
+	first_u.set_hovered(true)
+	if (first_u.get("_pill_bg") as CanvasItem).z_index <= UnitNode.BADGE_Z:
+		push_error("RunTestsHeadless: badges of the hovered stack must draw above other badges")
+		quit(1)
+		return
+	first_u.set_hovered(false)
 	# Verify Match Seed, Replay file saver, and Feedback modal
 	if int(altar_node.get("current_match_seed")) < 100000:
 		push_error("RunTestsHeadless: Match seed not initialized")
