@@ -19,6 +19,7 @@ config/description="2D Isometric Hex Tactical RPG Arena"
 run/main_scene="res://scenes/menus/MainMenu.tscn"
 config/features=PackedStringArray("4.7", "GL Compatibility")
 config/icon="res://icon.svg"
+config/quit_on_go_back=false
 
 [display]
 

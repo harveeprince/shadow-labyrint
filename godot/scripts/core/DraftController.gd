@@ -45,6 +45,12 @@ func _ready() -> void:
 	_init_player_draft(0)
 
 
+## Android Back button: leave the draft for the main menu, like the 🏠 button.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST and is_inside_tree():
+		get_tree().change_scene_to_file("res://scenes/menus/MainMenu.tscn")
+
+
 func _init_player_draft(player_idx: int) -> void:
 	current_player = player_idx
 	step = 0

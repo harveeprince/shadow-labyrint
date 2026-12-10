@@ -36,6 +36,12 @@ func _ready() -> void:
 		_play_engine_cinematic()
 
 
+## Android Back button skips the intro, like Escape.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST and not _finished and is_inside_tree():
+		_finish_to_tutorial()
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if _finished:
 		return

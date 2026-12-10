@@ -106,6 +106,42 @@ var active_rune: String = "" # "" | "fury" | "bastion" | "mana" (from Runic Alta
 var hit_this_round: bool = false # Militia Shield Wall: first physical hit each round is reduced
 
 
+## Battle state that a saved battle must bring back (see BattleSave). Side bonuses are not
+## listed: they are recomputed from the hero build when the battle is resumed.
+const SAVED_FIELDS: Array[String] = [
+	"count", "initial_count", "top_hp", "ammo", "acted", "waited", "defending",
+	"retaliated_this_round", "morale_used_this_round", "haste_turns", "chill_turns",
+	"buff_atk_turns", "buff_atk_val", "weakness_turns", "buff_def_turns", "buff_def_val",
+	"prayer_turns", "shield_turns", "fire_shield_turns", "curse_turns", "blind_turns",
+	"fortune_turns", "precision_turns", "active_rune", "hit_this_round"
+]
+
+
+func to_save_dict() -> Dictionary:
+	var d: Dictionary = { "unit_id": unit_id, "side": side, "cell": cell, "facing": int(facing) }
+	for f in SAVED_FIELDS:
+		d[f] = get(f)
+	return d
+
+
+## Restores the battle state written by to_save_dict(). Call after setup() and apply_side_bonuses().
+func apply_save_dict(d: Dictionary, hex_radius: float) -> void:
+	for f in SAVED_FIELDS:
+		if d.has(f):
+			set(f, d[f])
+	var saved_cell: Variant = d.get("cell", cell)
+	if typeof(saved_cell) == TYPE_VECTOR2I:
+		place_at_cell(saved_cell as Vector2i, hex_radius)
+	var face_i: int = clampi(int(d.get("facing", int(facing))), 0, FacingDir.size() - 1)
+	facing = face_i as FacingDir
+	_set_facing_left(facing == FacingDir.LEFT or facing == FacingDir.BACK_LEFT)
+	if count > 0:
+		revive(count, top_hp)
+	else:
+		count = 0
+		refresh_badges()
+
+
 func clear_all_effects() -> void:
 	haste_turns = 0
 	chill_turns = 0
