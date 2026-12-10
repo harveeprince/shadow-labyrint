@@ -265,10 +265,33 @@ var _visual_root: Node2D
 const BADGE_Z: int = 28
 
 
-## Fade this unit's sprite (not its badges) when it stands in front of the unit in focus.
+const BADGE_FADED_ALPHA: float = 0.28
+
+
+## Fade this unit when it stands in front of the unit in focus (active or under the cursor):
+## the sprite and also its stack number / HP / status badges, which otherwise draw over
+## the focused creature (a big demon behind a small stack was covered by the stack's badges).
 func set_occluding(val: bool) -> void:
+	var faded: bool = val and count > 0
 	if _visual_root:
-		_visual_root.modulate.a = 0.42 if (val and count > 0) else 1.0
+		_visual_root.modulate.a = 0.42 if faded else 1.0
+	var a: float = BADGE_FADED_ALPHA if faded else 1.0
+	for badge_v in [_hp_bg, _hp_fill, _pill_bg, _count_label, _status_bg, _status_label]:
+		if badge_v != null:
+			(badge_v as CanvasItem).self_modulate.a = a
+	if _ranged_badge != null:
+		# Its modulate already shows ammo (grey = empty), so fade its drawn parts instead.
+		_ranged_badge.self_modulate.a = a
+		for ch in _ranged_badge.get_children():
+			if ch is CanvasItem:
+				(ch as CanvasItem).self_modulate.a = a
+
+
+## Badges of the unit in focus draw above every other unit's badges.
+func _set_badges_on_top(on_top: bool) -> void:
+	for badge_v in [_hp_bg, _hp_fill, _pill_bg, _count_label, _ranged_badge, _status_bg, _status_label]:
+		if badge_v != null:
+			(badge_v as CanvasItem).z_index = BADGE_Z + (2 if on_top else 0)
 var _sprite: Sprite2D = null
 var _anim_sprite: AnimatedSprite2D = null
 var _walk_mat: ShaderMaterial = null
@@ -300,6 +323,7 @@ func set_hovered(val: bool) -> void:
 	_is_hovered = val
 	if count > 0:
 		z_index = 25 if val else 5
+	_set_badges_on_top(val or is_active_turn)
 	if _hover_tag:
 		_hover_tag.visible = val and count > 0
 	if _anim_sprite and count > 0:
@@ -320,6 +344,7 @@ func set_turn_order_badge(order_num: int) -> void:
 
 func set_active_turn(val: bool) -> void:
 	is_active_turn = val
+	_set_badges_on_top(val or _is_hovered)
 	if _active_ring:
 		_active_ring.visible = val and count > 0
 	if _active_arrow:
