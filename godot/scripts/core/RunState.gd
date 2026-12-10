@@ -226,7 +226,11 @@ static func make_enemy_build(loader: DataLoader, rng: RandomNumberGenerator, fac
 			continue
 		var chosen: Dictionary = options[rng.randi() % options.size()]
 		var cnt: int = maxi(1, int(round(float(int(chosen.get("baseStack", 5))) * power * rng.randf_range(0.9, 1.1))))
-		army.append({ "unitId": str(chosen.get("id", "")), "count": cnt })
+		var uid: String = str(chosen.get("id", ""))
+		# The Boss leads elite troops wherever an elite version exists.
+		if kind == "boss" and EliteUnits.has_elite(uid):
+			uid = EliteUnits.elite_id(uid)
+		army.append({ "unitId": uid, "count": cnt })
 
 	var spell_ids: Array = []
 	var sig: String = str(hero.get("signatureSpell", ""))
@@ -549,9 +553,9 @@ static func make_battle_reward(node: Dictionary, loader: DataLoader) -> Dictiona
 	var rng: RandomNumberGenerator = _node_rng(str(node.get("id", "")), 1)
 	var opts: Array = []
 	if str(node.get("kind", "")) == "guard":
+		opts.append(_elite_option(rng))
 		opts.append(_reinforce_option(rng, 0.35 * mult))
-		opts.append(_talent_option(loader, rng))
-		opts.append(_artifact_option(loader, rng))
+		opts.append(_talent_option(loader, rng) if rng.randf() < 0.5 else _artifact_option(loader, rng))
 		var medal: String = str((FLOOR_LAYOUT[f] as Dictionary)["medal"])
 		return { "title": "%s Нагорода за Стража (%s)" % [medal, _tier_label(tier)], "tier": tier, "options": _fill_options(opts, rng, mult) }
 	opts.append({ "type": "gold", "amount": int(round(40.0 * mult)) })
@@ -593,6 +597,18 @@ static func _reinforce_option(rng: RandomNumberGenerator, share: float) -> Dicti
 	var slot: Dictionary = stacks[rng.randi() % stacks.size()]
 	var start: int = _start_count(str(slot.get("unitId", "")))
 	return { "type": "reinforce", "unitId": str(slot.get("unitId", "")), "count": maxi(1, int(ceil(float(maxi(start, 1)) * share))) }
+
+
+## Guardian reward: turn one stack of the army into its elite version (same count).
+static func _elite_option(rng: RandomNumberGenerator) -> Dictionary:
+	var pool: Array = []
+	for slot_v in army():
+		var uid: String = str((slot_v as Dictionary).get("unitId", ""))
+		if EliteUnits.has_elite(uid):
+			pool.append(uid)
+	if pool.is_empty():
+		return {}
+	return { "type": "elite", "unitId": str(pool[rng.randi() % pool.size()]) }
 
 
 static func _start_count(unit_id: String) -> int:
@@ -656,6 +672,13 @@ static func describe_option(opt: Dictionary, loader: DataLoader) -> String:
 		"talent":
 			var t: Dictionary = loader.get_talent(str(opt.get("talentId", "")))
 			return "⭐ Талант: %s %s\n%s" % [str(t.get("icon", "")), str(t.get("name", "")), str(t.get("desc", ""))]
+		"elite":
+			var base_u: Dictionary = loader.get_unit(str(opt.get("unitId", "")))
+			var el: Dictionary = loader.get_unit(EliteUnits.elite_id(str(opt.get("unitId", ""))))
+			var spec: Dictionary = EliteUnits.ELITES.get(str(opt.get("unitId", "")), {}) as Dictionary
+			return "★ Елітний загін: %s %s стає «%s»\n+1 атака, +1 захист, +10%% здоров'я. %s" % [
+				str(base_u.get("icon", "")), str(base_u.get("name", "")), str(el.get("name", "")), str(spec.get("text", ""))
+			]
 		"artifact":
 			var a: Dictionary = loader.get_artifact_set(str(opt.get("artifactSetId", "")))
 			var cur: Dictionary = loader.get_artifact_set(str((data["build"] as Dictionary).get("artifactSetId", "")))
@@ -684,6 +707,8 @@ static func apply_option(opt: Dictionary) -> void:
 			data["gold"] = gold() + int(opt.get("amount", 0))
 		"reinforce":
 			add_units(str(opt.get("unitId", "")), int(opt.get("count", 0)))
+		"elite":
+			make_elite(str(opt.get("unitId", "")))
 		"spell":
 			var sp: Array = build.get("spellIds", []) as Array
 			var sid: String = str(opt.get("spellId", ""))
@@ -698,6 +723,25 @@ static func apply_option(opt: Dictionary) -> void:
 			build["talentIds"] = tl
 		"artifact":
 			build["artifactSetId"] = str(opt.get("artifactSetId", build.get("artifactSetId", "")))
+
+
+## Replaces a stack with its elite version everywhere in the run (army and start counts),
+## so healing and hiring keep working for that stack.
+static func make_elite(unit_id: String) -> void:
+	if not EliteUnits.has_elite(unit_id):
+		return
+	var eid: String = EliteUnits.elite_id(unit_id)
+	for key in ["start_army"]:
+		for s_v in (data.get(key, []) as Array):
+			if str((s_v as Dictionary).get("unitId", "")) == unit_id:
+				(s_v as Dictionary)["unitId"] = eid
+	for slot_v in army():
+		if str((slot_v as Dictionary).get("unitId", "")) == unit_id:
+			(slot_v as Dictionary)["unitId"] = eid
+	var found: Array = data.get("elites_found", []) as Array
+	if not found.has(eid):
+		found.append(eid)
+	data["elites_found"] = found
 
 
 ## Adds units to a stack; a stack that fell comes back in its draft place.

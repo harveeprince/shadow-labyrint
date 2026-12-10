@@ -39,6 +39,10 @@ func load_all(path: String = "res://data/game_data.json") -> bool:
 		artifacts_by_id[str(a["id"])] = a
 	for t in raw_data.get("talents", []):
 		talents_by_id[str(t["id"])] = t
+	# Elite versions (found in «Похід Лабіринтом»): known by id, never offered in the draft.
+	var elites: Dictionary = EliteUnits.build_defs(units_by_id)
+	for eid in elites.keys():
+		units_by_id[eid] = elites[eid]
 
 	return true
 

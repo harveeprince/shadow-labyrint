@@ -1784,9 +1784,9 @@ func _refresh_turn_order_bar() -> void:
 		box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		slot.add_child(box)
 
-		var p_path: String = "res://assets/units/%s_idle.png" % u.unit_id
+		var p_path: String = "res://assets/units/%s_idle.png" % u.art_id
 		if not ResourceLoader.exists(p_path):
-			p_path = "res://assets/units/%s.png" % u.unit_id
+			p_path = "res://assets/units/%s.png" % u.art_id
 		if ResourceLoader.exists(p_path):
 			var tr: TextureRect = TextureRect.new()
 			tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
