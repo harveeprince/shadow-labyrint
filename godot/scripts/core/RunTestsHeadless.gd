@@ -250,6 +250,12 @@ func _run_suite() -> void:
 		return
 	print("✅ Scene Test PASSED: Battle save -> Continue (same stacks, no deployment) + Back button + menu Continue")
 
+	# 9. «Похід Лабіринтом»: map -> battle -> losses carried over -> map; defeat ends the run
+	if not await _test_run_mode(battle_packed, loader):
+		quit(1)
+		return
+	print("✅ Scene Test PASSED: Run mode map (3 floors) -> battle -> losses carried -> map -> defeat screen + menu Continue")
+
 	print("🎉 RunTestsHeadless: ALL LOGIC + SCENE SMOKE TESTS PASSED")
 	quit(0)
 
@@ -339,6 +345,111 @@ func _test_battle_save_and_back(battle_packed: PackedScene) -> bool:
 		return _fail("resumed battle did not pick a living, not-yet-acted stack")
 	b2.queue_free()
 	await process_frame
+	BattleSave.clear()
+	MatchState.reset()
+	MatchState.arena_scenario = "ruins"
+	return true
+
+
+func _end_battle_now(b: Node, p1_win: bool, p1_first_count: int) -> void:
+	# Ends the battle by hand: the losing side is wiped, the first stack of the player keeps p1_first_count.
+	var first_done: bool = false
+	for u_v in (b.get("units") as Array):
+		var u: UnitNode = u_v as UnitNode
+		if u.side == 0:
+			if not p1_win:
+				u.count = 0
+			elif not first_done:
+				u.count = p1_first_count
+				first_done = true
+		elif p1_win:
+			u.count = 0
+	b.call("_check_winner")
+
+
+func _test_run_mode(battle_packed: PackedScene, loader: DataLoader) -> bool:
+	BattleSave.clear()
+	RunState.clear()
+	MatchState.reset()
+	seed(555)
+	RunState.start_new_run(MatchState.create_auto_build(loader), loader, 2026)
+	var first_slot: Dictionary = RunState.army()[0]
+
+	var map_packed: PackedScene = load("res://scenes/run/RunMapScene.tscn") as PackedScene
+	var map1: Node = map_packed.instantiate()
+	root.add_child(map1)
+	await process_frame
+	var floors_box: Node = map1.find_child("FloorsBox", true, false)
+	if floors_box == null or floors_box.get_child_count() != 3:
+		return _fail("run map must show 3 floors")
+	var avail: Array = RunState.available_nodes()
+	var enabled: int = 0
+	for n_v in avail:
+		var b: Button = map1.find_child("Node_" + str((n_v as Dictionary)["id"]), true, false) as Button
+		if b != null and not b.disabled:
+			enabled += 1
+	if enabled != 3:
+		return _fail("run map must offer 3 open nodes at the start (got %d)" % enabled)
+	map1.queue_free()
+	await process_frame
+
+	# Battle 1: win, losing all but 1 of the first stack.
+	var node1: Dictionary = avail[0]
+	if not RunState.begin_node(str(node1["id"])):
+		return _fail("could not begin the first run node")
+	var b1: Node = battle_packed.instantiate()
+	root.add_child(b1)
+	await process_frame
+	if (b1.get("units") as Array).size() != RunState.army().size() + (node1["enemy_build"]["army"] as Array).size():
+		return _fail("run battle did not spawn the run army against the node's enemy")
+	b1.call("_on_start_battle_pressed")
+	_end_battle_now(b1, true, 1)
+	await process_frame
+	if int(RunState.data.get("battles_won", 0)) != 1 or int(RunState.data.get("step", 0)) != 1:
+		return _fail("winning a run battle did not advance the run")
+	if int((RunState.army()[0] as Dictionary)["count"]) != 1 or int(first_slot["count"]) <= 1:
+		return _fail("losses in battle were not carried over to the run army")
+	if (b1.get("btn_rematch") as Button).visible or not (b1.get("btn_new_draft") as Button).text.contains("мапи"):
+		return _fail("run end screen must hide rematch and lead back to the map")
+	if BattleSave.has_save():
+		return _fail("a finished run battle must not leave a battle save")
+	b1.queue_free()
+	await process_frame
+
+	# Main menu: "Продовжити похід" is offered.
+	var menu_node: Node = (load("res://scenes/menus/MainMenu.tscn") as PackedScene).instantiate()
+	root.add_child(menu_node)
+	await process_frame
+	var btn_cr: Button = menu_node.find_child("BtnContinueRun", true, false) as Button
+	if btn_cr == null or not btn_cr.visible or not btn_cr.text.contains("бій 2 з 7"):
+		return _fail("main menu does not offer to continue the run")
+	if (menu_node.find_child("BtnRun", true, false) as Button) == null:
+		return _fail("main menu has no run mode button")
+	menu_node.queue_free()
+	await process_frame
+
+	# Battle 2: defeat ends the run; the map then shows the result screen.
+	var node2: Dictionary = RunState.available_nodes()[0]
+	RunState.begin_node(str(node2["id"]))
+	var b2: Node = battle_packed.instantiate()
+	root.add_child(b2)
+	await process_frame
+	b2.call("_on_start_battle_pressed")
+	_end_battle_now(b2, false, 0)
+	await process_frame
+	if str(RunState.data.get("status", "")) != "lost":
+		return _fail("a lost run battle must end the run")
+	b2.queue_free()
+	await process_frame
+	var map2: Node = map_packed.instantiate()
+	root.add_child(map2)
+	await process_frame
+	var overlay: Control = map2.find_child("ResultOverlay", true, false) as Control
+	if overlay == null or not overlay.visible:
+		return _fail("run map must show the result screen after a lost run")
+	map2.queue_free()
+	await process_frame
+	RunState.clear()
 	BattleSave.clear()
 	MatchState.reset()
 	MatchState.arena_scenario = "ruins"

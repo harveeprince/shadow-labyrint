@@ -135,6 +135,13 @@ layout_mode = 2
 theme_override_font_sizes/font_size = 20
 text = "▶  ПРОДОВЖИТИ БІЙ"
 
+[node name="BtnContinueRun" type="Button" parent="CenterBox/Card/VBox/MainView"]
+visible = false
+custom_minimum_size = Vector2(0, 66)
+layout_mode = 2
+theme_override_font_sizes/font_size = 20
+text = "🗺️  ПРОДОВЖИТИ ПОХІД"
+
 [node name="BtnNewGame" type="Button" parent="CenterBox/Card/VBox/MainView"]
 custom_minimum_size = Vector2(0, 66)
 layout_mode = 2
@@ -175,6 +182,12 @@ theme_override_colors/font_color = Color(0.96, 0.82, 0.42, 1)
 theme_override_font_sizes/font_size = 14
 text = "✦  ОБЕРИ РЕЖИМ БОЮ  ✦"
 horizontal_alignment = 1
+
+[node name="BtnRun" type="Button" parent="CenterBox/Card/VBox/NewGameView"]
+custom_minimum_size = Vector2(0, 58)
+layout_mode = 2
+theme_override_font_sizes/font_size = 18
+text = "🗺️  ПОХІД ЛАБІРИНТОМ  •  7 боїв однією армією"
 
 [node name="BtnDraftAI" type="Button" parent="CenterBox/Card/VBox/NewGameView"]
 custom_minimum_size = Vector2(0, 54)

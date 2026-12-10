@@ -10,7 +10,7 @@ extends RefCounted
 const SAVE_PATH: String = "user://battle_save.dat"
 const VERSION: int = 1
 ## Modes that can be resumed. The tutorial is short and scripted, so it is never saved.
-const RESUMABLE_MODES: Array[String] = ["ai", "hotseat", "quick3v3"]
+const RESUMABLE_MODES: Array[String] = ["ai", "hotseat", "quick3v3", "run"]
 
 ## Snapshot that the next BattleScene should resume from (set by the main menu).
 static var pending_resume: Dictionary = {}
