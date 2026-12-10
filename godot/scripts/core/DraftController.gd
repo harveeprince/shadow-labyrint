@@ -42,6 +42,9 @@ func _ready() -> void:
 	btn_reroll.pressed.connect(_on_reroll_hero)
 	btn_next.pressed.connect(_on_next_pressed)
 
+	# Weekly challenge: the same draft offers for everyone this week.
+	if MatchState.mode == "run" and not MatchState.run_weekly.is_empty():
+		seed(int(MatchState.run_weekly.get("seed", 1)))
 	_init_player_draft(0)
 
 
@@ -64,11 +67,14 @@ func _init_player_draft(player_idx: int) -> void:
 
 	army_offers.clear()
 	var all_units: Array = loader.raw_data.get("units", [])
+	var gated: bool = _progressive_gate()
 	for tier in range(1, 8):
 		var tier_pool: Array = []
 		for u in all_units:
 			if int(u.get("tier", 0)) == tier:
 				tier_pool.append(u)
+		if gated:
+			tier_pool = ProgressionSystem.filter_unlocked("unit", tier_pool, 2)
 		var pair: Array = MatchState.pick_random(tier_pool, 2)
 		var offer_pair: Array = []
 		for u in pair:
@@ -78,10 +84,20 @@ func _init_player_draft(player_idx: int) -> void:
 		army_offers.append(offer_pair)
 
 	_roll_spell_options()
-	art_options = MatchState.pick_random(loader.raw_data.get("artifactSets", []), 3)
-	talent_options = MatchState.pick_random(loader.raw_data.get("talents", []), 4)
+	var art_pool: Array = loader.raw_data.get("artifactSets", [])
+	var tal_pool: Array = loader.raw_data.get("talents", [])
+	if gated:
+		art_pool = ProgressionSystem.filter_unlocked("artifact", art_pool, 3)
+		tal_pool = ProgressionSystem.filter_unlocked("talent", tal_pool, 4)
+	art_options = MatchState.pick_random(art_pool, 3)
+	talent_options = MatchState.pick_random(tal_pool, 4)
 
 	_render_step()
+
+
+## «Поступове відкриття» limits only the human player's draft, like the hero pool.
+func _progressive_gate() -> bool:
+	return current_player == 0 and ProgressionSystem.is_progressive_unlock_mode() and not MatchState.is_automated_test_runner(get_tree())
 
 
 func _roll_spell_options() -> void:
@@ -94,6 +110,8 @@ func _roll_spell_options() -> void:
 		for sp in all_spells:
 			if str(sp.get("school", "")) == school_id and str(sp.get("id", "")) != sig:
 				sc_pool.append(sp)
+		if _progressive_gate():
+			sc_pool = ProgressionSystem.filter_unlocked("spell", sc_pool, 2)
 		for picked_sp in MatchState.pick_random(sc_pool, 2):
 			spell_options.append(picked_sp)
 	picked_spells.clear()
@@ -602,5 +620,6 @@ func _start_run(build: Dictionary) -> void:
 	if str((BattleSave.load_save().get("match", {}) as Dictionary).get("mode", "")) == "run":
 		BattleSave.clear() # an unfinished battle of the old run must not come back
 	MatchState.p1_build = build
-	RunState.start_new_run(build, loader)
+	RunState.start_new_run(build, loader, 0, MatchState.run_weekly)
+	MatchState.run_weekly = {}
 	get_tree().change_scene_to_file("res://scenes/run/RunMapScene.tscn")

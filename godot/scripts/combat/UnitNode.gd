@@ -63,6 +63,7 @@ enum FacingDir { RIGHT, LEFT, BACK_RIGHT, BACK_LEFT }
 
 var facing: FacingDir = FacingDir.RIGHT
 var unit_id: String = ""
+var art_id: String = "" # pictures to use: the base unit's for an elite version
 var def: Dictionary = {}
 var side: int = 0
 var cell: Vector2i = Vector2i.ZERO
@@ -354,6 +355,7 @@ func set_active_turn(val: bool) -> void:
 func setup(p_def: Dictionary, p_side: int, p_cell: Vector2i, p_count: int, hex_radius: float) -> void:
 	def = p_def
 	unit_id = str(p_def.get("id", ""))
+	art_id = str(p_def.get("artId", unit_id))
 	side = p_side
 	cell = p_cell
 	count = p_count
@@ -381,25 +383,25 @@ func place_at_cell(new_cell: Vector2i, hex_radius: float) -> void:
 
 
 func _load_textures() -> void:
-	var idle_path := "res://assets/units/%s_idle.png" % unit_id
+	var idle_path := "res://assets/units/%s_idle.png" % art_id
 	if ResourceLoader.exists(idle_path):
 		_is_full_body = true
 		_tex_idle = load(idle_path)
-		var atk_p := "res://assets/units/%s_attack.png" % unit_id
-		var hit_p := "res://assets/units/%s_hit.png" % unit_id
-		var death_p := "res://assets/units/%s_death.png" % unit_id
+		var atk_p := "res://assets/units/%s_attack.png" % art_id
+		var hit_p := "res://assets/units/%s_hit.png" % art_id
+		var death_p := "res://assets/units/%s_death.png" % art_id
 		_tex_attack = load(atk_p) if ResourceLoader.exists(atk_p) else _tex_idle
 		_tex_hit = load(hit_p) if ResourceLoader.exists(hit_p) else _tex_idle
 		_tex_death = load(death_p) if ResourceLoader.exists(death_p) else _tex_idle
 
 		_tex_walk.clear()
 		for i in range(4):
-			var wp := "res://assets/units/%s_walk_%d.png" % [unit_id, i]
+			var wp := "res://assets/units/%s_walk_%d.png" % [art_id, i]
 			if ResourceLoader.exists(wp):
 				_tex_walk.append(load(wp))
 	else:
 		_is_full_body = false
-		var p := "res://assets/units/%s.png" % unit_id
+		var p := "res://assets/units/%s.png" % art_id
 		if ResourceLoader.exists(p):
 			_tex_idle = load(p)
 
@@ -489,9 +491,9 @@ func _build_visuals() -> void:
 		if _tex_idle:
 			var tier: int = int(def.get("tier", 3))
 			var target_h: float = 98.0 if tier >= 6 else (88.0 if tier >= 4 else 82.0)
-			if unit_id == "human_militia":
+			if art_id == "human_militia":
 				target_h = 92.0 # Compensate for tall halberd above head so soldier body is full human height
-			elif unit_id in ["deep_gnome_miner", "rock_gnome_tinker"]:
+			elif art_id in ["deep_gnome_miner", "rock_gnome_tinker"]:
 				target_h = 72.0 # Gnomes are naturally shorter than human soldiers
 			var s: float = target_h / maxf(1.0, float(_tex_idle.get_height()))
 			_anim_sprite.scale = Vector2(s, s)
@@ -549,6 +551,13 @@ func _build_visuals() -> void:
 	_count_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_count_label.add_theme_font_size_override("font_size", 12)
 	add_child(_count_label)
+	if bool(def.get("isElite", false)):
+		# Elite stack: a wider pill with a ★ and a gold rim.
+		_pill_bg.size.x = 38
+		_count_label.size.x = 38
+		_count_label.add_theme_color_override("font_color", Color(1.0, 0.95, 0.6))
+		_count_label.add_theme_color_override("font_outline_color", Color(0.35, 0.2, 0.0))
+		_count_label.add_theme_constant_override("outline_size", 3)
 
 	if bool(def.get("isRanged", false)):
 		_ranged_badge = _build_vector_ranged_badge()
@@ -766,7 +775,7 @@ func _process(delta: float) -> void:
 
 func refresh_badges() -> void:
 	if _count_label:
-		_count_label.text = str(count)
+		_count_label.text = ("★" if bool(def.get("isElite", false)) else "") + str(count)
 	if _status_label:
 		var parts: Array[String] = []
 		if count > 0:

@@ -7,6 +7,8 @@ extends RefCounted
 ## Stored in user://progression.json.
 
 const SAVE_PATH: String = "user://progression.json"
+## Tests point this to a separate file so they never touch the player's profile.
+static var save_path_override: String = ""
 
 const GLORY_PER_LEVEL: int = 100
 const MAX_GLORY_LEVEL: int = 20
@@ -122,11 +124,13 @@ static func load_profile() -> Dictionary:
 		"hero_mastery": {},
 		"daily_date": "",
 		"daily_quests": [],
-		"daily_records": {}
+		"daily_records": {},
+		"weekly_records": {},
+		"collection": {}
 	}
-	if not FileAccess.file_exists(SAVE_PATH):
+	if not FileAccess.file_exists(_path()):
 		return def_data
-	var f: FileAccess = FileAccess.open(SAVE_PATH, FileAccess.READ)
+	var f: FileAccess = FileAccess.open(_path(), FileAccess.READ)
 	if f == null:
 		return def_data
 	var parsed: Variant = JSON.parse_string(f.get_as_text())
@@ -140,8 +144,12 @@ static func load_profile() -> Dictionary:
 	return d
 
 
+static func _path() -> String:
+	return save_path_override if save_path_override != "" else SAVE_PATH
+
+
 static func save_profile(data: Dictionary) -> void:
-	var f: FileAccess = FileAccess.open(SAVE_PATH, FileAccess.WRITE)
+	var f: FileAccess = FileAccess.open(_path(), FileAccess.WRITE)
 	if f != null:
 		f.store_string(JSON.stringify(data, "\t"))
 		f.close()
@@ -459,3 +467,207 @@ static func record_battle_result(
 		"is_daily": is_daily,
 		"daily_score": daily_score
 	}
+
+
+# ───────────────────────── Колекція («Похід Лабіринтом») ─────────────────────────
+## Spells, artifact sets and talents that run rewards offer open up with the Glory level.
+## Anything not listed is open from the start. The draft itself is never limited.
+
+const SPELL_UNLOCKS: Dictionary = {
+	"frost_ring": 2, "prayer": 2,
+	"mass_slow": 3, "fire_shield": 3,
+	"fortune": 4, "mass_haste": 4,
+	"weakness": 5, "precision": 5,
+	"meteor_shower": 6, "thunder_storm": 6,
+	"death_ripple": 7, "implosion": 7,
+	"inferno": 8, "slayer": 8,
+	"armageddon": 9, "mass_cure": 9
+}
+## Units: one per tier is closed at the start (only when «Поступове відкриття» is on, like heroes).
+const UNIT_UNLOCKS: Dictionary = {
+	"deep_gnome_miner": 2, "fey_stag": 3, "bearded_devil": 4, "iron_sentinel": 5,
+	"dwarf_earth_elem": 6, "time_elemental": 7, "pit_fiend": 8
+}
+const ARTIFACT_UNLOCKS: Dictionary = { "archmage_conclave": 3, "hellfire_pact": 5, "gods_balance": 7 }
+const TALENT_UNLOCKS: Dictionary = { "luck": 2, "resistance": 4, "sorcery": 6, "intelligence": 8 }
+
+## Glory for each floor of a run, by its medal, and for each elite seen for the first time.
+const FLOOR_GLORY: Dictionary = { "bronze": 40, "silver": 70, "gold": 120 }
+const NEW_ELITE_GLORY: int = 20
+
+
+static func unlock_level(kind: String, id: String) -> int:
+	match kind:
+		"spell": return int(SPELL_UNLOCKS.get(id, 1))
+		"artifact": return int(ARTIFACT_UNLOCKS.get(id, 1))
+		"talent": return int(TALENT_UNLOCKS.get(id, 1))
+		"unit": return int(UNIT_UNLOCKS.get(id, 1))
+	return 1
+
+
+static func is_unlocked(kind: String, id: String, profile: Dictionary = {}) -> bool:
+	var p: Dictionary = profile if not profile.is_empty() else load_profile()
+	if kind == "artifact" and (get_collection(p)["artifacts"] as Array).has(id):
+		return true
+	return get_glory_level(int(p.get("glory_xp", 0))) >= unlock_level(kind, id)
+
+
+## Draft filter for «Поступове відкриття»: keeps only open entries of `kind`,
+## unless fewer than `min_left` would stay (then the full list, so the draft never breaks).
+static func filter_unlocked(kind: String, entries: Array, min_left: int, profile: Dictionary = {}) -> Array:
+	var p: Dictionary = profile if not profile.is_empty() else load_profile()
+	var out: Array = []
+	for e_v in entries:
+		if is_unlocked(kind, str((e_v as Dictionary).get("id", "")), p):
+			out.append(e_v)
+	return out if out.size() >= min_left else entries
+
+
+## The profile's collection with every field present.
+static func get_collection(profile: Dictionary = {}) -> Dictionary:
+	var p: Dictionary = profile if not profile.is_empty() else load_profile()
+	var c: Dictionary = (p.get("collection", {}) as Dictionary) if typeof(p.get("collection", {})) == TYPE_DICTIONARY else {}
+	var defaults: Dictionary = {
+		"elites": [],
+		"artifacts": [],
+		"medals": { "bronze": 0, "silver": 0, "gold": 0 },
+		"runs_started": 0,
+		"runs_won": 0,
+		"best_battles": 0
+	}
+	for k in defaults.keys():
+		if not c.has(k):
+			c[k] = defaults[k]
+	return c
+
+
+static func _store_collection(p: Dictionary, c: Dictionary) -> void:
+	p["collection"] = c
+	save_profile(p)
+
+
+static func has_elite(elite_id: String, profile: Dictionary = {}) -> bool:
+	return (get_collection(profile)["elites"] as Array).has(elite_id)
+
+
+## First time an elite joins the army in a run it goes into the collection for good.
+## Returns the Glory gained (0 if it was already there).
+static func record_elite_found(elite_id: String) -> int:
+	var p: Dictionary = load_profile()
+	var c: Dictionary = get_collection(p)
+	var el: Array = c["elites"] as Array
+	if elite_id == "" or el.has(elite_id):
+		return 0
+	el.append(elite_id)
+	c["elites"] = el
+	p["glory_xp"] = int(p.get("glory_xp", 0)) + NEW_ELITE_GLORY
+	_store_collection(p, c)
+	return NEW_ELITE_GLORY
+
+
+## An artifact set taken in a run: from now on it is open in the draft too.
+static func record_artifact_found(set_id: String) -> void:
+	var p: Dictionary = load_profile()
+	var c: Dictionary = get_collection(p)
+	var arts: Array = c["artifacts"] as Array
+	if set_id == "" or arts.has(set_id):
+		return
+	arts.append(set_id)
+	c["artifacts"] = arts
+	_store_collection(p, c)
+
+
+static func record_run_started() -> void:
+	var p: Dictionary = load_profile()
+	var c: Dictionary = get_collection(p)
+	c["runs_started"] = int(c["runs_started"]) + 1
+	_store_collection(p, c)
+
+
+## A cleared floor: counts the medal and gives its Glory. Returns { glory, prev_lvl, new_lvl }.
+static func record_run_floor(medal: String) -> Dictionary:
+	var p: Dictionary = load_profile()
+	var c: Dictionary = get_collection(p)
+	var medals: Dictionary = c["medals"] as Dictionary
+	medals[medal] = int(medals.get(medal, 0)) + 1
+	c["medals"] = medals
+	var prev: int = int(p.get("glory_xp", 0))
+	var gain: int = int(FLOOR_GLORY.get(medal, 0))
+	p["glory_xp"] = prev + gain
+	_store_collection(p, c)
+	return { "glory": gain, "prev_lvl": get_glory_level(prev), "new_lvl": get_glory_level(prev + gain) }
+
+
+static func record_run_end(won: bool, battles_won: int) -> void:
+	var p: Dictionary = load_profile()
+	var c: Dictionary = get_collection(p)
+	if won:
+		c["runs_won"] = int(c["runs_won"]) + 1
+	c["best_battles"] = maxi(int(c["best_battles"]), battles_won)
+	_store_collection(p, c)
+
+
+## Everything that opens at this exact Glory level, as short text lines (for level-up messages).
+static func unlocks_at_level(lvl: int, loader: DataLoader) -> Array:
+	var out: Array = []
+	for uid in UNIT_UNLOCKS.keys():
+		if int(UNIT_UNLOCKS[uid]) == lvl:
+			out.append("⚔️ " + str(loader.get_unit(str(uid)).get("name", uid)))
+	for sid in SPELL_UNLOCKS.keys():
+		if int(SPELL_UNLOCKS[sid]) == lvl:
+			out.append("✨ " + str(loader.get_spell(str(sid)).get("name", sid)))
+	for aid in ARTIFACT_UNLOCKS.keys():
+		if int(ARTIFACT_UNLOCKS[aid]) == lvl:
+			out.append("💎 " + _name_in(loader, "artifactSets", str(aid)))
+	for tid in TALENT_UNLOCKS.keys():
+		if int(TALENT_UNLOCKS[tid]) == lvl:
+			out.append("📜 " + _name_in(loader, "talents", str(tid)))
+	return out
+
+
+static func _name_in(loader: DataLoader, list_key: String, id: String) -> String:
+	for e_v in (loader.raw_data.get(list_key, []) as Array):
+		if str((e_v as Dictionary).get("id", "")) == id:
+			return str((e_v as Dictionary).get("name", id))
+	return id
+
+
+# ───────────────────────── Weekly challenge records ─────────────────────────
+const WEEKLY_BADGE_GLORY: int = 100
+
+
+static func get_weekly_record(week: int, profile: Dictionary = {}) -> Dictionary:
+	var p: Dictionary = profile if not profile.is_empty() else load_profile()
+	var recs: Dictionary = p.get("weekly_records", {}) as Dictionary
+	return (recs[str(week)] as Dictionary) if recs.has(str(week)) else {}
+
+
+## Keeps the best score of the week. The week's badge (+100 Glory) is given once,
+## for clearing at least the first floor. Returns { best, new_best, badge, glory }.
+static func record_weekly_result(week: int, score: int, battles: int, won: bool, floors: int) -> Dictionary:
+	var p: Dictionary = load_profile()
+	var recs: Dictionary = p.get("weekly_records", {}) as Dictionary
+	var rec: Dictionary = (recs[str(week)] as Dictionary) if recs.has(str(week)) else {}
+	var new_best: bool = score > int(rec.get("score", -1))
+	if new_best:
+		rec["score"] = score
+		rec["battles"] = battles
+	rec["won"] = bool(rec.get("won", false)) or won
+	rec["attempts"] = int(rec.get("attempts", 0)) + 1
+	var badge: bool = floors >= 1 and not bool(rec.get("badge", false))
+	if badge:
+		rec["badge"] = true
+		p["glory_xp"] = int(p.get("glory_xp", 0)) + WEEKLY_BADGE_GLORY
+	recs[str(week)] = rec
+	p["weekly_records"] = recs
+	save_profile(p)
+	return { "best": int(rec["score"]), "new_best": new_best, "badge": badge, "glory": WEEKLY_BADGE_GLORY if badge else 0 }
+
+
+static func weekly_badge_count(profile: Dictionary = {}) -> int:
+	var p: Dictionary = profile if not profile.is_empty() else load_profile()
+	var n: int = 0
+	for r_v in (p.get("weekly_records", {}) as Dictionary).values():
+		if typeof(r_v) == TYPE_DICTIONARY and bool((r_v as Dictionary).get("badge", false)):
+			n += 1
+	return n

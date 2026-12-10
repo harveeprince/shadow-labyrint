@@ -529,6 +529,8 @@ func _apply_resolved_side(side: int, build: Dictionary) -> void:
 	side_stats[side] = resolved
 	hero_names[side] = str(resolved.get("hero_name", "Герой"))
 	side_max_mana[side] = int(resolved.get("max_mana", 100))
+	if MatchState.mode == "run" and RunState.weekly_rule() == "mana_x2":
+		side_max_mana[side] *= 2
 	side_mana[side] = side_max_mana[side]
 	side_spell_power[side] = int(resolved.get("spell_power", 4))
 	side_spell_dmg_pct[side] = int(resolved.get("spell_dmg_pct", 0))
@@ -1437,9 +1439,14 @@ func _show_end_overlay(win_side: int) -> void:
 		)
 		var lvl_up_s: String = ("  ⬆️ РІВЕНЬ СЛАВИ %d!" % int(rew["new_glory_lvl"])) if int(rew["new_glory_lvl"]) > int(rew["prev_glory_lvl"]) else ""
 		var m_up_s: String = ("  👑 МАЙСТЕРНІСТЬ Рв.%d!" % int(rew["new_mastery_lvl"])) if int(rew["new_mastery_lvl"]) > int(rew["prev_mastery_lvl"]) else ""
-		reward_block = "\n🏅 Шлях слави: +%d Слави%s  •  Досвід героя: +%d XP%s" % [
+		reward_block += "\n🏅 Шлях слави: +%d Слави%s  •  Досвід героя: +%d XP%s" % [
 			int(rew["glory_gain"]), lvl_up_s, int(rew["hero_xp_gain"]), m_up_s
 		]
+		var opened_now: Array = []
+		for lv in range(int(rew["prev_glory_lvl"]) + 1, int(rew["new_glory_lvl"]) + 1):
+			opened_now.append_array(ProgressionSystem.unlocks_at_level(lv, loader))
+		if not opened_now.is_empty():
+			reward_block += "\n🔓 Відкрито для нагород Походу: " + ", ".join(opened_now)
 		var cq: Array = rew.get("completed_quests", [])
 		if not cq.is_empty():
 			reward_block += "\n✅ Завдання: " + ", ".join(cq)
@@ -1784,9 +1791,9 @@ func _refresh_turn_order_bar() -> void:
 		box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		slot.add_child(box)
 
-		var p_path: String = "res://assets/units/%s_idle.png" % u.unit_id
+		var p_path: String = "res://assets/units/%s_idle.png" % u.art_id
 		if not ResourceLoader.exists(p_path):
-			p_path = "res://assets/units/%s.png" % u.unit_id
+			p_path = "res://assets/units/%s.png" % u.art_id
 		if ResourceLoader.exists(p_path):
 			var tr: TextureRect = TextureRect.new()
 			tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -3309,7 +3316,7 @@ func _apply_run_result(won: bool) -> String:
 	for u in units:
 		if u.side == 0 and u.count > 0:
 			survivors.append({ "unitId": u.unit_id, "count": u.count })
-	var res: Dictionary = RunState.finish_battle(won, survivors)
+	var res: Dictionary = RunState.finish_battle(won, survivors, round_num)
 	var line: String = "\n🗺️ Похід: пройдено боїв %d / %d  •  загинуло наших: %d" % [
 		int(RunState.data.get("battles_won", 0)), RunState.total_battles(), int(res.get("lost_units", 0))
 	]
@@ -3318,10 +3325,16 @@ func _apply_run_result(won: bool) -> String:
 	if RunState.has_pending_reward():
 		line += "\n🎁 На мапі чекає нагорода на вибір"
 	if str(res.get("floor_cleared", "")) != "":
-		line += "\n%s Поверх пройдено!" % str(res["floor_cleared"])
+		line += "\n%s Поверх пройдено!  •  📚 +%d Слави" % [str(res["floor_cleared"]), int(res.get("floor_glory", 0))]
+		if int(res.get("floor_lvl_up", 0)) > 0:
+			var opened: Array = ProgressionSystem.unlocks_at_level(int(res["floor_lvl_up"]), loader)
+			if not opened.is_empty():
+				line += "\n🔓 Відкрито для нагород: " + ", ".join(opened)
 	match str(res.get("status", "")):
 		"won":
 			line += "\n🏆 Лабіринт пройдено!"
 		"lost":
 			line += "\n💀 Похід завершено: армія не встояла."
+	if RunState.is_weekly() and str(res.get("status", "")) != "active":
+		line += "\n🗓️ Тижневий виклик: %d очок" % int(RunState.data.get("weekly_score", 0))
 	return line

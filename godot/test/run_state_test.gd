@@ -5,8 +5,15 @@ var loader: DataLoader
 
 
 func before() -> void:
+	ProgressionSystem.save_path_override = "user://test_progression.json"
+	DirAccess.remove_absolute(ProgressionSystem.save_path_override)
 	loader = DataLoader.new()
 	assert_bool(loader.load_all("res://data/game_data.json")).is_true()
+
+
+func after() -> void:
+	DirAccess.remove_absolute(ProgressionSystem.save_path_override)
+	ProgressionSystem.save_path_override = ""
 
 
 func after_test() -> void:

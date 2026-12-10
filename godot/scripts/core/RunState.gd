@@ -48,7 +48,9 @@ static func total_battles() -> int:
 
 
 ## Starts a new run with the player's drafted build and saves it. run_seed 0 = random seed.
-static func start_new_run(player_build: Dictionary, loader: DataLoader, run_seed: int = 0) -> Dictionary:
+static func start_new_run(player_build: Dictionary, loader: DataLoader, run_seed: int = 0, weekly: Dictionary = {}) -> Dictionary:
+	if not weekly.is_empty():
+		run_seed = int(weekly.get("seed", run_seed))
 	if run_seed <= 0:
 		run_seed = randi_range(100000, 999999)
 	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
@@ -65,7 +67,9 @@ static func start_new_run(player_build: Dictionary, loader: DataLoader, run_seed
 		"status": "active",          # "active" | "won" | "lost"
 		"build": build,              # current player build; build.army shrinks with losses
 		"start_army": army.duplicate(true),
-		"floors": generate_floors(loader, rng, str(loader.get_hero(str(build.get("heroId", ""))).get("faction", ""))),
+		"floors": [],                # filled below, once the weekly rule is known
+		"weekly": weekly.duplicate(true), # {} = ordinary run; else { week, seed, rule, ... }
+		"rounds_total": 0,           # battle rounds over the whole run (weekly score)
 		"floor": 0,                  # current floor index
 		"step": 0,                   # current step index on that floor (the end fight is the last step)
 		"current_node": "",          # node id of the battle being fought, "" on the map
@@ -78,7 +82,9 @@ static func start_new_run(player_build: Dictionary, loader: DataLoader, run_seed
 		"battles_won": 0,
 		"history": [],               # [{ node, won, lost_units }]
 	}
+	data["floors"] = generate_floors(loader, rng, str(loader.get_hero(str(build.get("heroId", ""))).get("faction", "")))
 	save()
+	ProgressionSystem.record_run_started()
 	return data
 
 
@@ -226,7 +232,11 @@ static func make_enemy_build(loader: DataLoader, rng: RandomNumberGenerator, fac
 			continue
 		var chosen: Dictionary = options[rng.randi() % options.size()]
 		var cnt: int = maxi(1, int(round(float(int(chosen.get("baseStack", 5))) * power * rng.randf_range(0.9, 1.1))))
-		army.append({ "unitId": str(chosen.get("id", "")), "count": cnt })
+		var uid: String = str(chosen.get("id", ""))
+		# The Boss leads elite troops wherever an elite version exists.
+		if (kind == "boss" or weekly_rule() == "elite_enemies") and EliteUnits.has_elite(uid):
+			uid = EliteUnits.elite_id(uid)
+		army.append({ "unitId": uid, "count": cnt })
 
 	var spell_ids: Array = []
 	var sig: String = str(hero.get("signatureSpell", ""))
@@ -351,7 +361,7 @@ static func begin_node(node_id: String) -> bool:
 ## Applies a finished battle to the run. survivors = [{unitId, count}] of the player's side.
 ## A draw counts as a defeat: the run cannot go on without clearing the node.
 ## Returns { status, node, lost_units, floor_cleared (medal or "") }.
-static func finish_battle(won: bool, survivors: Array) -> Dictionary:
+static func finish_battle(won: bool, survivors: Array, rounds: int = 0) -> Dictionary:
 	var node_id: String = str(data.get("current_node", ""))
 	var result: Dictionary = { "status": str(data.get("status", "")), "node": node_id, "lost_units": 0, "floor_cleared": "" }
 	if not is_active() or node_id == "":
@@ -377,6 +387,7 @@ static func finish_battle(won: bool, survivors: Array) -> Dictionary:
 	result["lost_units"] = before - army_unit_total()
 
 	(data["history"] as Array).append({ "node": node_id, "won": won, "lost_units": result["lost_units"] })
+	data["rounds_total"] = int(data.get("rounds_total", 0)) + maxi(0, rounds)
 	data["current_node"] = ""
 	if not won or new_army.is_empty():
 		data["status"] = "lost"
@@ -390,6 +401,9 @@ static func finish_battle(won: bool, survivors: Array) -> Dictionary:
 		var steps: Array = steps_on_floor(int(node.get("floor", 0)))
 		if int(node.get("step", 0)) >= steps.size() - 1:
 			result["floor_cleared"] = str((FLOOR_LAYOUT[int(node.get("floor", 0))] as Dictionary)["medal"])
+			var fr: Dictionary = ProgressionSystem.record_run_floor(floor_tier(int(node.get("floor", 0))))
+			result["floor_glory"] = int(fr["glory"])
+			result["floor_lvl_up"] = int(fr["new_lvl"]) if int(fr["new_lvl"]) > int(fr["prev_lvl"]) else 0
 			data["floor"] = int(data.get("floor", 0)) + 1
 			data["step"] = 0
 			if int(data["floor"]) >= floor_count():
@@ -401,6 +415,13 @@ static func finish_battle(won: bool, survivors: Array) -> Dictionary:
 		else:
 			data["step"] = int(data.get("step", 0)) + 1
 	result["status"] = str(data["status"])
+	if result["status"] != "active":
+		ProgressionSystem.record_run_end(result["status"] == "won", int(data.get("battles_won", 0)))
+		if is_weekly():
+			data["weekly_score"] = weekly_score()
+			data["weekly_result"] = ProgressionSystem.record_weekly_result(
+				int((data["weekly"] as Dictionary).get("week", 0)), int(data["weekly_score"]),
+				int(data.get("battles_won", 0)), result["status"] == "won", int(data.get("floor", 0)))
 	save()
 	return result
 
@@ -471,7 +492,7 @@ static func camp_heal_all_gain() -> int:
 ## Applies the Camp choice. choice "all" = half of the fallen back in every stack;
 ## "one" = the stack unit_id fully restored. Returns the number of units brought back.
 static func apply_camp(choice: String, unit_id: String = "") -> int:
-	if not has_pending_camp() or bool(data.get("camp_healed", false)):
+	if not has_pending_camp() or bool(data.get("camp_healed", false)) or weekly_rule() == "no_heal":
 		return 0
 	var gained: int = 0
 	var new_army: Array = []
@@ -516,6 +537,8 @@ static func battle_gold(node: Dictionary) -> int:
 	var g: int = 30 + 10 * maxi(0, int(node.get("battle_index", 0)))
 	if str(node.get("kind", "")) == "guard":
 		g += 60
+	if weekly_rule() == "double_gold":
+		g *= 2
 	return g
 
 
@@ -549,9 +572,9 @@ static func make_battle_reward(node: Dictionary, loader: DataLoader) -> Dictiona
 	var rng: RandomNumberGenerator = _node_rng(str(node.get("id", "")), 1)
 	var opts: Array = []
 	if str(node.get("kind", "")) == "guard":
+		opts.append(_elite_option(rng))
 		opts.append(_reinforce_option(rng, 0.35 * mult))
-		opts.append(_talent_option(loader, rng))
-		opts.append(_artifact_option(loader, rng))
+		opts.append(_talent_option(loader, rng) if rng.randf() < 0.5 else _artifact_option(loader, rng))
 		var medal: String = str((FLOOR_LAYOUT[f] as Dictionary)["medal"])
 		return { "title": "%s Нагорода за Стража (%s)" % [medal, _tier_label(tier)], "tier": tier, "options": _fill_options(opts, rng, mult) }
 	opts.append({ "type": "gold", "amount": int(round(40.0 * mult)) })
@@ -595,6 +618,18 @@ static func _reinforce_option(rng: RandomNumberGenerator, share: float) -> Dicti
 	return { "type": "reinforce", "unitId": str(slot.get("unitId", "")), "count": maxi(1, int(ceil(float(maxi(start, 1)) * share))) }
 
 
+## Guardian reward: turn one stack of the army into its elite version (same count).
+static func _elite_option(rng: RandomNumberGenerator) -> Dictionary:
+	var pool: Array = []
+	for slot_v in army():
+		var uid: String = str((slot_v as Dictionary).get("unitId", ""))
+		if EliteUnits.has_elite(uid):
+			pool.append(uid)
+	if pool.is_empty():
+		return {}
+	return { "type": "elite", "unitId": str(pool[rng.randi() % pool.size()]) }
+
+
 static func _start_count(unit_id: String) -> int:
 	for s_v in (data.get("start_army", []) as Array):
 		if str((s_v as Dictionary).get("unitId", "")) == unit_id:
@@ -606,10 +641,11 @@ static func _spell_option(loader: DataLoader, rng: RandomNumberGenerator) -> Dic
 	var owned: Array = (data["build"] as Dictionary).get("spellIds", []) as Array
 	if owned.size() >= MAX_SPELLS:
 		return {}
+	var prof: Dictionary = ProgressionSystem.load_profile()
 	var pool: Array = []
 	for sp_v in (loader.raw_data.get("spells", []) as Array):
 		var sid: String = str((sp_v as Dictionary).get("id", ""))
-		if not owned.has(sid):
+		if not owned.has(sid) and ProgressionSystem.is_unlocked("spell", sid, prof):
 			pool.append(sid)
 	if pool.is_empty():
 		return {}
@@ -620,10 +656,11 @@ static func _talent_option(loader: DataLoader, rng: RandomNumberGenerator) -> Di
 	var owned: Array = (data["build"] as Dictionary).get("talentIds", []) as Array
 	if owned.size() >= MAX_TALENTS:
 		return {}
+	var prof: Dictionary = ProgressionSystem.load_profile()
 	var pool: Array = []
 	for t_v in (loader.raw_data.get("talents", []) as Array):
 		var tid: String = str((t_v as Dictionary).get("id", ""))
-		if not owned.has(tid):
+		if not owned.has(tid) and ProgressionSystem.is_unlocked("talent", tid, prof):
 			pool.append(tid)
 	if pool.is_empty():
 		return {}
@@ -632,10 +669,11 @@ static func _talent_option(loader: DataLoader, rng: RandomNumberGenerator) -> Di
 
 static func _artifact_option(loader: DataLoader, rng: RandomNumberGenerator) -> Dictionary:
 	var cur: String = str((data["build"] as Dictionary).get("artifactSetId", ""))
+	var prof: Dictionary = ProgressionSystem.load_profile()
 	var pool: Array = []
 	for a_v in (loader.raw_data.get("artifactSets", []) as Array):
 		var aid: String = str((a_v as Dictionary).get("id", ""))
-		if aid != cur:
+		if aid != cur and ProgressionSystem.is_unlocked("artifact", aid, prof):
 			pool.append(aid)
 	if pool.is_empty():
 		return {}
@@ -656,6 +694,13 @@ static func describe_option(opt: Dictionary, loader: DataLoader) -> String:
 		"talent":
 			var t: Dictionary = loader.get_talent(str(opt.get("talentId", "")))
 			return "⭐ Талант: %s %s\n%s" % [str(t.get("icon", "")), str(t.get("name", "")), str(t.get("desc", ""))]
+		"elite":
+			var base_u: Dictionary = loader.get_unit(str(opt.get("unitId", "")))
+			var el: Dictionary = loader.get_unit(EliteUnits.elite_id(str(opt.get("unitId", ""))))
+			var spec: Dictionary = EliteUnits.ELITES.get(str(opt.get("unitId", "")), {}) as Dictionary
+			return "★ Елітний загін: %s %s стає «%s»\n+1 атака, +1 захист, +10%% здоров'я. %s" % [
+				str(base_u.get("icon", "")), str(base_u.get("name", "")), str(el.get("name", "")), str(spec.get("text", ""))
+			]
 		"artifact":
 			var a: Dictionary = loader.get_artifact_set(str(opt.get("artifactSetId", "")))
 			var cur: Dictionary = loader.get_artifact_set(str((data["build"] as Dictionary).get("artifactSetId", "")))
@@ -684,6 +729,8 @@ static func apply_option(opt: Dictionary) -> void:
 			data["gold"] = gold() + int(opt.get("amount", 0))
 		"reinforce":
 			add_units(str(opt.get("unitId", "")), int(opt.get("count", 0)))
+		"elite":
+			make_elite(str(opt.get("unitId", "")))
 		"spell":
 			var sp: Array = build.get("spellIds", []) as Array
 			var sid: String = str(opt.get("spellId", ""))
@@ -698,6 +745,27 @@ static func apply_option(opt: Dictionary) -> void:
 			build["talentIds"] = tl
 		"artifact":
 			build["artifactSetId"] = str(opt.get("artifactSetId", build.get("artifactSetId", "")))
+			ProgressionSystem.record_artifact_found(str(build["artifactSetId"]))
+
+
+## Replaces a stack with its elite version everywhere in the run (army and start counts),
+## so healing and hiring keep working for that stack.
+static func make_elite(unit_id: String) -> void:
+	if not EliteUnits.has_elite(unit_id):
+		return
+	var eid: String = EliteUnits.elite_id(unit_id)
+	for key in ["start_army"]:
+		for s_v in (data.get(key, []) as Array):
+			if str((s_v as Dictionary).get("unitId", "")) == unit_id:
+				(s_v as Dictionary)["unitId"] = eid
+	for slot_v in army():
+		if str((slot_v as Dictionary).get("unitId", "")) == unit_id:
+			(slot_v as Dictionary)["unitId"] = eid
+	var found: Array = data.get("elites_found", []) as Array
+	if not found.has(eid):
+		found.append(eid)
+	data["elites_found"] = found
+	data["last_elite_glory"] = ProgressionSystem.record_elite_found(eid)
 
 
 ## Adds units to a stack; a stack that fell comes back in its draft place.
@@ -876,3 +944,98 @@ static func swap_hero(hero_id: String, loader: DataLoader) -> bool:
 	data["camp_hero_swapped"] = true
 	save()
 	return true
+
+
+# ───────────────────────── Camp: elites from the collection ─────────────────────────
+
+## Stacks of the army that can become elite in the Camp: their elite is already in the collection.
+static func elite_upgrade_offers() -> Array:
+	var out: Array = []
+	var prof: Dictionary = ProgressionSystem.load_profile()
+	for s_v in (data.get("start_army", []) as Array):
+		var uid: String = str((s_v as Dictionary).get("unitId", ""))
+		if EliteUnits.has_elite(uid) and ProgressionSystem.has_elite(EliteUnits.elite_id(uid), prof):
+			out.append(uid)
+	return out
+
+
+static func elite_upgrade_cost(unit_id: String) -> int:
+	return 40 + 20 * int(loader_ref().get_unit(unit_id).get("tier", 1))
+
+
+## Camp: turns a stack into its collected elite for gold. Returns true if paid.
+static func buy_elite_upgrade(unit_id: String) -> bool:
+	if not has_pending_camp() or not elite_upgrade_offers().has(unit_id):
+		return false
+	var cost: int = elite_upgrade_cost(unit_id)
+	if gold() < cost:
+		return false
+	data["gold"] = gold() - cost
+	make_elite(unit_id)
+	save()
+	return true
+
+
+# ───────────────────────── Weekly challenge ─────────────────────────
+## One run a week, the same for every player: the map, enemies, rewards and draft offers
+## come from the week number, plus one rule of the week. The best score stays on the device.
+
+const WEEKLY_RULES: Array[Dictionary] = [
+	{ "id": "mana_x2", "icon": "🔮", "name": "Тиждень магії", "desc": "Мана обох героїв ×2 у кожному бою." },
+	{ "id": "elite_enemies", "icon": "⭐", "name": "Тиждень еліти", "desc": "Усі вороги ведуть елітні війська, де вони є." },
+	{ "id": "no_heal", "icon": "🩸", "name": "Тиждень без лікування", "desc": "У Таборі не лікують, лише наймають за золото." },
+	{ "id": "double_gold", "icon": "💰", "name": "Тиждень скарбів", "desc": "Золото за бої ×2." },
+]
+
+
+## Weeks since 1970, counted from Monday (1970-01-01 was a Thursday).
+static func week_index(unix_time: float = -1.0) -> int:
+	var t: float = unix_time if unix_time >= 0.0 else Time.get_unix_time_from_system()
+	@warning_ignore("integer_division")
+	return (int(t / 86400.0) + 3) / 7
+
+
+static func weekly_config(week: int = -1) -> Dictionary:
+	var w: int = week if week >= 0 else week_index()
+	var rule: Dictionary = WEEKLY_RULES[w % WEEKLY_RULES.size()]
+	var monday: int = (w * 7 - 3) * 86400
+	return {
+		"week": w,
+		"seed": 100000 + (w * 7919) % 900000,
+		"rule": str(rule["id"]),
+		"rule_icon": str(rule["icon"]),
+		"rule_name": str(rule["name"]),
+		"rule_desc": str(rule["desc"]),
+		"from": Time.get_date_string_from_unix_time(monday),
+		"to": Time.get_date_string_from_unix_time(monday + 6 * 86400),
+	}
+
+
+static func is_weekly() -> bool:
+	return not (data.get("weekly", {}) as Dictionary).is_empty()
+
+
+static func weekly_rule() -> String:
+	return str((data.get("weekly", {}) as Dictionary).get("rule", ""))
+
+
+## Score: battles and floors, the army that is left, and speed.
+static func weekly_score() -> int:
+	var start_total: int = 0
+	for s_v in (data.get("start_army", []) as Array):
+		start_total += int((s_v as Dictionary).get("count", 0))
+	var left_share: float = float(army_unit_total()) / float(maxi(1, start_total))
+	var score: int = int(data.get("battles_won", 0)) * 300 + int(data.get("floor", 0)) * 500
+	score += int(round(left_share * 1000.0))
+	if str(data.get("status", "")) == "won":
+		score += 1000
+	score += maxi(0, 70 - int(data.get("rounds_total", 0))) * 10
+	return score
+
+
+static func weekly_share_text() -> String:
+	var w: Dictionary = data.get("weekly", {}) as Dictionary
+	return "FATEHEX • Тижневий виклик %s–%s\n%s %s\nБоїв: %d / %d • Очки: %d" % [
+		str(w.get("from", "")), str(w.get("to", "")), str(w.get("rule_icon", "")), str(w.get("rule_name", "")),
+		int(data.get("battles_won", 0)), total_battles(), int(data.get("weekly_score", weekly_score()))
+	]

@@ -9,6 +9,8 @@ func _init() -> void:
 
 
 func _run_suite() -> void:
+	ProgressionSystem.save_path_override = "user://test_progression.json"
+	DirAccess.remove_absolute(ProgressionSystem.save_path_override)
 	var loader: DataLoader = DataLoader.new()
 	if not loader.load_all("res://data/game_data.json"):
 		push_error("RunTestsHeadless: Failed to load res://data/game_data.json")
