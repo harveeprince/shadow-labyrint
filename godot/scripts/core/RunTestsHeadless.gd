@@ -441,7 +441,26 @@ func _test_run_mode(battle_packed: PackedScene, loader: DataLoader) -> bool:
 	menu_node.queue_free()
 	await process_frame
 
-	# Battle 2: defeat ends the run; the map then shows the result screen.
+	# Win battles 2 and 3 (the Guardian): the map then opens the Camp.
+	for _i in range(2):
+		RunState.begin_node(str((RunState.available_nodes()[0] as Dictionary)["id"]))
+		RunState.finish_battle(true, RunState.army().duplicate(true))
+	var map_c: Node = map_packed.instantiate()
+	root.add_child(map_c)
+	await process_frame
+	var camp_ov: Control = map_c.find_child("CampOverlay", true, false) as Control
+	var camp_all: Button = map_c.find_child("BtnCampAll", true, false) as Button
+	if camp_ov == null or not camp_ov.visible or camp_all == null:
+		return _fail("run map must open the Camp after the floor Guardian")
+	var before_camp: int = RunState.army_unit_total()
+	camp_all.emit_signal("pressed")
+	await process_frame
+	if RunState.has_pending_camp() or RunState.army_unit_total() <= before_camp or camp_ov.visible:
+		return _fail("Camp 'heal all' did not bring the fallen back")
+	map_c.queue_free()
+	await process_frame
+
+	# Battle 4: defeat ends the run; the map then shows the result screen.
 	var node2: Dictionary = RunState.available_nodes()[0]
 	RunState.begin_node(str(node2["id"]))
 	var b2: Node = battle_packed.instantiate()

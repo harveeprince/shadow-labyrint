@@ -21,7 +21,9 @@ const FLOOR_LAYOUT: Array = [
 
 ## Enemy army size relative to a normal draft army (baseStack), per battle 1..7.
 ## A first guess so the run is playable; the real balance pass comes at the end, as agreed.
-const ENEMY_POWER: Array[float] = [0.45, 0.55, 0.70, 0.70, 0.85, 0.90, 1.10]
+const ENEMY_POWER: Array[float] = [0.35, 0.42, 0.55, 0.70, 0.85, 0.90, 1.10]
+## Camp after a floor's Guardian: share of the fallen that comes back with "heal all".
+const CAMP_HEAL_SHARE: float = 0.5
 const ARENAS: Array[String] = ["ruins", "pass", "plains", "altar"]
 
 ## The active run ({} when there is none). Loaded lazily from disk by ensure_loaded().
@@ -59,6 +61,7 @@ static func start_new_run(player_build: Dictionary, loader: DataLoader, run_seed
 		"floor": 0,                  # current floor index
 		"step": 0,                   # current step index on that floor (the end fight is the last step)
 		"current_node": "",          # node id of the battle being fought, "" on the map
+		"pending_camp": false,       # true after a Guardian falls: the Camp choice waits on the map
 		"battles_won": 0,
 		"history": [],               # [{ node, won, lost_units }]
 	}
@@ -308,7 +311,7 @@ static func begin_node(node_id: String) -> bool:
 	for n_v in available_nodes():
 		if str((n_v as Dictionary).get("id", "")) == node_id:
 			node = n_v as Dictionary
-	if node.is_empty() or army().is_empty():
+	if node.is_empty() or army().is_empty() or has_pending_camp():
 		return false
 	data["current_node"] = node_id
 	save()
@@ -362,6 +365,8 @@ static func finish_battle(won: bool, survivors: Array) -> Dictionary:
 			data["step"] = 0
 			if int(data["floor"]) >= floor_count():
 				data["status"] = "won"
+			else:
+				data["pending_camp"] = true
 		else:
 			data["step"] = int(data.get("step", 0)) + 1
 	result["status"] = str(data["status"])
@@ -377,3 +382,60 @@ static func node_title(node: Dictionary) -> String:
 			return "👹 Бос Лабіринту"
 		_:
 			return "⚔️ Бій"
+
+
+# ───────────────────────── Camp (rest after a Guardian) ─────────────────────────
+
+static func has_pending_camp() -> bool:
+	return is_active() and bool(data.get("pending_camp", false))
+
+
+## How many of each start stack fell: [{unitId, start, now, fallen}], in draft order.
+## A stack that was wiped out completely is listed too (now = 0), so the Camp can bring it back.
+static func fallen_by_stack() -> Array:
+	var now: Dictionary = {}
+	for slot_v in army():
+		now[str((slot_v as Dictionary).get("unitId", ""))] = int((slot_v as Dictionary).get("count", 0))
+	var out: Array = []
+	for slot_v in (data.get("start_army", []) as Array):
+		var slot: Dictionary = slot_v as Dictionary
+		var uid: String = str(slot.get("unitId", ""))
+		var start: int = int(slot.get("count", 0))
+		var cur: int = int(now.get(uid, 0))
+		out.append({ "unitId": uid, "start": start, "now": cur, "fallen": maxi(0, start - cur) })
+	return out
+
+
+## Units that "heal all" would bring back: half of the fallen in every stack, rounded up.
+static func camp_heal_all_gain() -> int:
+	var n: int = 0
+	for f_v in fallen_by_stack():
+		n += int(ceil(float(int((f_v as Dictionary)["fallen"])) * CAMP_HEAL_SHARE))
+	return n
+
+
+## Applies the Camp choice. choice "all" = half of the fallen back in every stack;
+## "one" = the stack unit_id fully restored. Returns the number of units brought back.
+static func apply_camp(choice: String, unit_id: String = "") -> int:
+	if not has_pending_camp():
+		return 0
+	var gained: int = 0
+	var new_army: Array = []
+	for f_v in fallen_by_stack():
+		var f: Dictionary = f_v as Dictionary
+		var back: int = 0
+		if choice == "all":
+			back = int(ceil(float(int(f["fallen"])) * CAMP_HEAL_SHARE))
+		elif choice == "one" and str(f["unitId"]) == unit_id:
+			back = int(f["fallen"])
+		var cnt: int = int(f["now"]) + back
+		gained += back
+		if cnt > 0:
+			new_army.append({ "unitId": str(f["unitId"]), "count": cnt })
+	if choice != "all" and choice != "one":
+		return 0
+	(data["build"] as Dictionary)["army"] = new_army
+	data["pending_camp"] = false
+	(data["history"] as Array).append({ "node": "camp_f%d" % int(data.get("floor", 0)), "won": true, "camp": choice, "gained": gained })
+	save()
+	return gained

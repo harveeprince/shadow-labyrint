@@ -23,6 +23,8 @@ func _all_survive() -> Array:
 
 
 func _win_current_step() -> Dictionary:
+	if RunState.has_pending_camp():
+		RunState.apply_camp("all")
 	var node: Dictionary = RunState.available_nodes()[0]
 	assert_bool(RunState.begin_node(str(node["id"]))).is_true()
 	return RunState.finish_battle(true, _all_survive())
@@ -141,3 +143,55 @@ func test_run_survives_save_and_load() -> void:
 	RunState.clear()
 	assert_bool(RunState.has_save()).is_false()
 	assert_bool(RunState.ensure_loaded()).is_false()
+
+
+func _clear_floor_one(losses_first_stack: int, wipe_second: bool) -> Array:
+	# Wins floor 1 (3 battles); the first battle kills some of stack 0 and maybe all of stack 1.
+	var army0: Array = RunState.army().duplicate(true)
+	var node: Dictionary = RunState.available_nodes()[0]
+	RunState.begin_node(str(node["id"]))
+	var surv: Array = army0.duplicate(true)
+	surv[0]["count"] = int(surv[0]["count"]) - losses_first_stack
+	if wipe_second:
+		surv.remove_at(1)
+	RunState.finish_battle(true, surv)
+	_win_current_step()
+	var res: Dictionary = _win_current_step()
+	assert_str(str(res["floor_cleared"])).is_equal("🥉")
+	return army0
+
+
+func test_camp_waits_after_guardian_and_blocks_map() -> void:
+	RunState.start_new_run(_player_build(), loader, 41)
+	_clear_floor_one(0, false)
+	assert_bool(RunState.has_pending_camp()).is_true()
+	var node: Dictionary = RunState.available_nodes()[0]
+	assert_bool(RunState.begin_node(str(node["id"]))).is_false()
+	RunState.apply_camp("all")
+	assert_bool(RunState.has_pending_camp()).is_false()
+	assert_bool(RunState.begin_node(str(node["id"]))).is_true()
+	MatchState.reset()
+
+
+func test_camp_heal_all_returns_half_of_fallen() -> void:
+	RunState.start_new_run(_player_build(), loader, 42)
+	var army0: Array = _clear_floor_one(5, true)
+	var expect: int = int(ceil(5 * 0.5)) + int(ceil(int(army0[1]["count"]) * 0.5))
+	assert_int(RunState.camp_heal_all_gain()).is_equal(expect)
+	var before: int = RunState.army_unit_total()
+	assert_int(RunState.apply_camp("all")).is_equal(expect)
+	assert_int(RunState.army_unit_total()).is_equal(before + expect)
+	# The wiped stack is back, in its draft place.
+	assert_str(str(RunState.army()[1]["unitId"])).is_equal(str(army0[1]["unitId"]))
+	assert_int(int(RunState.army()[0]["count"])).is_equal(int(army0[0]["count"]) - 5 + 3)
+
+
+func test_camp_full_heal_of_one_stack() -> void:
+	RunState.start_new_run(_player_build(), loader, 43)
+	var army0: Array = _clear_floor_one(4, true)
+	var uid: String = str(army0[1]["unitId"])
+	assert_int(RunState.apply_camp("one", uid)).is_equal(int(army0[1]["count"]))
+	assert_int(int(RunState.army()[1]["count"])).is_equal(int(army0[1]["count"]))
+	# The other wounded stack stays as it was.
+	assert_int(int(RunState.army()[0]["count"])).is_equal(int(army0[0]["count"]) - 4)
+	assert_int(RunState.apply_camp("all")).is_equal(0) # only one Camp per floor

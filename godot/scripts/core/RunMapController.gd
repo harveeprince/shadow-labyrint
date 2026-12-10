@@ -11,6 +11,7 @@ var _floors_box: VBoxContainer
 var _army_label: Label
 var _title_label: Label
 var _result_overlay: ColorRect
+var _camp_overlay: ColorRect
 var _node_buttons: Dictionary = {} # node id -> Button
 
 
@@ -95,6 +96,13 @@ func _build_ui() -> void:
 	_floors_box.add_theme_constant_override("separation", 18)
 	_map_scroll.add_child(_floors_box)
 
+	_camp_overlay = ColorRect.new()
+	_camp_overlay.name = "CampOverlay"
+	_camp_overlay.color = Color(0, 0, 0, 0.72)
+	_camp_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_camp_overlay.visible = false
+	add_child(_camp_overlay)
+
 	_result_overlay = ColorRect.new()
 	_result_overlay.name = "ResultOverlay"
 	_result_overlay.color = Color(0, 0, 0, 0.72)
@@ -110,8 +118,11 @@ func _refresh() -> void:
 	_title_label.text = "🗺️ Похід Лабіринтом — пройдено боїв: %d / %d" % [won, total]
 	_refresh_army()
 	_rebuild_floors()
+	_camp_overlay.visible = false
 	if not RunState.is_active():
 		_show_result()
+	elif RunState.has_pending_camp():
+		_show_camp()
 	else:
 		# Show the current floor: the map scrolls bottom-up, so start near the bottom.
 		_scroll_to_current.call_deferred()
@@ -141,7 +152,7 @@ func _refresh_army() -> void:
 		else:
 			lines.append("%s ×%d" % [nm, cur])
 	lines.append("")
-	lines.append("Загиблі не повертаються самі. Лікування й підкріплення з'являться в Таборі.")
+	lines.append("Загиблі не повертаються самі. Після кожного Стража чекає Табір, де можна вилікувати армію.")
 	_army_label.text = "\n".join(lines)
 
 
@@ -193,7 +204,7 @@ func _make_node_button(node: Dictionary) -> Button:
 		RunState.army_size_of(eb), arena_lbl
 	]
 	b.add_theme_font_size_override("font_size", 14)
-	b.disabled = not (st == "available" or st == "fighting")
+	b.disabled = not (st == "available" or st == "fighting") or RunState.has_pending_camp()
 	if st == "skipped" or st == "locked":
 		b.modulate = Color(0.62, 0.62, 0.66, 0.75 if st == "locked" else 0.45)
 	elif st == "available" or st == "fighting":
@@ -277,6 +288,80 @@ func _show_result() -> void:
 	)
 	v.add_child(btn)
 	_result_overlay.visible = true
+
+
+## Camp after a Guardian: one free choice before the next floor.
+func _show_camp() -> void:
+	for c in _camp_overlay.get_children():
+		c.queue_free()
+	var center: CenterContainer = CenterContainer.new()
+	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_camp_overlay.add_child(center)
+	var card: PanelContainer = PanelContainer.new()
+	card.custom_minimum_size = Vector2(620, 0)
+	center.add_child(card)
+	var scroll: ScrollContainer = ScrollContainer.new()
+	scroll.custom_minimum_size = Vector2(600, mini(560, int(get_viewport_rect().size.y) - 80))
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	card.add_child(scroll)
+	var v: VBoxContainer = VBoxContainer.new()
+	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	v.add_theme_constant_override("separation", 10)
+	scroll.add_child(v)
+	var title: Label = Label.new()
+	title.text = "🔥 ТАБІР — відпочинок перед наступним поверхом"
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.add_theme_font_size_override("font_size", 22)
+	title.add_theme_color_override("font_color", Color(1.0, 0.82, 0.42))
+	v.add_child(title)
+	var hint: Label = Label.new()
+	hint.text = "Обери одне:"
+	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(hint)
+
+	var gain_all: int = RunState.camp_heal_all_gain()
+	var b_all: Button = Button.new()
+	b_all.name = "BtnCampAll"
+	b_all.text = "💚 Перев'язати всіх: повернути половину загиблих у кожному стеку (+%d)" % gain_all
+	b_all.custom_minimum_size = Vector2(0, 58)
+	b_all.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	b_all.disabled = gain_all <= 0
+	b_all.pressed.connect(_on_camp_choice.bind("all", ""))
+	v.add_child(b_all)
+
+	var or_lbl: Label = Label.new()
+	or_lbl.text = "або повністю вилікувати один стек:"
+	or_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(or_lbl)
+	for f_v in RunState.fallen_by_stack():
+		var f: Dictionary = f_v as Dictionary
+		if int(f["fallen"]) <= 0:
+			continue
+		var u: Dictionary = loader.get_unit(str(f["unitId"]))
+		var b: Button = Button.new()
+		b.name = "BtnCampOne_" + str(f["unitId"])
+		b.text = "✨ %s %s: %d → %d (+%d)" % [str(u.get("icon", "")), str(u.get("name", "")), int(f["now"]), int(f["start"]), int(f["fallen"])]
+		b.custom_minimum_size = Vector2(0, 48)
+		b.pressed.connect(_on_camp_choice.bind("one", str(f["unitId"])))
+		v.add_child(b)
+	if gain_all <= 0:
+		var b_go: Button = Button.new()
+		b_go.name = "BtnCampAll"
+		b_go.text = "Ніхто не загинув — далі!"
+		b_go.custom_minimum_size = Vector2(0, 52)
+		b_go.pressed.connect(_on_camp_choice.bind("all", ""))
+		v.add_child(b_go)
+		b_all.visible = false
+	_camp_overlay.visible = true
+
+
+func _on_camp_choice(choice: String, unit_id: String) -> void:
+	SoundFX.play(self, "click")
+	if RunState.apply_camp(choice, unit_id) == 0 and RunState.has_pending_camp():
+		# Nothing to heal: just leave the Camp.
+		RunState.data["pending_camp"] = false
+		RunState.save()
+	_refresh()
 
 
 func _go_menu() -> void:
