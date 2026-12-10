@@ -198,7 +198,19 @@ func _render_step() -> void:
 			]
 			var card_wrap: VBoxContainer = VBoxContainer.new()
 			card_wrap.add_theme_constant_override("separation", 6)
-			var card := _make_card_button(txt, "res://assets/heroes/%s.png" % h_id, is_sel, 330, 360)
+			var passive_title: String = "Пасивка"
+			if use_alt:
+				passive_title = "Альт. пасивка: %s" % str(ProgressionSystem.get_hero_alt_passive(h_id).get("name", ""))
+			var hero_spec: Dictionary = {
+				"name": str(h.get("name", "")),
+				"count": "✓" if is_sel else "",
+				"subtitle": "%s · Майстерність %d/5" % [str(h.get("title", "")), m_lvl],
+				"stats": [["Атака", "+%d" % h_atk], ["Захист", "+%d" % h_def], ["Сила магії", str(h_sp)], ["Знання", str(h_kn)]],
+				"note": "Фірмове закляття: %s" % str(sig_sp.get("name", "—")),
+				"ability_title": passive_title,
+				"ability": str(ProgressionSystem.get_hero_alt_passive(h_id).get("desc", "")) if use_alt else str(h.get("passiveDesc", "")),
+			}
+			var card := _make_card_button(txt, "res://assets/heroes/%s.png" % h_id, is_sel, 330, 360, null, hero_spec)
 			card.tooltip_text = "⚔️ Атака +%d → +%d%% урону всій армії\n🛡️ Захист +%d → знижує вхідний урон (-3%% за од.)\n🔮 Сила магії %d → посилює закляття\n📘 Знання %d → базовий запас мани: %d\n👑 Майстерність: Рівень %d/5 (на Рв.3 відкривається альтернативна пасивка)" % [
 				h_atk, h_atk * 5, h_def, h_sp, h_kn, 50 + h_kn * 10, m_lvl
 			]
@@ -249,7 +261,7 @@ func _render_step() -> void:
 				int(u.get("speed", 4)), mr_s,
 				ability_s
 			]
-			var card := _make_card_button(txt, "res://assets/units/%s.png" % u_id, false, 440, 340)
+			var card := _make_card_button(txt, "res://assets/units/%s.png" % u_id, false, 440, 340, null, StatSheet.unit_spec(u, cnt))
 			card.tooltip_text = "⚔️ Атака (%d): +5%% урону за кожну одиницю понад Захист цілі\n🛡️ Захист (%d): -3%% вхідного урону за одиницю понад Атаку ворога\n👟 Швидкість (%d): на скільки гексів ходить і порядок ходу в раунді\n✨ Опір магії (%d%%): на скільки зменшує урон від ворожих заклять" % [
 				int(u.get("attack", 5)), int(u.get("defense", 5)),
 				int(u.get("speed", 4)), int(u.get("magicResist", 0))
@@ -379,7 +391,7 @@ func _render_step() -> void:
 			content_box.add_child(card)
 
 
-func _make_card_button(label_text: String, tex_path: String, is_selected: bool, min_w: int, min_h: int, fallback_tex: Texture2D = null) -> Button:
+func _make_card_button(label_text: String, tex_path: String, is_selected: bool, min_w: int, min_h: int, fallback_tex: Texture2D = null, sheet_spec: Dictionary = {}) -> Button:
 	# Card = Button frame + fixed-size picture on top + text below.
 	# (The old Button icon with expand_icon made the picture size depend on how many
 	# lines the text wrapped to: pictures differed per card, shrank on hover and flickered.)
@@ -423,6 +435,22 @@ func _make_card_button(label_text: String, tex_path: String, is_selected: bool, 
 		pic.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		box.add_child(pic)
+
+	if not sheet_spec.is_empty():
+		# «Таблиця»: name, type line, stats in two columns, ability block.
+		var sheet_wrap: MarginContainer = MarginContainer.new()
+		sheet_wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		sheet_wrap.add_theme_constant_override("margin_left", 10)
+		sheet_wrap.add_theme_constant_override("margin_right", 10)
+		sheet_wrap.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		var sheet: VBoxContainer = StatSheet.build(sheet_spec, 16, float(min_w) - 36.0)
+		sheet_wrap.add_child(sheet)
+		box.add_child(sheet_wrap)
+		var sheet_h: float = 16.0 + (float(icon_px) + 6.0 if final_tex != null else 0.0) + sheet_wrap.get_combined_minimum_size().y + 8.0
+		btn.custom_minimum_size.y = maxf(float(min_h), sheet_h)
+		if is_selected:
+			btn.modulate = Color(1.0, 0.94, 0.62, 1.0)
+		return btn
 
 	var lbl: Label = Label.new()
 	lbl.text = str(btn.get_meta("card_text"))

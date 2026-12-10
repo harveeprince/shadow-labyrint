@@ -444,6 +444,20 @@ func _show_hero_inspector(side: int) -> void:
 		int(st.get("magic_resist", 0)), int(st.get("speed", 0)),
 		passive_txt, art_txt, tal_txt, sp_txt
 	]
+	var hero_ab: Array = StatSheet.split_ability(passive_txt) if bool(bld.get("useAltPassive", false)) else ["Пасивка", passive_txt]
+	_show_sheet({
+		"name": hero_names[side],
+		"subtitle": "%s · %s" % [h_title, fac_txt],
+		"stats": [
+			["Атака", "+%d" % int(st.get("attack", 0))], ["Захист", "+%d" % int(st.get("defense", 0))],
+			["Сила магії", str(int(st.get("spell_power", 4)))], ["Мана", "%d / %d" % [side_mana[side], side_max_mana[side]]],
+			["Мораль", "%d%%" % side_morale[side]], ["Удача", "+%d%%" % int(st.get("luck", 0))],
+			["Опір магії", "+%d%%" % int(st.get("magic_resist", 0))], ["Швидкість", "+%d" % int(st.get("speed", 0))],
+		],
+		"ability_title": str(hero_ab[0]) if str(hero_ab[0]) != "" else "Пасивка",
+		"ability": str(hero_ab[1]),
+		"extra": ["Артефакти: " + art_txt, "Таланти: " + tal_txt, "Закляття: " + sp_txt],
+	})
 	inspector_card.visible = true
 	_mark_tutorial_step("inspect")
 
@@ -512,8 +526,51 @@ func _show_inspector_at_screen_pos(screen_pos: Vector2) -> void:
 		u.get_effective_speed(), u.get_effective_magic_resist(), u.get_effective_luck(),
 		str(d.get("ability", "—")), eff_block
 	]
+	var u_spec: Dictionary = StatSheet.unit_spec(d, u.count, {
+		"ammo": u.ammo,
+		"attack": ("%d (%+d)" % [total_atk, atk_bonus]) if atk_bonus != 0 else str(total_atk),
+		"defense": ("%d (%+d)" % [total_def, def_bonus]) if def_bonus != 0 else str(total_def),
+		"speed": u.get_effective_speed(),
+		"magic_resist": u.get_effective_magic_resist(),
+		"hp": "%d / %d" % [u.top_hp, int(d.get("hp", 10))] if u.count > 0 else "—",
+		"extra_stats": [
+			["Удача", "%d%%" % u.get_effective_luck()],
+			["Контратака", "∞" if bool(d.get("infiniteRetaliation", false)) else ("вже була" if u.retaliated_this_round else "готова")],
+		],
+	})
+	u_spec["count"] = ("×%d / %d" % [u.count, u.initial_count]) if u.count > 0 else "загинув"
+	u_spec["subtitle"] = "%s · армія %s" % [str(u_spec["subtitle"]), owner_name]
+	var u_extra: Array = []
+	if not traits.is_empty():
+		u_extra.append("  ·  ".join(traits))
+	if not effects.is_empty():
+		u_extra.append("Ефекти: " + ", ".join(effects))
+	u_spec["extra"] = u_extra
+	_show_sheet(u_spec)
 	inspector_card.visible = true
 	_mark_tutorial_step("inspect")
+
+
+## Inspector in the «Таблиця» look: the sheet replaces the title and text lines.
+func _show_sheet(spec: Dictionary) -> void:
+	_clear_sheet()
+	insp_title.visible = false
+	insp_body.visible = false
+	var sheet: VBoxContainer = StatSheet.build(spec, 15, 400.0)
+	insp_body.get_parent().add_child(sheet)
+	# The card keeps its centre: grow up and down from the scene's size.
+	inspector_card.reset_size()
+	inspector_card.reset_size.call_deferred()
+
+
+func _clear_sheet() -> void:
+	insp_title.visible = true
+	insp_body.visible = true
+	var old: Node = insp_body.get_parent().get_node_or_null("StatSheet")
+	if old != null:
+		old.get_parent().remove_child(old)
+		old.queue_free()
+	inspector_card.reset_size()
 
 
 func _hide_inspector() -> void:
@@ -620,6 +677,7 @@ func _show_spell_inspector(spell_id: String, caster_side: int) -> void:
 		power_line = "\n💥 Сила з твоїм героєм: %d" % pwr
 	elif sp_type == "buff" or sp_type == "debuff":
 		power_line = "\n⏱️ Тривалість: %d раунди" % int(sp.get("duration", 3))
+	_clear_sheet()
 	insp_title.text = "%s %s" % [str(sp.get("icon", "🔮")), str(sp.get("name", spell_id))]
 	insp_body.text = "Школа: %s  •  Рівень: %d\n💧 Вартість: %d мани%s\n\n%s" % [
 		sc_txt, int(sp.get("level", 1)), int(sp.get("mana", 10)), power_line, str(sp.get("desc", ""))
