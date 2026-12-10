@@ -441,10 +441,32 @@ func _test_run_mode(battle_packed: PackedScene, loader: DataLoader) -> bool:
 	menu_node.queue_free()
 	await process_frame
 
+	# The map shows the 1-of-3 reward for battle 1 first.
+	var map_r: Node = map_packed.instantiate()
+	root.add_child(map_r)
+	await process_frame
+	var rew_btn: Button = map_r.find_child("BtnReward0", true, false) as Button
+	if rew_btn == null or not RunState.has_pending_reward():
+		return _fail("run map must offer the 1-of-3 reward after a won battle")
+	rew_btn.emit_signal("pressed")
+	await process_frame
+	if RunState.has_pending_reward():
+		return _fail("choosing a reward on the map did not take it")
+	# Next step is an event node: visit it from the map.
+	var ev: Dictionary = RunState.available_nodes()[0]
+	var ev_btn: Button = map_r.find_child("Node_" + str(ev["id"]), true, false) as Button
+	if ev_btn == null or ev_btn.disabled or RunState.is_battle_kind(str(ev["kind"])):
+		return _fail("run map must offer an Altar/Treasury/Riddle step between battles")
+	ev_btn.emit_signal("pressed")
+	await process_frame
+	map_r.queue_free()
+	await process_frame
 	# Win battles 2 and 3 (the Guardian): the map then opens the Camp.
 	for _i in range(2):
+		_resolve_run_choices()
 		RunState.begin_node(str((RunState.available_nodes()[0] as Dictionary)["id"]))
 		RunState.finish_battle(true, RunState.army().duplicate(true))
+	RunState.choose_reward(1)
 	var map_c: Node = map_packed.instantiate()
 	root.add_child(map_c)
 	await process_frame
@@ -455,10 +477,25 @@ func _test_run_mode(battle_packed: PackedScene, loader: DataLoader) -> bool:
 	var before_camp: int = RunState.army_unit_total()
 	camp_all.emit_signal("pressed")
 	await process_frame
-	if RunState.has_pending_camp() or RunState.army_unit_total() <= before_camp or camp_ov.visible:
+	if not RunState.has_pending_camp() or RunState.army_unit_total() <= before_camp:
 		return _fail("Camp 'heal all' did not bring the fallen back")
 	map_c.queue_free()
 	await process_frame
+
+	var leave_btn: Button = null
+	map_c = map_packed.instantiate()
+	root.add_child(map_c)
+	await process_frame
+	leave_btn = map_c.find_child("BtnCampLeave", true, false) as Button
+	if leave_btn == null:
+		return _fail("Camp must have a button to leave for the next floor")
+	leave_btn.emit_signal("pressed")
+	await process_frame
+	if RunState.has_pending_camp():
+		return _fail("leaving the Camp did not close it")
+	map_c.queue_free()
+	await process_frame
+	_resolve_run_choices()
 
 	# Battle 4: defeat ends the run; the map then shows the result screen.
 	var node2: Dictionary = RunState.available_nodes()[0]
@@ -486,3 +523,18 @@ func _test_run_mode(battle_packed: PackedScene, loader: DataLoader) -> bool:
 	MatchState.reset()
 	MatchState.arena_scenario = "ruins"
 	return true
+
+
+func _resolve_run_choices() -> void:
+	for _g in range(20):
+		if RunState.has_pending_reward():
+			RunState.choose_reward(0)
+		elif RunState.has_pending_riddle():
+			RunState.answer_riddle(false)
+		elif RunState.has_pending_camp():
+			RunState.leave_camp()
+		else:
+			var av: Array = RunState.available_nodes()
+			if av.is_empty() or RunState.is_battle_kind(str((av[0] as Dictionary)["kind"])):
+				return
+			RunState.visit_event(str((av[0] as Dictionary)["id"]))

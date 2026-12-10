@@ -3313,6 +3313,10 @@ func _apply_run_result(won: bool) -> String:
 	var line: String = "\n🗺️ Похід: пройдено боїв %d / %d  •  загинуло наших: %d" % [
 		int(RunState.data.get("battles_won", 0)), RunState.total_battles(), int(res.get("lost_units", 0))
 	]
+	if int(res.get("gold", 0)) > 0:
+		line += "  •  💰 +%d золота" % int(res["gold"])
+	if RunState.has_pending_reward():
+		line += "\n🎁 На мапі чекає нагорода на вибір"
 	if str(res.get("floor_cleared", "")) != "":
 		line += "\n%s Поверх пройдено!" % str(res["floor_cleared"])
 	match str(res.get("status", "")):

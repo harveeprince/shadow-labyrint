@@ -24,6 +24,14 @@ const FLOOR_LAYOUT: Array = [
 const ENEMY_POWER: Array[float] = [0.35, 0.42, 0.55, 0.70, 0.85, 0.90, 1.10]
 ## Camp after a floor's Guardian: share of the fallen that comes back with "heal all".
 const CAMP_HEAL_SHARE: float = 0.5
+## Non-combat nodes offered on the event step after every ordinary battle step.
+const EVENT_KINDS: Array[String] = ["altar", "treasury", "riddle"]
+## Reward strength by floor medal: bronze, silver, gold.
+const TIER_MULT: Dictionary = { "bronze": 1.0, "silver": 1.5, "gold": 2.0 }
+const MAX_SPELLS: int = 6
+const MAX_TALENTS: int = 4
+## Camp hiring: one hire adds this share of the stack's start size, for 10 + 15 * tier gold.
+const HIRE_SHARE: float = 0.25
 const ARENAS: Array[String] = ["ruins", "pass", "plains", "altar"]
 
 ## The active run ({} when there is none). Loaded lazily from disk by ensure_loaded().
@@ -61,7 +69,12 @@ static func start_new_run(player_build: Dictionary, loader: DataLoader, run_seed
 		"floor": 0,                  # current floor index
 		"step": 0,                   # current step index on that floor (the end fight is the last step)
 		"current_node": "",          # node id of the battle being fought, "" on the map
-		"pending_camp": false,       # true after a Guardian falls: the Camp choice waits on the map
+		"pending_camp": false,       # true after a Guardian falls: the Camp waits on the map
+		"camp_healed": false,        # the Camp's one healing choice is used
+		"camp_hero_swapped": false,  # the Camp's one hero swap is used
+		"pending_reward": {},        # { title, options: [...] }: a 1-of-3 choice waiting on the map
+		"pending_riddle": {},        # { node, ... }: a Riddle waiting for the player's answer
+		"gold": 0,                   # run gold: from battles and Treasuries, spent in the Camp
 		"battles_won": 0,
 		"history": [],               # [{ node, won, lost_units }]
 	}
@@ -136,11 +149,20 @@ static func generate_floors(loader: DataLoader, rng: RandomNumberGenerator, play
 			# Different factions on one step, so the choice of path means something.
 			var pool: Array[String] = factions.duplicate()
 			_shuffle(pool, rng)
+			var st_i: int = steps.size()
 			for c in range(int(layout["choices"])):
 				var fac: String = pool[c % pool.size()]
-				nodes.append(_make_node("f%ds%dn%d" % [f, s, c], "battle", f, s, battle_idx, fac, loader, rng))
+				nodes.append(_make_node("f%ds%dn%d" % [f, st_i, c], "battle", f, st_i, battle_idx, fac, loader, rng))
 			steps.append(nodes)
 			battle_idx += 1
+			# Between battles: a step of non-combat nodes (two different kinds to pick from).
+			var kinds: Array[String] = EVENT_KINDS.duplicate()
+			_shuffle(kinds, rng)
+			var ev_i: int = steps.size()
+			var ev_nodes: Array = []
+			for c in range(2):
+				ev_nodes.append({ "id": "f%ds%de%d" % [f, ev_i, c], "kind": kinds[c], "floor": f, "step": ev_i, "battle_index": -1 })
+			steps.append(ev_nodes)
 		# The end fight: a faction other than the player's, for a clear "enemy of this floor".
 		var end_pool: Array[String] = []
 		for fac in factions:
@@ -311,7 +333,9 @@ static func begin_node(node_id: String) -> bool:
 	for n_v in available_nodes():
 		if str((n_v as Dictionary).get("id", "")) == node_id:
 			node = n_v as Dictionary
-	if node.is_empty() or army().is_empty() or has_pending_camp():
+	if node.is_empty() or army().is_empty() or is_map_blocked():
+		return false
+	if not is_battle_kind(str(node.get("kind", ""))):
 		return false
 	data["current_node"] = node_id
 	save()
@@ -358,6 +382,11 @@ static func finish_battle(won: bool, survivors: Array) -> Dictionary:
 		data["status"] = "lost"
 	else:
 		data["battles_won"] = int(data.get("battles_won", 0)) + 1
+		var gold_gain: int = battle_gold(node)
+		data["gold"] = int(data.get("gold", 0)) + gold_gain
+		result["gold"] = gold_gain
+		if str(node.get("kind", "")) != "boss":
+			data["pending_reward"] = make_battle_reward(node, loader_ref())
 		var steps: Array = steps_on_floor(int(node.get("floor", 0)))
 		if int(node.get("step", 0)) >= steps.size() - 1:
 			result["floor_cleared"] = str((FLOOR_LAYOUT[int(node.get("floor", 0))] as Dictionary)["medal"])
@@ -367,6 +396,8 @@ static func finish_battle(won: bool, survivors: Array) -> Dictionary:
 				data["status"] = "won"
 			else:
 				data["pending_camp"] = true
+				data["camp_healed"] = false
+				data["camp_hero_swapped"] = false
 		else:
 			data["step"] = int(data.get("step", 0)) + 1
 	result["status"] = str(data["status"])
@@ -376,6 +407,12 @@ static func finish_battle(won: bool, survivors: Array) -> Dictionary:
 
 static func node_title(node: Dictionary) -> String:
 	match str(node.get("kind", "battle")):
+		"altar":
+			return "🕯️ Вівтар"
+		"treasury":
+			return "💰 Скарбниця"
+		"riddle":
+			return "❓ Загадка"
 		"guard":
 			return "🛡️ Страж поверху"
 		"boss":
@@ -388,6 +425,23 @@ static func node_title(node: Dictionary) -> String:
 
 static func has_pending_camp() -> bool:
 	return is_active() and bool(data.get("pending_camp", false))
+
+
+## The player must answer a reward, a Riddle or the Camp before the next node opens.
+static func is_map_blocked() -> bool:
+	return has_pending_camp() or has_pending_reward() or has_pending_riddle()
+
+
+static func is_battle_kind(kind: String) -> bool:
+	return kind == "battle" or kind == "guard" or kind == "boss"
+
+
+## Leaves the Camp for the next floor.
+static func leave_camp() -> void:
+	if not has_pending_camp():
+		return
+	data["pending_camp"] = false
+	save()
 
 
 ## How many of each start stack fell: [{unitId, start, now, fallen}], in draft order.
@@ -417,7 +471,7 @@ static func camp_heal_all_gain() -> int:
 ## Applies the Camp choice. choice "all" = half of the fallen back in every stack;
 ## "one" = the stack unit_id fully restored. Returns the number of units brought back.
 static func apply_camp(choice: String, unit_id: String = "") -> int:
-	if not has_pending_camp():
+	if not has_pending_camp() or bool(data.get("camp_healed", false)):
 		return 0
 	var gained: int = 0
 	var new_army: Array = []
@@ -435,7 +489,390 @@ static func apply_camp(choice: String, unit_id: String = "") -> int:
 	if choice != "all" and choice != "one":
 		return 0
 	(data["build"] as Dictionary)["army"] = new_army
-	data["pending_camp"] = false
+	data["camp_healed"] = true
 	(data["history"] as Array).append({ "node": "camp_f%d" % int(data.get("floor", 0)), "won": true, "camp": choice, "gained": gained })
 	save()
 	return gained
+
+
+# ───────────────────────── gold ─────────────────────────
+
+static var _loader: DataLoader = null
+
+
+static func loader_ref() -> DataLoader:
+	if _loader == null:
+		_loader = DataLoader.new()
+		_loader.load_all("res://data/game_data.json")
+	return _loader
+
+
+static func gold() -> int:
+	return int(data.get("gold", 0))
+
+
+## Gold for a won battle: more for later battles, a bonus for a Guardian.
+static func battle_gold(node: Dictionary) -> int:
+	var g: int = 30 + 10 * maxi(0, int(node.get("battle_index", 0)))
+	if str(node.get("kind", "")) == "guard":
+		g += 60
+	return g
+
+
+static func floor_tier(floor_i: int) -> String:
+	return str((FLOOR_LAYOUT[clampi(floor_i, 0, FLOOR_LAYOUT.size() - 1)] as Dictionary)["reward_tier"])
+
+
+## A deterministic generator for a node: the same run seed gives the same rewards and riddles.
+static func _node_rng(node_id: String, salt: int = 0) -> RandomNumberGenerator:
+	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	rng.seed = int(data.get("seed", 1)) * 31 + hash(node_id) + salt * 7919
+	return rng
+
+
+# ───────────────────────── rewards (1 of 3) ─────────────────────────
+
+static func has_pending_reward() -> bool:
+	return is_active() and not (data.get("pending_reward", {}) as Dictionary).is_empty()
+
+
+static func pending_reward() -> Dictionary:
+	return data.get("pending_reward", {}) as Dictionary
+
+
+## After a won battle: 3 options. Ordinary battle: gold, reinforcements, a spell.
+## Guardian: richer, with the floor's medal (🥉/🥈): big reinforcements, a talent, an artifact set.
+static func make_battle_reward(node: Dictionary, loader: DataLoader) -> Dictionary:
+	var f: int = int(node.get("floor", 0))
+	var tier: String = floor_tier(f)
+	var mult: float = float(TIER_MULT.get(tier, 1.0))
+	var rng: RandomNumberGenerator = _node_rng(str(node.get("id", "")), 1)
+	var opts: Array = []
+	if str(node.get("kind", "")) == "guard":
+		opts.append(_reinforce_option(rng, 0.35 * mult))
+		opts.append(_talent_option(loader, rng))
+		opts.append(_artifact_option(loader, rng))
+		var medal: String = str((FLOOR_LAYOUT[f] as Dictionary)["medal"])
+		return { "title": "%s Нагорода за Стража (%s)" % [medal, _tier_label(tier)], "tier": tier, "options": _fill_options(opts, rng, mult) }
+	opts.append({ "type": "gold", "amount": int(round(40.0 * mult)) })
+	opts.append(_reinforce_option(rng, 0.2 * mult))
+	opts.append(_spell_option(loader, rng))
+	return { "title": "🎁 Нагорода за бій: обери одне", "tier": tier, "options": _fill_options(opts, rng, mult) }
+
+
+## Altar: a free spell, talent or artifact set.
+static func make_altar_reward(node: Dictionary, loader: DataLoader) -> Dictionary:
+	var rng: RandomNumberGenerator = _node_rng(str(node.get("id", "")), 2)
+	var mult: float = float(TIER_MULT.get(floor_tier(int(node.get("floor", 0))), 1.0))
+	var opts: Array = [_spell_option(loader, rng), _talent_option(loader, rng), _artifact_option(loader, rng)]
+	return { "title": "🕯️ Вівтар: дар на вибір", "tier": floor_tier(int(node.get("floor", 0))), "options": _fill_options(opts, rng, mult) }
+
+
+static func _tier_label(tier: String) -> String:
+	match tier:
+		"silver": return "срібна"
+		"gold": return "золота"
+		_: return "бронзова"
+
+
+## Options that could not be made (the spellbook is full, ...) become gold, so there are always 3.
+static func _fill_options(opts: Array, rng: RandomNumberGenerator, mult: float) -> Array:
+	var out: Array = []
+	for o in opts:
+		if typeof(o) == TYPE_DICTIONARY and not (o as Dictionary).is_empty():
+			out.append(o)
+		else:
+			out.append({ "type": "gold", "amount": int(round(float(rng.randi_range(45, 65)) * mult)) })
+	return out
+
+
+static func _reinforce_option(rng: RandomNumberGenerator, share: float) -> Dictionary:
+	var stacks: Array = army()
+	if stacks.is_empty():
+		return {}
+	var slot: Dictionary = stacks[rng.randi() % stacks.size()]
+	var start: int = _start_count(str(slot.get("unitId", "")))
+	return { "type": "reinforce", "unitId": str(slot.get("unitId", "")), "count": maxi(1, int(ceil(float(maxi(start, 1)) * share))) }
+
+
+static func _start_count(unit_id: String) -> int:
+	for s_v in (data.get("start_army", []) as Array):
+		if str((s_v as Dictionary).get("unitId", "")) == unit_id:
+			return int((s_v as Dictionary).get("count", 1))
+	return 1
+
+
+static func _spell_option(loader: DataLoader, rng: RandomNumberGenerator) -> Dictionary:
+	var owned: Array = (data["build"] as Dictionary).get("spellIds", []) as Array
+	if owned.size() >= MAX_SPELLS:
+		return {}
+	var pool: Array = []
+	for sp_v in (loader.raw_data.get("spells", []) as Array):
+		var sid: String = str((sp_v as Dictionary).get("id", ""))
+		if not owned.has(sid):
+			pool.append(sid)
+	if pool.is_empty():
+		return {}
+	return { "type": "spell", "spellId": str(pool[rng.randi() % pool.size()]) }
+
+
+static func _talent_option(loader: DataLoader, rng: RandomNumberGenerator) -> Dictionary:
+	var owned: Array = (data["build"] as Dictionary).get("talentIds", []) as Array
+	if owned.size() >= MAX_TALENTS:
+		return {}
+	var pool: Array = []
+	for t_v in (loader.raw_data.get("talents", []) as Array):
+		var tid: String = str((t_v as Dictionary).get("id", ""))
+		if not owned.has(tid):
+			pool.append(tid)
+	if pool.is_empty():
+		return {}
+	return { "type": "talent", "talentId": str(pool[rng.randi() % pool.size()]) }
+
+
+static func _artifact_option(loader: DataLoader, rng: RandomNumberGenerator) -> Dictionary:
+	var cur: String = str((data["build"] as Dictionary).get("artifactSetId", ""))
+	var pool: Array = []
+	for a_v in (loader.raw_data.get("artifactSets", []) as Array):
+		var aid: String = str((a_v as Dictionary).get("id", ""))
+		if aid != cur:
+			pool.append(aid)
+	if pool.is_empty():
+		return {}
+	return { "type": "artifact", "artifactSetId": str(pool[rng.randi() % pool.size()]) }
+
+
+## Text for a reward button.
+static func describe_option(opt: Dictionary, loader: DataLoader) -> String:
+	match str(opt.get("type", "")):
+		"gold":
+			return "💰 Золото походу +%d" % int(opt.get("amount", 0))
+		"reinforce":
+			var u: Dictionary = loader.get_unit(str(opt.get("unitId", "")))
+			return "➕ Підкріплення: %s %s +%d" % [str(u.get("icon", "")), str(u.get("name", "")), int(opt.get("count", 0))]
+		"spell":
+			var sp: Dictionary = loader.get_spell(str(opt.get("spellId", "")))
+			return "📜 Нове закляття: %s %s\n%s" % [str(sp.get("icon", "🔮")), str(sp.get("name", "")), str(sp.get("desc", ""))]
+		"talent":
+			var t: Dictionary = loader.get_talent(str(opt.get("talentId", "")))
+			return "⭐ Талант: %s %s\n%s" % [str(t.get("icon", "")), str(t.get("name", "")), str(t.get("desc", ""))]
+		"artifact":
+			var a: Dictionary = loader.get_artifact_set(str(opt.get("artifactSetId", "")))
+			var cur: Dictionary = loader.get_artifact_set(str((data["build"] as Dictionary).get("artifactSetId", "")))
+			var swap: String = (" (замість «%s»)" % str(cur.get("name", ""))) if not cur.is_empty() else ""
+			return "🗡️ Набір артефактів: %s%s" % [str(a.get("name", "")), swap]
+	return "?"
+
+
+## Takes option `index` of the pending reward. Returns false when there is none.
+static func choose_reward(index: int) -> bool:
+	if not has_pending_reward():
+		return false
+	var opts: Array = pending_reward().get("options", []) as Array
+	if index < 0 or index >= opts.size():
+		return false
+	apply_option(opts[index] as Dictionary)
+	data["pending_reward"] = {}
+	save()
+	return true
+
+
+static func apply_option(opt: Dictionary) -> void:
+	var build: Dictionary = data["build"] as Dictionary
+	match str(opt.get("type", "")):
+		"gold":
+			data["gold"] = gold() + int(opt.get("amount", 0))
+		"reinforce":
+			add_units(str(opt.get("unitId", "")), int(opt.get("count", 0)))
+		"spell":
+			var sp: Array = build.get("spellIds", []) as Array
+			var sid: String = str(opt.get("spellId", ""))
+			if sid != "" and not sp.has(sid) and sp.size() < MAX_SPELLS:
+				sp.append(sid)
+			build["spellIds"] = sp
+		"talent":
+			var tl: Array = build.get("talentIds", []) as Array
+			var tid: String = str(opt.get("talentId", ""))
+			if tid != "" and not tl.has(tid) and tl.size() < MAX_TALENTS:
+				tl.append(tid)
+			build["talentIds"] = tl
+		"artifact":
+			build["artifactSetId"] = str(opt.get("artifactSetId", build.get("artifactSetId", "")))
+
+
+## Adds units to a stack; a stack that fell comes back in its draft place.
+static func add_units(unit_id: String, n: int) -> void:
+	if unit_id == "" or n <= 0:
+		return
+	var cur: Dictionary = {}
+	for slot_v in army():
+		cur[str((slot_v as Dictionary).get("unitId", ""))] = int((slot_v as Dictionary).get("count", 0))
+	cur[unit_id] = int(cur.get(unit_id, 0)) + n
+	var new_army: Array = []
+	for s_v in (data.get("start_army", []) as Array):
+		var uid: String = str((s_v as Dictionary).get("unitId", ""))
+		if int(cur.get(uid, 0)) > 0:
+			new_army.append({ "unitId": uid, "count": int(cur[uid]) })
+	(data["build"] as Dictionary)["army"] = new_army
+
+
+# ───────────────────────── event nodes ─────────────────────────
+
+static func has_pending_riddle() -> bool:
+	return is_active() and not (data.get("pending_riddle", {}) as Dictionary).is_empty()
+
+
+static func pending_riddle() -> Dictionary:
+	return data.get("pending_riddle", {}) as Dictionary
+
+
+static func _advance_step() -> void:
+	data["step"] = int(data.get("step", 0)) + 1
+
+
+## Visits a non-combat node (Altar, Treasury, Riddle). Returns a short result line for the map.
+static func visit_event(node_id: String) -> String:
+	if is_map_blocked():
+		return ""
+	var node: Dictionary = {}
+	for n_v in available_nodes():
+		if str((n_v as Dictionary).get("id", "")) == node_id:
+			node = n_v as Dictionary
+	if node.is_empty() or is_battle_kind(str(node.get("kind", ""))):
+		return ""
+	var mult: float = float(TIER_MULT.get(floor_tier(int(node.get("floor", 0))), 1.0))
+	var msg: String = ""
+	match str(node.get("kind", "")):
+		"treasury":
+			var rng: RandomNumberGenerator = _node_rng(node_id, 3)
+			var g: int = int(round(float(rng.randi_range(60, 90)) * mult))
+			data["gold"] = gold() + g
+			msg = "💰 Скарбниця: +%d золота походу" % g
+		"altar":
+			data["pending_reward"] = make_altar_reward(node, loader_ref())
+			msg = "🕯️ Вівтар: обери дар"
+		"riddle":
+			data["pending_riddle"] = make_riddle(node)
+			msg = "❓ Загадка"
+	(data["history"] as Array).append({ "node": node_id, "won": true })
+	_advance_step()
+	save()
+	return msg
+
+
+## A Riddle: a chest guarded by a curse. Risky = 60% big gold, 40% a stack loses a fifth.
+static func make_riddle(node: Dictionary) -> Dictionary:
+	var mult: float = float(TIER_MULT.get(floor_tier(int(node.get("floor", 0))), 1.0))
+	var rng: RandomNumberGenerator = _node_rng(str(node.get("id", "")), 4)
+	var biggest: String = ""
+	var best: int = -1
+	for slot_v in army():
+		var c: int = int((slot_v as Dictionary).get("count", 0))
+		if c > best:
+			best = c
+			biggest = str((slot_v as Dictionary).get("unitId", ""))
+	return {
+		"node": str(node.get("id", "")),
+		"text": "У глухому куті стоїть стара скриня, обплетена чорними рунами. Відкрити її може бути небезпечно.",
+		"risky_gold": int(round(130.0 * mult)),
+		"risky_win": rng.randf() < 0.6,
+		"risky_loss_unit": biggest,
+		"risky_loss": maxi(1, int(ceil(float(maxi(best, 1)) * 0.2))),
+		"safe_gold": int(round(20.0 * mult)),
+	}
+
+
+## risky = open the chest; otherwise walk past with a little gold. Returns the result line.
+static func answer_riddle(risky: bool) -> String:
+	if not has_pending_riddle():
+		return ""
+	var r: Dictionary = pending_riddle()
+	var msg: String = ""
+	if not risky:
+		data["gold"] = gold() + int(r.get("safe_gold", 0))
+		msg = "Ти обійшов скриню й підібрав %d золота біля стіни." % int(r.get("safe_gold", 0))
+	elif bool(r.get("risky_win", false)):
+		data["gold"] = gold() + int(r.get("risky_gold", 0))
+		msg = "Руни згасли! У скрині %d золота." % int(r.get("risky_gold", 0))
+	else:
+		var uid: String = str(r.get("risky_loss_unit", ""))
+		var lose: int = int(r.get("risky_loss", 0))
+		var new_army: Array = []
+		for slot_v in army():
+			var slot: Dictionary = (slot_v as Dictionary).duplicate()
+			if str(slot.get("unitId", "")) == uid:
+				lose = mini(lose, int(slot.get("count", 0)) - 1) # a Riddle never wipes a stack
+				slot["count"] = int(slot["count"]) - maxi(0, lose)
+			new_army.append(slot)
+		(data["build"] as Dictionary)["army"] = new_army
+		var u: Dictionary = loader_ref().get_unit(uid)
+		msg = "Прокляття! %s втрачає %d." % [str(u.get("name", uid)), maxi(0, lose)]
+	data["pending_riddle"] = {}
+	save()
+	return msg
+
+
+# ───────────────────────── Camp: hiring and hero swap ─────────────────────────
+
+static func hire_cost(unit_id: String) -> int:
+	var u: Dictionary = loader_ref().get_unit(unit_id)
+	return 10 + 15 * int(u.get("tier", 1))
+
+
+static func hire_count(unit_id: String) -> int:
+	return maxi(1, int(ceil(float(_start_count(unit_id)) * HIRE_SHARE)))
+
+
+## Camp: buy reinforcements for one stack (also brings a fallen stack back). Returns true if paid.
+static func hire(unit_id: String) -> bool:
+	if not has_pending_camp():
+		return false
+	var cost: int = hire_cost(unit_id)
+	if gold() < cost or _start_count(unit_id) <= 0:
+		return false
+	var known: bool = false
+	for s_v in (data.get("start_army", []) as Array):
+		if str((s_v as Dictionary).get("unitId", "")) == unit_id:
+			known = true
+	if not known:
+		return false
+	data["gold"] = gold() - cost
+	add_units(unit_id, hire_count(unit_id))
+	save()
+	return true
+
+
+## 3 heroes to swap to in this Camp (not the current one), the same each time it is opened.
+static func hero_swap_offers(loader: DataLoader) -> Array:
+	var cur: String = str((data["build"] as Dictionary).get("heroId", ""))
+	var pool: Array = []
+	for h_v in (loader.raw_data.get("heroes", []) as Array):
+		var hid: String = str((h_v as Dictionary).get("id", ""))
+		if hid != cur:
+			pool.append(hid)
+	var rng: RandomNumberGenerator = _node_rng("camp_f%d" % int(data.get("floor", 0)), 5)
+	_shuffle(pool, rng)
+	return pool.slice(0, 3)
+
+
+## Swaps the hero once per Camp; the army stays, the hero's signature spell is swapped too.
+static func swap_hero(hero_id: String, loader: DataLoader) -> bool:
+	if not has_pending_camp() or bool(data.get("camp_hero_swapped", false)):
+		return false
+	if not hero_swap_offers(loader).has(hero_id):
+		return false
+	var build: Dictionary = data["build"] as Dictionary
+	var old_sig: String = str(loader.get_hero(str(build.get("heroId", ""))).get("signatureSpell", ""))
+	var new_sig: String = str(loader.get_hero(hero_id).get("signatureSpell", ""))
+	var spells: Array = []
+	for sid_v in (build.get("spellIds", []) as Array):
+		if str(sid_v) != old_sig:
+			spells.append(str(sid_v))
+	if new_sig != "" and not spells.has(new_sig):
+		spells.insert(0, new_sig)
+	build["spellIds"] = spells
+	build["heroId"] = hero_id
+	build["useAltPassive"] = false
+	data["camp_hero_swapped"] = true
+	save()
+	return true
