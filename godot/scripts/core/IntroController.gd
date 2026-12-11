@@ -23,6 +23,7 @@ var _fade_started: bool = false
 
 
 func _ready() -> void:
+	UIFx.install(self)
 	theme = ThemeBuilder.get_theme()
 	btn_skip.pressed.connect(_finish_to_tutorial)
 
@@ -187,4 +188,4 @@ func _finish_to_tutorial() -> void:
 	SoundFX.play(self, "click", -5.0, 0.0)
 	MatchState.reset()
 	MatchState.mode = "tutorial"
-	get_tree().change_scene_to_file("res://scenes/battle/BattleScene.tscn")
+	UIFx.change_scene(get_tree(), "res://scenes/battle/BattleScene.tscn")

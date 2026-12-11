@@ -26,6 +26,7 @@ static var force_animations: bool = false
 
 
 func _ready() -> void:
+	UIFx.install(self)
 	theme = MenuStyle.menu_theme()
 	loader.load_all("res://data/game_data.json")
 	SoundFX.ensure_ambient_music(self)
@@ -38,6 +39,10 @@ func _ready() -> void:
 		RunState.save()
 	_build_ui()
 	_refresh()
+	# The floors appear one by one, from the entrance up to the Boss.
+	var floors: Array = _floors_box.get_children()
+	floors.reverse()
+	UIFx.stagger_in(floors, 0.07)
 
 
 func _has_run_battle_save() -> bool:
@@ -161,6 +166,9 @@ func _refresh() -> void:
 	_refresh_army()
 	_rebuild_floors()
 	_place_hero.call_deferred()
+	var was_open: bool = _camp_overlay.visible or _result_overlay.visible
+	var prev_kind: String = _overlay_kind
+	_overlay_kind = ""
 	_camp_overlay.visible = false
 	if not RunState.is_active():
 		_show_result()
@@ -173,6 +181,13 @@ func _refresh() -> void:
 	else:
 		# Show the current floor: the map scrolls bottom-up, so start near the bottom.
 		_scroll_to_current.call_deferred()
+	# A window that just opened (or changed to another one) pops in; a window that is only
+	# redrawn after a click inside it (hiring, healing) stays still.
+	if _overlay_kind != "" and (not was_open or _overlay_kind != prev_kind):
+		UIFx.show_overlay(_result_overlay if _overlay_kind == "result" else _camp_overlay)
+
+
+var _overlay_kind: String = ""
 
 
 func _refresh_army() -> void:
@@ -345,7 +360,7 @@ func _on_node_pressed(node_id: String) -> void:
 	if str(RunState.data.get("current_node", "")) == node_id and _has_run_battle_save():
 		MatchState.reset()
 		BattleSave.pending_resume = BattleSave.load_save()
-		get_tree().change_scene_to_file("res://scenes/battle/BattleScene.tscn")
+		UIFx.change_scene(get_tree(), "res://scenes/battle/BattleScene.tscn")
 		return
 	if _hero_running:
 		return
@@ -360,36 +375,17 @@ func _on_node_pressed(node_id: String) -> void:
 		return
 	MatchState.reset()
 	if RunState.begin_node(node_id):
-		get_tree().change_scene_to_file("res://scenes/battle/BattleScene.tscn")
+		UIFx.change_scene(get_tree(), "res://scenes/battle/BattleScene.tscn")
 
 
-var _toast_label: Label = null
-
-
+## Messages (event results, a chest, a new hero...) appear as a card in the middle of the
+## screen and stay long enough to read; a tap on the card closes it earlier.
 func _toast(msg: String) -> void:
-	if _toast_label == null:
-		_toast_label = Label.new()
-		_toast_label.name = "Toast"
-		_toast_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		_toast_label.add_theme_font_size_override("font_size", 18)
-		_toast_label.add_theme_color_override("font_color", Color(1.0, 0.9, 0.55))
-		_toast_label.add_theme_color_override("font_outline_color", Color.BLACK)
-		_toast_label.add_theme_constant_override("outline_size", 5)
-		_toast_label.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-		_toast_label.offset_top = -70
-		_toast_label.offset_bottom = -30
-		_toast_label.offset_left = -400
-		_toast_label.offset_right = 400
-		add_child(_toast_label)
-	_toast_label.text = msg
-	_toast_label.modulate.a = 1.0
-	move_child(_toast_label, get_child_count() - 1)
-	var tw: Tween = create_tween()
-	tw.tween_interval(2.6)
-	tw.tween_property(_toast_label, "modulate:a", 0.0, 0.6)
+	UIFx.toast(self, msg)
 
 
 func _show_result() -> void:
+	_overlay_kind = "result"
 	for c in _result_overlay.get_children():
 		c.queue_free()
 	var center: CenterContainer = CenterContainer.new()
@@ -552,21 +548,25 @@ func _button(v: VBoxContainer, name_s: String, text: String, cb: Callable, h: fl
 
 ## 1-of-3 reward after a battle or at an Altar (uses the camp overlay layer).
 func _show_reward() -> void:
+	_overlay_kind = "reward"
 	var r: Dictionary = RunState.pending_reward()
 	var v: VBoxContainer = _overlay_card(_camp_overlay, 640)
 	_title(v, str(r.get("title", "🎁 Нагорода")))
 	var opts: Array = r.get("options", []) as Array
 	for i in range(opts.size()):
-		_button(v, "BtnReward%d" % i, RunState.describe_option(opts[i] as Dictionary, loader), func() -> void:
+		var desc: String = RunState.describe_option(opts[i] as Dictionary, loader)
+		_button(v, "BtnReward%d" % i, desc, func() -> void:
 			SoundFX.play(self, "click")
 			RunState.data["last_elite_glory"] = 0
-			RunState.choose_reward(i)
+			if RunState.choose_reward(i):
+				_toast("🎁 Нагороду отримано:\n" + desc)
 			_refresh()
 			_toast_new_elite()
 		, 64)
 
 
 func _show_riddle() -> void:
+	_overlay_kind = "riddle"
 	var r: Dictionary = RunState.pending_riddle()
 	var v: VBoxContainer = _overlay_card(_camp_overlay, 600)
 	_title(v, "❓ Загадка")
@@ -588,6 +588,7 @@ func _on_riddle(risky: bool) -> void:
 
 ## Camp after a Guardian: one healing choice, hiring for run gold, one hero swap, then onward.
 func _show_camp() -> void:
+	_overlay_kind = "camp"
 	var v: VBoxContainer = _overlay_card(_camp_overlay, 660)
 	_title(v, "🔥 Табір")
 	_text(v, "Відпочинок перед наступним поверхом. 💰 Золото походу: %d" % RunState.gold())
@@ -696,7 +697,7 @@ func _on_camp_choice(choice: String, unit_id: String) -> void:
 
 
 func _go_menu() -> void:
-	get_tree().change_scene_to_file("res://scenes/menus/MainMenu.tscn")
+	UIFx.change_scene(get_tree(), "res://scenes/menus/MainMenu.tscn")
 
 
 func _unhandled_input(event: InputEvent) -> void:

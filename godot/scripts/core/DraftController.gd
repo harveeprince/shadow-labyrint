@@ -33,10 +33,11 @@ var picked_talents: Array = []
 
 
 func _ready() -> void:
+	UIFx.install(self)
 	theme = ThemeBuilder.get_theme()
 	loader.load_all("res://data/game_data.json")
 	$Margin/VBox/TopBar/BtnHome.pressed.connect(func() -> void:
-		get_tree().change_scene_to_file("res://scenes/menus/MainMenu.tscn")
+		UIFx.change_scene(get_tree(), "res://scenes/menus/MainMenu.tscn")
 	)
 	$Margin/VBox/TopBar/BtnAuto.pressed.connect(_on_auto_draft)
 	btn_reroll.pressed.connect(_on_reroll_hero)
@@ -51,7 +52,7 @@ func _ready() -> void:
 ## Android Back button: leave the draft for the main menu, like the 🏠 button.
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST and is_inside_tree():
-		get_tree().change_scene_to_file("res://scenes/menus/MainMenu.tscn")
+		UIFx.change_scene(get_tree(), "res://scenes/menus/MainMenu.tscn")
 
 
 func _init_player_draft(player_idx: int) -> void:
@@ -600,10 +601,10 @@ func _on_auto_draft() -> void:
 			_init_player_draft(1)
 		else:
 			MatchState.p2_build = MatchState.custom_enemy_build.duplicate(true) if not MatchState.custom_enemy_build.is_empty() else MatchState.create_auto_build(loader)
-			get_tree().change_scene_to_file("res://scenes/battle/BattleScene.tscn")
+			UIFx.change_scene(get_tree(), "res://scenes/battle/BattleScene.tscn")
 	else:
 		MatchState.p2_build = build
-		get_tree().change_scene_to_file("res://scenes/battle/BattleScene.tscn")
+		UIFx.change_scene(get_tree(), "res://scenes/battle/BattleScene.tscn")
 
 
 func _finalize_player_build() -> void:
@@ -636,10 +637,10 @@ func _finalize_player_build() -> void:
 			_init_player_draft(1)
 		else:
 			MatchState.p2_build = MatchState.custom_enemy_build.duplicate(true) if not MatchState.custom_enemy_build.is_empty() else MatchState.create_auto_build(loader)
-			get_tree().change_scene_to_file("res://scenes/battle/BattleScene.tscn")
+			UIFx.change_scene(get_tree(), "res://scenes/battle/BattleScene.tscn")
 	else:
 		MatchState.p2_build = build
-		get_tree().change_scene_to_file("res://scenes/battle/BattleScene.tscn")
+		UIFx.change_scene(get_tree(), "res://scenes/battle/BattleScene.tscn")
 
 
 ## «Похід Лабіринтом»: the drafted army starts a new run instead of a single battle.
@@ -650,4 +651,4 @@ func _start_run(build: Dictionary) -> void:
 	MatchState.p1_build = build
 	RunState.start_new_run(build, loader, 0, MatchState.run_weekly)
 	MatchState.run_weekly = {}
-	get_tree().change_scene_to_file("res://scenes/run/RunMapScene.tscn")
+	UIFx.change_scene(get_tree(), "res://scenes/run/RunMapScene.tscn")
