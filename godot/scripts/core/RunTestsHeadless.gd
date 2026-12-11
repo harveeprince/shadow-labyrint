@@ -271,8 +271,94 @@ func _run_suite() -> void:
 		return
 	print("✅ Scene Test PASSED: Run mode map (3 floors) -> battle -> losses carried -> map -> defeat screen + menu Continue")
 
+	# 10. Phone controls: touch melee aiming (pick the strike hex, tap again to hit) + camera stays on the map
+	if not await _test_touch_controls(battle_packed):
+		quit(1)
+		return
+	print("✅ Scene Test PASSED: Touch melee aiming (choose strike hex) + Defend badge + camera kept on the map")
+
 	print("🎉 RunTestsHeadless: ALL LOGIC + SCENE SMOKE TESTS PASSED")
 	quit(0)
+
+
+func _test_touch_controls(battle_packed: PackedScene) -> bool:
+	MatchState.reset()
+	MatchState.mode = "quick3v3"
+	var b: Node = battle_packed.instantiate()
+	root.add_child(b)
+	await process_frame
+	b.call("_on_start_battle_pressed")
+	await process_frame
+	for i in range(300):
+		if bool(b.call("_is_human_turn")) and not bool(b.get("is_busy")):
+			break
+		await process_frame
+	if not bool(b.call("_is_human_turn")):
+		b.queue_free()
+		return _fail("touch test: no human turn")
+	var au: UnitNode = b.get("active_unit") as UnitNode
+	var board: IsoHexBoard = b.get("board") as IsoHexBoard
+	var enemy: UnitNode = null
+	for u_v in (b.get("units") as Array):
+		var u: UnitNode = u_v as UnitNode
+		if u.side != au.side and u.count > 0 and not u.is_big():
+			enemy = u
+			break
+	# Put an enemy two hexes in front of the active unit (an open spot) so it has several strike hexes
+	var tgt: Vector2i = Vector2i(-1, -1)
+	for off in [Vector2i(2, 0), Vector2i(2, 1), Vector2i(2, -1), Vector2i(3, 0)]:
+		var c: Vector2i = au.cell + off
+		if HexMath.in_bounds(c) and not board.obstacles.has(c) and b.call("_get_unit_at", c) == null:
+			tgt = c
+			break
+	if enemy == null or tgt == Vector2i(-1, -1):
+		b.queue_free()
+		return _fail("touch test: could not place an enemy")
+	enemy.place_at_cell(tgt, board.hex_radius)
+	b.call("_refresh_highlights")
+	b.set("touch_aim_mode", true)
+	var tgt_world: Vector2 = board.to_global(HexMath.hex_to_iso(tgt, board.hex_radius))
+	await b.call("_handle_board_click_at_world", tgt_world)
+	var pa: Dictionary = b.get("_pending_attack")
+	if pa.is_empty() or board.approach_cells.size() < 2:
+		b.queue_free()
+		return _fail("touch test: tapping an enemy did not show the strike hexes")
+	var slots: Array = pa["slots"]
+	var pick: Vector2i = slots[slots.size() - 1]
+	if pick == (pa["move_cell"] as Vector2i):
+		pick = slots[0]
+	await b.call("_handle_board_click_at_world", board.to_global(HexMath.hex_to_iso(pick, board.hex_radius)))
+	if (b.get("_pending_attack") as Dictionary).get("move_cell", Vector2i(-9, -9)) != pick:
+		b.queue_free()
+		return _fail("touch test: tapping a strike hex did not choose it")
+	var before: int = enemy.count * 100000 + enemy.top_hp
+	await b.call("_handle_board_click_at_world", tgt_world)
+	if au.cell != pick or enemy.count * 100000 + enemy.top_hp == before:
+		b.queue_free()
+		return _fail("touch test: second tap on the enemy did not strike from the chosen hex")
+	# Defend shows the shield badge until the next round
+	for i in range(300):
+		if bool(b.call("_is_human_turn")) and not bool(b.get("is_busy")) and int(b.get("winner")) == -1:
+			break
+		await process_frame
+	if int(b.get("winner")) == -1 and bool(b.call("_is_human_turn")):
+		var du: UnitNode = b.get("active_unit") as UnitNode
+		await b.call("_on_defend_pressed")
+		if not du.defending or du.get("_defend_badge") == null or not (du.get("_defend_badge") as Node2D).visible:
+			b.queue_free()
+			return _fail("touch test: Defend did not show the shield badge")
+	# Camera: a drag far away is pulled back over the battlefield
+	var cam: Camera2D = b.get("camera") as Camera2D
+	cam.zoom = Vector2(2.0, 2.0)
+	cam.position = Vector2(5000, 5000)
+	b.call("_clamp_camera")
+	var bounds: Rect2 = b.call("_camera_bounds")
+	if not bounds.has_point(cam.position):
+		b.queue_free()
+		return _fail("touch test: camera left the map (%s)" % str(cam.position))
+	b.queue_free()
+	await process_frame
+	return true
 
 
 func _fail(msg: String) -> bool:

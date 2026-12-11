@@ -44,6 +44,7 @@ extends Control
 @onready var music_slider: HSlider = $CenterBox/Card/VBox/SettingsView/VolPanel/AudioVBox/MusicRow/MusicSlider
 @onready var btn_prog_mode: Button = $CenterBox/Card/VBox/SettingsView/BtnProgMode
 @onready var btn_replay_intro: Button = $CenterBox/Card/VBox/SettingsView/BtnReplayIntro
+var btn_gfx: Button = null
 @onready var btn_settings_back: Button = $CenterBox/Card/VBox/SettingsView/BtnSettingsBack
 
 @onready var btn_tab_glory: Button = $CenterBox/Card/VBox/StatsView/StatsTabs/BtnTabGlory
@@ -127,6 +128,17 @@ func _ready() -> void:
 	btn_stats_back.pressed.connect(func() -> void: _show_view("main"))
 	btn_prog_mode.pressed.connect(_on_toggle_prog_mode)
 	btn_replay_intro.pressed.connect(_on_replay_intro_pressed)
+	btn_gfx = Button.new()
+	btn_gfx.name = "BtnGfx"
+	btn_gfx.text = GfxSettings.label()
+	btn_gfx.tooltip_text = "Економ: менше частинок і світлових ефектів на карті, щоб гра не підгальмовувала на слабкому телефоні."
+	btn_prog_mode.add_sibling(btn_gfx)
+	MenuStyle.style_card(btn_gfx, MenuStyle.GOLD_SOFT, 16, 44)
+	btn_gfx.pressed.connect(func() -> void:
+		SoundFX.play(self, "click", -5.0)
+		GfxSettings.toggle()
+		btn_gfx.text = GfxSettings.label()
+	)
 
 	btn_tab_glory.pressed.connect(func() -> void:
 		SoundFX.play(self, "click", -5.0)
