@@ -36,7 +36,15 @@ static func score_attack(attacker_state: Dictionary, defender_state: Dictionary,
 	return score
 
 
-static func choose_action(active: UnitNode, units: Array[UnitNode], obstacles: Dictionary, difficulty: String = "tactician") -> Dictionary:
+## Extra "distance" the AI pays for ending its move with a hex on thorns.
+static func _thorns_cost(head: Vector2i, size: int, side: int, hazards: Dictionary) -> int:
+	for c in HexMath.footprint(head, size, side):
+		if str(hazards.get(c, "")) == "thorns":
+			return 2
+	return 0
+
+
+static func choose_action(active: UnitNode, units: Array[UnitNode], obstacles: Dictionary, difficulty: String = "tactician", hazards: Dictionary = {}) -> Dictionary:
 	var enemies: Array[UnitNode] = []
 	for u in units:
 		if u.count > 0 and u.side != active.side:
@@ -47,18 +55,19 @@ static func choose_action(active: UnitNode, units: Array[UnitNode], obstacles: D
 	var blocked: Dictionary = obstacles.duplicate()
 	for u in units:
 		if u.count > 0 and u != active:
-			blocked[u.cell] = true
+			for oc in u.occupied_cells():
+				blocked[oc] = true
 
 	var speed: int = active.get_effective_speed()
 	var is_flying: bool = bool(active.def.get("isFlying", false))
 	var is_ranged: bool = bool(active.def.get("isRanged", false))
 	var atk_state: Dictionary = active.to_rule_state()
 
+	var my_cells: Array[Vector2i] = active.occupied_cells()
 	var adj_enemies: Array[UnitNode] = []
-	for n in HexMath.get_neighbors(active.cell):
-		for e in enemies:
-			if e.cell == n:
-				adj_enemies.append(e)
+	for e in enemies:
+		if HexMath.cells_distance(my_cells, e.occupied_cells()) == 1:
+			adj_enemies.append(e)
 
 	# 1. Ranged unit with ammo and not blocked in melee -> pick highest-value shot
 	if is_ranged and active.ammo > 0 and adj_enemies.is_empty():
@@ -82,7 +91,7 @@ static func choose_action(active: UnitNode, units: Array[UnitNode], obstacles: D
 				best_adj = e
 		return { "type": "attack", "target": best_adj, "move_cell": active.cell, "ranged": false }
 
-	var reachable: Dictionary = HexMath.get_reachable_hexes(active.cell, speed, is_flying, blocked)
+	var reachable: Dictionary = HexMath.get_reachable_hexes(active.cell, speed, is_flying, blocked, HexMath.tail_offset(active.size, active.side), ArenaScenarios.stop_cells(hazards))
 
 	# 3. Move and melee attack -> evaluate all reachable melee attacks by tactical score
 	var best_melee_target: UnitNode = null
@@ -90,31 +99,39 @@ static func choose_action(active: UnitNode, units: Array[UnitNode], obstacles: D
 	var best_melee_score: float = -1e9
 	for e in enemies:
 		var e_state: Dictionary = e.to_rule_state()
-		for n in HexMath.get_neighbors(e.cell):
-			if reachable.has(n):
-				var sc: float = score_attack(atk_state, e_state, false, difficulty)
-				if sc > best_melee_score:
-					best_melee_score = sc
-					best_melee_target = e
-					best_melee_cell = n
-				break
+		var slots: Array[Vector2i] = HexMath.melee_slots(active.cell, active.size, active.side, e.occupied_cells(), reachable)
+		if not slots.is_empty():
+			# Closest attack spot (fewest steps), avoiding thorns when there is a choice
+			var n: Vector2i = slots[0]
+			var n_cost: int = 999
+			for sl in slots:
+				var cost: int = int((reachable.get(sl, {"dist": 0}) as Dictionary)["dist"]) + _thorns_cost(sl, active.size, active.side, hazards) * 4
+				if cost < n_cost:
+					n_cost = cost
+					n = sl
+			var sc: float = score_attack(atk_state, e_state, false, difficulty)
+			if sc > best_melee_score:
+				best_melee_score = sc
+				best_melee_target = e
+				best_melee_cell = n
 	if best_melee_target != null:
 		return { "type": "attack", "target": best_melee_target, "move_cell": best_melee_cell, "ranged": false }
 
 	# 4. Otherwise advance toward highest-priority nearest enemy
 	var nearest: UnitNode = enemies[0]
-	var best_d: int = HexMath.distance(active.cell, nearest.cell)
+	var best_d: int = HexMath.cells_distance(my_cells, nearest.occupied_cells())
 	for e in enemies:
-		var d: int = HexMath.distance(active.cell, e.cell)
+		var d: int = HexMath.cells_distance(my_cells, e.occupied_cells())
 		if d < best_d:
 			best_d = d
 			nearest = e
 
+	var nearest_cells: Array[Vector2i] = nearest.occupied_cells()
 	var best_move: Vector2i = active.cell
 	var best_move_d: int = best_d
 	for cell in reachable.keys():
 		var c: Vector2i = cell as Vector2i
-		var d: int = HexMath.distance(c, nearest.cell)
+		var d: int = HexMath.cells_distance(HexMath.footprint(c, active.size, active.side), nearest_cells) + _thorns_cost(c, active.size, active.side, hazards)
 		if d < best_move_d:
 			best_move_d = d
 			best_move = c
@@ -178,13 +195,19 @@ static func choose_spell(
 				var area: Array[Vector2i] = [center]
 				for n in HexMath.get_neighbors(center):
 					area.append(n)
-				for h in area:
-					for u in units:
-						if u.count > 0 and u.cell == h:
-							if u.side != ai_side:
-								e_hits += 1
-							else:
-								a_hits += 1
+				for u in units:
+					if u.count <= 0:
+						continue
+					var in_area: bool = false
+					for h in area:
+						if u.occupies(h):
+							in_area = true
+							break
+					if in_area:
+						if u.side != ai_side:
+							e_hits += 1
+						else:
+							a_hits += 1
 				var sc: float = float(e_hits) * 32.0 - float(a_hits) * 40.0
 				if sc > best_score:
 					best_score = sc
@@ -305,7 +328,7 @@ static func choose_spell(
 						continue
 					var occupied: bool = false
 					for u in units:
-						if u.count > 0 and u.cell == cand:
+						if u.count > 0 and u.occupies(cand):
 							occupied = true
 							break
 					if not occupied:

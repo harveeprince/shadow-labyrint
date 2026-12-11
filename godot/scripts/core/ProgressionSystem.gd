@@ -282,7 +282,7 @@ static func get_daily_challenge(loader: DataLoader, date_str: String = "") -> Di
 	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 	rng.seed = seed_val
 
-	var arenas: Array[String] = ["ruins", "pass", "plains", "altar"]
+	var arenas: Array[String] = ArenaScenarios.ALL_IDS
 	var arena_id: String = arenas[rng.randi() % arenas.size()]
 	var mod_dict: Dictionary = DAILY_MODIFIERS[rng.randi() % DAILY_MODIFIERS.size()].duplicate(true)
 

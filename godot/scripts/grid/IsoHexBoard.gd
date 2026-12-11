@@ -7,6 +7,7 @@ extends Node2D
 
 var obstacles: Dictionary = {}       # Vector2i -> true
 var rune_hexes: Dictionary = {}      # Vector2i -> "fury" | "bastion" | "mana"
+var hazards: Dictionary = {}         # Vector2i -> "bog" | "thorns" (passable hexes with an effect)
 var reachable: Dictionary = {}       # Vector2i -> { dist, parent }
 var attackable: Dictionary = {}      # Vector2i -> "melee" | "ranged"
 var aoe_preview: Dictionary = {}     # Vector2i -> true (AoE radius preview)
@@ -15,6 +16,10 @@ var threat_cells: Dictionary = {}    # Vector2i -> true (Enemy threat / movement
 var deploy_cells: Dictionary = {}    # Vector2i -> true (Pre-battle deployment zone)
 var active_cell: Vector2i = Vector2i(-1, -1)
 var hover_cell: Vector2i = Vector2i(-1, -1)
+# Big (2-hex) units: second hex of the acting unit, tail of the hovered move target, tail offset used by reachable
+var active_tail: Vector2i = Vector2i(-1, -1)
+var hover_tail: Vector2i = Vector2i(-1, -1)
+var move_tail: Vector2i = Vector2i.ZERO
 var _pulse_t: float = 0.0
 
 
@@ -56,7 +61,7 @@ func _draw() -> void:
 				fill_col = Color(0.55, 0.28, 0.96, 0.36 + pulse * 0.16)
 				line_col = Color(0.84, 0.65, 1.0, 0.95)
 				line_w = 2.6
-			elif cell == active_cell:
+			elif cell == active_cell or cell == active_tail:
 				fill_col = Color(1.0, 0.90, 0.12, 0.36 + pulse * 0.34)
 				line_col = Color(1.0, 0.98, 0.36, 1.0)
 				line_w = 4.6
@@ -71,11 +76,12 @@ func _draw() -> void:
 				fill_col = Color(0.84, 0.14, 0.12, 0.46 if cell == hover_cell else 0.26)
 				line_col = Color(1.0, 0.40, 0.32, 0.96)
 				line_w = 2.8 if cell == hover_cell else 2.0
-			elif reachable.has(cell):
+			elif reachable.has(cell) or cell == hover_tail:
 				# Classic HoMM3 warm parchment-olive reachable hex highlight
-				fill_col = Color(0.68, 0.62, 0.36, 0.36 if cell == hover_cell else 0.17)
+				var hov: bool = (cell == hover_cell or cell == hover_tail)
+				fill_col = Color(0.68, 0.62, 0.36, 0.36 if hov else 0.17)
 				line_col = Color(0.92, 0.84, 0.52, 0.76)
-				line_w = 2.2 if cell == hover_cell else 1.4
+				line_w = 2.2 if hov else 1.4
 			elif cell == hover_cell:
 				fill_col = Color(0.95, 0.86, 0.50, 0.15)
 				line_col = Color(0.98, 0.88, 0.52, 0.78)
@@ -90,6 +96,8 @@ func _draw() -> void:
 				draw_colored_polygon(poly, Color(0.92, 0.16, 0.24, 0.18))
 				draw_polyline(outline, Color(1.0, 0.30, 0.34, 0.82), 2.2, true)
 
+			if hazards.has(cell):
+				_draw_hazard(cell, str(hazards[cell]))
 			if rune_hexes.has(cell):
 				_draw_rune_sigil(cell, str(rune_hexes[cell]), pulse)
 
@@ -166,3 +174,31 @@ func _draw_rune_sigil(cell: Vector2i, rune_type: String, pulse: float) -> void:
 		center + Vector2(0, -ry * 0.58)
 	])
 	draw_polyline(d_pts, Color(1.0, 0.96, 0.85, 0.52 + pulse * 0.18), 1.4, true)
+
+
+## Bog = murky puddle with ripples; thorns = a cluster of dark-red spikes.
+func _draw_hazard(cell: Vector2i, hazard_type: String) -> void:
+	var center: Vector2 = HexMath.hex_to_iso(cell, hex_radius)
+	var d: float = HexMath.get_row_depth_scale(float(cell.y))
+	var poly: PackedVector2Array = HexMath.get_iso_hex_polygon(cell, hex_radius)
+	if hazard_type == "bog":
+		draw_colored_polygon(poly, Color(0.20, 0.26, 0.10, 0.42))
+		for i in range(3):
+			var rx: float = (10.0 + i * 8.0) * d
+			var ry: float = (4.0 + i * 3.4) * d
+			var off: Vector2 = Vector2((i - 1) * 5.0 * d, (i % 2) * 3.0 * d)
+			var pts: PackedVector2Array = PackedVector2Array()
+			for k in range(19):
+				var a: float = float(k) / 18.0 * TAU
+				pts.append(center + off + Vector2(cos(a) * rx, sin(a) * ry))
+			draw_polyline(pts, Color(0.56, 0.66, 0.34, 0.55 - i * 0.12), 1.4, true)
+	elif hazard_type == "thorns":
+		draw_colored_polygon(poly, Color(0.30, 0.10, 0.06, 0.34))
+		var spikes: Array[Vector2] = [Vector2(-16, 4), Vector2(-7, -3), Vector2(3, 5), Vector2(12, -2), Vector2(-2, -9), Vector2(17, 6)]
+		for sp in spikes:
+			var base: Vector2 = center + sp * d
+			var h: float = 13.0 * d
+			draw_colored_polygon(PackedVector2Array([
+				base + Vector2(-3.2 * d, 0), base + Vector2(0, -h), base + Vector2(3.2 * d, 0)
+			]), Color(0.42, 0.12, 0.08, 0.92))
+			draw_line(base + Vector2(0, -h * 0.4), base + Vector2(4.0 * d, -h * 0.75), Color(0.62, 0.20, 0.12, 0.9), 1.2, true)
