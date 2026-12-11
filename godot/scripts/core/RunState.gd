@@ -46,7 +46,7 @@ const MAX_SPELLS: int = 6
 const MAX_TALENTS: int = 4
 ## Camp hiring: one hire adds this share of the stack's start size, for 10 + 15 * tier gold.
 const HIRE_SHARE: float = 0.25
-const ARENAS: Array[String] = ["ruins", "pass", "plains", "altar"]
+const ARENAS: Array[String] = ArenaScenarios.ALL_IDS
 
 ## Stacks the army sets out with (tests of the full-army rules set it to 7).
 static var start_stacks: int = START_STACKS
