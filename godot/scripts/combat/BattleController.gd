@@ -128,6 +128,7 @@ var _autosave_turn_counter: int = 0
 
 
 func _ready() -> void:
+	UIFx.install(self)
 	units_layer.y_sort_enabled = true
 	camera.position = Vector2(0, 8)
 	camera.zoom = Vector2(1.12, 1.12)
@@ -169,7 +170,7 @@ func _ready() -> void:
 		_open_feedback_modal()
 	)
 	btn_pause_exit.pressed.connect(func() -> void:
-		get_tree().change_scene_to_file("res://scenes/menus/MainMenu.tscn")
+		UIFx.change_scene(get_tree(), "res://scenes/menus/MainMenu.tscn")
 	)
 	pause_vol_slider.value_changed.connect(func(val: float) -> void:
 		SoundFX.set_master_volume(val / 100.0)
@@ -192,15 +193,15 @@ func _ready() -> void:
 	btn_fb_close.pressed.connect(func() -> void: feedback_overlay.visible = false)
 	btn_new_draft.pressed.connect(func() -> void:
 		if MatchState.mode == "run":
-			get_tree().change_scene_to_file("res://scenes/run/RunMapScene.tscn")
+			UIFx.change_scene(get_tree(), "res://scenes/run/RunMapScene.tscn")
 			return
 		var next_mode: String = "hotseat" if MatchState.mode == "hotseat" else "ai"
 		MatchState.reset()
 		MatchState.mode = next_mode
-		get_tree().change_scene_to_file("res://scenes/menus/DraftScene.tscn")
+		UIFx.change_scene(get_tree(), "res://scenes/menus/DraftScene.tscn")
 	)
 	btn_end_menu.pressed.connect(func() -> void:
-		get_tree().change_scene_to_file("res://scenes/menus/MainMenu.tscn")
+		UIFx.change_scene(get_tree(), "res://scenes/menus/MainMenu.tscn")
 	)
 
 	btn_confirm_attack.visible = false
@@ -754,6 +755,12 @@ func _start_battle() -> void:
 		_setup_drafted_battle()
 	else:
 		_setup_quick_3v3_battle()
+
+	# The armies appear one stack after another, both sides at once.
+	var side_idx: Array[int] = [0, 0]
+	for u in units:
+		u.play_spawn_in(0.12 + 0.07 * float(side_idx[u.side]))
+		side_idx[u.side] += 1
 
 	if _resumed_from_save:
 		_restore_from_snapshot(resume, scenario)
@@ -1551,7 +1558,16 @@ func _show_end_overlay(win_side: int) -> void:
 	if is_run:
 		btn_copy_build.visible = false
 	_build_end_sheet(win_side, dur_str, mvp_name, mvp_dmg, mvp_kills, p1_stacks, p1_units, p2_stacks, p2_units, replay_path.get_file())
-	end_overlay.visible = true
+	if UIFx.enabled(get_tree()):
+		# Let the last blow and the fall finish before the results come up.
+		end_overlay.visible = false
+		await get_tree().create_timer(0.6).timeout
+		if not is_inside_tree():
+			return
+	UIFx.show_overlay(end_overlay)
+	var sheet_node: Node = end_title.get_parent().get_node_or_null("EndSheet")
+	if sheet_node != null:
+		UIFx.stagger_in(sheet_node.get_children(), 0.08)
 	if MatchState.mode == "tutorial" and win_side == 0 and not MatchState.is_automated_test_runner(get_tree()):
 		_auto_return_to_menu_after_tutorial()
 
@@ -1571,7 +1587,7 @@ static func _plural_ua(n: int, one: String, few: String, many: String) -> String
 func _auto_return_to_menu_after_tutorial() -> void:
 	await get_tree().create_timer(3.2).timeout
 	if is_inside_tree() and end_overlay.visible and MatchState.mode == "tutorial" and winner == 0:
-		get_tree().change_scene_to_file("res://scenes/menus/MainMenu.tscn")
+		UIFx.change_scene(get_tree(), "res://scenes/menus/MainMenu.tscn")
 
 
 func _play_tutorial_intro_banner() -> void:
@@ -2890,8 +2906,19 @@ func _animate_projectile(from_pos: Vector2, to_pos: Vector2, col: Color) -> void
 	proj.add_child(trail)
 
 	add_child(proj)
+	# Arrows and bolts fly in an arc (higher for longer shots), turning along the flight.
+	var start: Vector2 = proj.position
+	var dist: float = start.distance_to(target_pt)
+	var peak: Vector2 = (start + target_pt) * 0.5 + Vector2(0, -clampf(dist * 0.22, 18.0, 110.0))
+	var dur: float = clampf(0.18 + dist / 2400.0, 0.22, 0.42) / UnitNode.anim_speed
+	var fly: Callable = func(t: float) -> void:
+		var a: Vector2 = start.lerp(peak, t)
+		var b: Vector2 = peak.lerp(target_pt, t)
+		var p: Vector2 = a.lerp(b, t)
+		proj.rotation = (b - a).angle()
+		proj.position = p
 	var tw: Tween = create_tween()
-	tw.tween_property(proj, "position", target_pt, 0.24 / UnitNode.anim_speed).set_trans(Tween.TRANS_LINEAR)
+	tw.tween_method(fly, 0.0, 1.0, dur).set_trans(Tween.TRANS_LINEAR)
 	await tw.finished
 	proj.queue_free()
 
@@ -3231,7 +3258,7 @@ func _open_pause_menu() -> void:
 	btn_pause_speed.text = "⏩ Швидкість бою: %s" % ("2×" if UnitNode.anim_speed > 1.5 else "1×")
 	btn_pause_exit.text = "🚪 В меню (бій збережено)" if _can_autosave() else "🚪 Вийти в Головне Меню"
 	btn_pause_restart.visible = MatchState.mode != "run"
-	pause_overlay.visible = true
+	UIFx.show_overlay(pause_overlay)
 	SoundFX.play(self, "click", -5.0, 0.0)
 
 
@@ -3243,7 +3270,7 @@ func _open_feedback_modal() -> void:
 		round_num, current_match_seed
 	]
 	fb_status.text = ""
-	feedback_overlay.visible = true
+	UIFx.show_overlay(feedback_overlay)
 	fb_text.grab_focus()
 
 
@@ -3252,7 +3279,7 @@ func _on_feedback_screenshot() -> void:
 	feedback_overlay.visible = false
 	await RenderingServer.frame_post_draw
 	var img: Image = get_viewport().get_texture().get_image()
-	feedback_overlay.visible = true
+	UIFx.show_overlay(feedback_overlay)
 	if img != null:
 		var path: String = "user://feedback/shot_%d.png" % current_match_seed
 		img.save_png(path)
@@ -3450,7 +3477,7 @@ func _handle_back(from_system_back: bool) -> void:
 	elif not end_overlay.visible:
 		_open_pause_menu()
 	elif from_system_back:
-		get_tree().change_scene_to_file("res://scenes/menus/MainMenu.tscn")
+		UIFx.change_scene(get_tree(), "res://scenes/menus/MainMenu.tscn")
 
 
 # ───────────────────────── «Похід Лабіринтом» ─────────────────────────

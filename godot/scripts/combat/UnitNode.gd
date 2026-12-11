@@ -141,6 +141,7 @@ func apply_save_dict(d: Dictionary, hex_radius: float) -> void:
 		revive(count, top_hp)
 	else:
 		count = 0
+		_was_alive = false
 		refresh_badges()
 
 
@@ -237,6 +238,11 @@ func get_effective_magic_resist() -> int:
 
 
 func revive(new_count: int, new_top_hp: int) -> void:
+	if _death_tween != null and _death_tween.is_valid():
+		_death_tween.kill()
+	_death_tween = null
+	_was_alive = true
+	_squash = 0.0
 	count = new_count
 	top_hp = new_top_hp
 	visible = true
@@ -278,7 +284,7 @@ func set_occluding(val: bool) -> void:
 	if _visual_root:
 		_visual_root.modulate.a = 0.42 if faded else 1.0
 	var a: float = BADGE_FADED_ALPHA if faded else 1.0
-	for badge_v in [_hp_bg, _hp_fill, _pill_bg, _count_label, _status_bg, _status_label]:
+	for badge_v in [_hp_bg, _hp_ghost, _hp_fill, _pill_bg, _count_label, _status_bg, _status_label]:
 		if badge_v != null:
 			(badge_v as CanvasItem).self_modulate.a = a
 	if _ranged_badge != null:
@@ -291,7 +297,7 @@ func set_occluding(val: bool) -> void:
 
 ## Badges of the unit in focus draw above every other unit's badges.
 func _set_badges_on_top(on_top: bool) -> void:
-	for badge_v in [_hp_bg, _hp_fill, _pill_bg, _count_label, _ranged_badge, _status_bg, _status_label]:
+	for badge_v in [_hp_bg, _hp_ghost, _hp_fill, _pill_bg, _count_label, _ranged_badge, _status_bg, _status_label]:
 		if badge_v != null:
 			(badge_v as CanvasItem).z_index = BADGE_Z + (2 if on_top else 0)
 var _sprite: Sprite2D = null
@@ -317,6 +323,12 @@ var _is_hovered: bool = false
 var _is_walking: bool = false
 var _walk_timer: float = 0.0
 var _active_popups: int = 0
+var _squash: float = 0.0 # >0 = squashed flat (landing, hit), <0 = stretched tall (wind-up)
+var _was_alive: bool = true
+var _death_tween: Tween = null
+var _hp_ghost: ColorRect = null # light bar that trails the HP bar when it drops
+var _hp_tween: Tween = null
+var _last_count: int = -1
 
 
 func set_hovered(val: bool) -> void:
@@ -345,7 +357,13 @@ func set_turn_order_badge(order_num: int) -> void:
 
 
 func set_active_turn(val: bool) -> void:
+	var became_active: bool = val and not is_active_turn and count > 0
 	is_active_turn = val
+	if became_active and is_inside_tree() and UIFx.enabled(get_tree()):
+		# "My turn!": a small stretch-and-settle so the eye finds the unit.
+		_squash = -0.09
+		var tw: Tween = create_tween()
+		tw.tween_property(self, "_squash", 0.0, 0.42 / anim_speed).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
 	_set_badges_on_top(val or _is_hovered)
 	if _active_ring:
 		_active_ring.visible = val and count > 0
@@ -780,6 +798,7 @@ func _process(delta: float) -> void:
 			var stride_bob: float = absf(sin(_walk_timer)) * -1.8
 			_visual_root.position.y = stride_bob if _is_full_body else (-32.0 + stride_bob)
 			_visual_root.rotation = (-0.045 if _is_facing_left() else 0.045) + sin(_walk_timer) * 0.018
+			_visual_root.scale = Vector2(1.0 + _squash, 1.0 - _squash)
 			if _walk_mat:
 				_walk_mat.set_shader_parameter("walk_active", 1.0)
 				_walk_mat.set_shader_parameter("walk_phase", _walk_timer)
@@ -789,7 +808,7 @@ func _process(delta: float) -> void:
 			_walk_mat.set_shader_parameter("walk_active", 0.0)
 		_idle_phase += delta * (3.0 if is_flying else 2.5)
 		var breath: float = 1.0 + sin(_idle_phase) * 0.024
-		_visual_root.scale = Vector2(1.0 / breath, breath)
+		_visual_root.scale = Vector2((1.0 / breath) * (1.0 + _squash), breath * (1.0 - _squash))
 		if is_flying:
 			var float_y: float = -5.0 + sin(_idle_phase) * 3.0
 			_visual_root.position.y = float_y if _is_full_body else (-34.0 + sin(_idle_phase) * 3.0)
@@ -830,8 +849,12 @@ func refresh_badges() -> void:
 			_status_label.position.x = _status_bg.position.x
 	if _hp_fill:
 		var max_hp: float = maxf(1.0, float(def.get("hp", 10)))
-		_hp_fill.size.x = 46.0 * clampf(float(top_hp) / max_hp, 0.0, 1.0)
+		_set_hp_width(46.0 * clampf(float(top_hp) / max_hp, 0.0, 1.0), count < _last_count)
+	if _count_label and _last_count >= 0 and count != _last_count and count > 0:
+		UIFx.punch(_count_label, 0.35, 0.36)
+	_last_count = count
 	var is_alive: bool = (count > 0)
+	if _hp_ghost: _hp_ghost.visible = is_alive
 	if _hover_tag:
 		var r_pref: String = "🏹 " if bool(def.get("isRanged", false)) else ""
 		_hover_tag.text = "%s%s (×%d)" % [r_pref, str(def.get("name", "")), count]
@@ -857,15 +880,18 @@ func refresh_badges() -> void:
 		if _status_bg: _status_bg.visible = false
 		if _is_full_body and _anim_sprite:
 			_play_anim("death")
-			_visual_root.scale = Vector2(0.86, 0.72)
-			_visual_root.position = Vector2(0, 12)
+		var just_died: bool = _was_alive
+		_was_alive = false
+		if just_died and is_inside_tree() and UIFx.enabled(get_tree()):
+			_play_death_fall()
+		elif _death_tween == null or not _death_tween.is_valid():
+			var pose: Dictionary = _corpse_pose()
+			_visual_root.scale = pose["scale"]
+			_visual_root.position = pose["pos"]
 			_visual_root.rotation = 0.0
-			modulate = Color(0.62, 0.62, 0.68, 0.78)
-		else:
-			modulate = Color(0.45, 0.45, 0.52, 0.55)
-			_visual_root.scale = Vector2(0.75, 0.60)
-			_visual_root.position = Vector2(0, -6)
+			modulate = pose["mod"]
 	else:
+		_was_alive = true
 		z_index = 25 if _is_hovered else 5
 
 
@@ -906,6 +932,87 @@ static func _build_vector_ranged_badge() -> Node2D:
 	f1.points = PackedVector2Array([Vector2(-6.8, 3.2), Vector2(-4.0, 4.0), Vector2(-3.2, 6.8)])
 	badge.add_child(f1)
 	return badge
+
+
+## Battle start: the stack fades in and drops into place with a little bounce.
+func play_spawn_in(delay: float) -> void:
+	if count <= 0 or not is_inside_tree() or not UIFx.enabled(get_tree()):
+		return
+	modulate.a = 0.0
+	_squash = -0.18
+	var tw: Tween = create_tween()
+	tw.tween_interval(delay)
+	tw.tween_property(self, "modulate:a", 1.0, 0.22).set_trans(Tween.TRANS_SINE)
+	tw.parallel().tween_property(self, "_squash", 0.0, 0.55).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
+
+
+## How a fallen stack lies on the field.
+func _corpse_pose() -> Dictionary:
+	if _is_full_body and _anim_sprite:
+		return { "scale": Vector2(0.86, 0.72), "pos": Vector2(0, 12), "mod": Color(0.62, 0.62, 0.68, 0.78) }
+	return { "scale": Vector2(0.75, 0.60), "pos": Vector2(0, -6), "mod": Color(0.45, 0.45, 0.52, 0.55) }
+
+
+## The stack falls: a short stagger, it topples to the side, drops with a dust puff,
+## then settles into the grey corpse pose (instead of snapping to it).
+func _play_death_fall() -> void:
+	if _death_tween != null and _death_tween.is_valid():
+		_death_tween.kill()
+	var pose: Dictionary = _corpse_pose()
+	var tilt: float = -0.42 if _is_facing_left() else 0.42
+	var sp: float = anim_speed
+	var tw: Tween = create_tween()
+	_death_tween = tw
+	tw.tween_interval(0.16 / sp) # the hit flash shows first
+	tw.tween_property(_visual_root, "rotation", tilt * 0.35, 0.10 / sp).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	tw.tween_property(_visual_root, "rotation", tilt, 0.22 / sp).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tw.parallel().tween_property(_visual_root, "position", (pose["pos"] as Vector2) + Vector2(0, 6), 0.22 / sp).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tw.tween_callback(_spawn_dust_puff)
+	tw.tween_property(_visual_root, "rotation", 0.0, 0.30 / sp).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	tw.parallel().tween_property(_visual_root, "scale", pose["scale"], 0.30 / sp).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.parallel().tween_property(_visual_root, "position", pose["pos"], 0.30 / sp).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	tw.parallel().tween_property(self, "modulate", pose["mod"], 0.55 / sp).set_trans(Tween.TRANS_SINE)
+
+
+## The HP bar slides to its new width; when it drops, a light "ghost" part shows
+## for a moment how much was lost and then shrinks after it.
+func _set_hp_width(w: float, stack_lost: bool) -> void:
+	if not is_inside_tree() or not UIFx.enabled(get_tree()):
+		_hp_fill.size.x = w
+		if _hp_ghost:
+			_hp_ghost.size.x = w
+		return
+	if _hp_ghost == null:
+		_hp_ghost = ColorRect.new()
+		_hp_ghost.name = "HpGhost"
+		_hp_ghost.color = Color(1.0, 0.93, 0.72, 0.85)
+		_hp_ghost.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_hp_ghost.position = _hp_fill.position
+		_hp_ghost.size = _hp_fill.size
+		_hp_ghost.z_index = _hp_fill.z_index
+		add_child(_hp_ghost)
+		move_child(_hp_ghost, _hp_fill.get_index())
+	_hp_ghost.position = _hp_fill.position
+	_hp_ghost.z_index = _hp_fill.z_index
+	_hp_ghost.self_modulate.a = _hp_fill.self_modulate.a
+	var old_w: float = _hp_fill.size.x
+	if is_equal_approx(old_w, w) and not stack_lost:
+		return
+	if _hp_tween != null and _hp_tween.is_valid():
+		_hp_tween.kill()
+	var sp: float = anim_speed
+	var tw: Tween = create_tween()
+	_hp_tween = tw
+	if w < old_w or stack_lost:
+		# Lost health: the bar drops fast, the ghost follows a moment later.
+		_hp_ghost.size.x = 46.0 if stack_lost else maxf(_hp_ghost.size.x, old_w)
+		tw.tween_property(_hp_fill, "size:x", w, 0.12 / sp).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		tw.tween_interval(0.28 / sp)
+		tw.tween_property(_hp_ghost, "size:x", w, 0.38 / sp).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	else:
+		# Healed: the bar grows smoothly.
+		_hp_ghost.size.x = w
+		tw.tween_property(_hp_fill, "size:x", w, 0.42 / sp).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 
 
 func apply_damage(dmg: int) -> Dictionary:
@@ -963,42 +1070,83 @@ func spawn_impact_sparks(spark_color: Color = Color(1.0, 0.78, 0.25)) -> void:
 	get_tree().create_timer(0.6).timeout.connect(p.queue_free)
 
 
-## Smooth continuous running across hexes (linear flow without stop-and-hop per hex!)
+## Where the unit stands on a cell while walking (one place to change for big units).
+func _walk_pos(step_cell: Vector2i, hex_radius: float) -> Vector2:
+	return anchor_pos(step_cell, hex_radius)
+
+
+## Smooth continuous running along the whole path: one motion that speeds up at the start
+## and slows down at the end (no stop between hexes), turning to face each step,
+## with dust and footsteps, a small hop for flyers and a soft landing squash.
 func animate_walk_path(path: Array[Vector2i], hex_radius: float) -> void:
 	if path.is_empty():
 		return
 	_is_walking = true
 	_walk_timer = 0.0
-	var total_steps: int = path.size()
-	for i in range(total_steps):
-		var step_cell: Vector2i = path[i]
-		var target_pos: Vector2 = anchor_pos(step_cell, hex_radius)
-		var target_depth: float = HexMath.get_row_depth_scale(float(step_cell.y))
-		set_facing_toward(target_pos)
-		if i % 2 == 0:
-			_spawn_dust_puff()
-			SoundFX.play(self, "step", -11.0, 0.14)
-		var tw: Tween = create_tween()
-		tw.set_parallel(true)
-		var dur: float = 0.165 / anim_speed
-		if i == 0 and total_steps == 1:
-			tw.tween_property(self, "position", target_pos, 0.20 / anim_speed).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-		else:
-			tw.tween_property(self, "position", target_pos, dur).set_trans(Tween.TRANS_LINEAR)
-		tw.tween_property(self, "scale", Vector2(target_depth, target_depth), dur).set_trans(Tween.TRANS_LINEAR)
-		await tw.finished
-		cell = step_cell
+	var pts: Array[Vector2] = [position]
+	var depths: Array[float] = [scale.x]
+	for step_cell in path:
+		pts.append(_walk_pos(step_cell, hex_radius))
+		depths.append(HexMath.get_row_depth_scale(float(step_cell.y)))
+	var n: int = path.size()
+	var is_flying: bool = bool(def.get("isFlying", false))
+	var dur: float = (0.24 if n == 1 else 0.15 * float(n) + 0.10) / anim_speed
+	var seg_state: Array[int] = [-1]
+	var walk_step: Callable = func(t: float) -> void:
+		var f: float = clampf(t, 0.0, 1.0) * float(n)
+		var i: int = mini(int(floor(f)), n - 1)
+		var local: float = f - float(i)
+		position = pts[i].lerp(pts[i + 1], local)
+		var d: float = lerpf(depths[i], depths[i + 1], local)
+		scale = Vector2(d, d)
+		if i != seg_state[0]:
+			seg_state[0] = i
+			set_facing_toward(pts[i + 1])
+			position = pts[i].lerp(pts[i + 1], local) # set_facing_toward reads position
+			if i % 2 == 0:
+				if not is_flying:
+					_spawn_dust_puff()
+				SoundFX.play(self, "step", -11.0, 0.14)
+	if not is_flying:
+		_squash = -0.05 # small push-off
+	var tw: Tween = create_tween()
+	tw.tween_method(walk_step, 0.0, 1.0, dur).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	tw.parallel().tween_property(self, "_squash", 0.0, 0.12 / anim_speed)
+	await tw.finished
+	position = pts[n]
+	scale = Vector2(depths[n], depths[n])
+	cell = path[n - 1]
 	_is_walking = false
 	if _walk_mat:
 		_walk_mat.set_shader_parameter("walk_active", 0.0)
 	if count > 0:
 		_play_anim("idle")
+		# Landing: a quick squash that springs back.
+		_squash = 0.10 if not is_flying else 0.05
+		if not is_flying:
+			_spawn_dust_puff()
+		var land: Tween = create_tween()
+		land.tween_property(self, "_squash", 0.0, 0.26 / anim_speed).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
 
 
 func animate_ranged_attack(target_pos: Vector2) -> void:
 	_set_facing_left(target_pos.x < position.x)
+	var back: float = 7.0 if target_pos.x < position.x else -7.0
+	var sp: float = anim_speed
+	# Draw: lean back and stretch a little, then release with a recoil.
+	var tw: Tween = create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(self, "_squash", -0.06, 0.10 / sp).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	tw.tween_property(_visual_root, "position:x", back, 0.10 / sp).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	await tw.finished
 	_play_anim("attack")
-	await get_tree().create_timer(0.24 / anim_speed).timeout
+	var rel: Tween = create_tween()
+	rel.set_parallel(true)
+	rel.tween_property(self, "_squash", 0.07, 0.06 / sp)
+	rel.tween_property(_visual_root, "position:x", back * 1.6, 0.06 / sp).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
+	rel.chain().tween_property(self, "_squash", 0.0, 0.22 / sp).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
+	rel.parallel().tween_property(_visual_root, "position:x", 0.0, 0.24 / sp).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	await get_tree().create_timer(0.14 / sp).timeout
 	if count > 0:
 		_play_anim("idle")
 
@@ -1009,19 +1157,27 @@ func animate_attack_lunge(target_pos: Vector2) -> void:
 	var windup: Vector2 = origin.lerp(target_pos, -0.14)
 	var strike: Vector2 = origin.lerp(target_pos, 0.48)
 
+	# Wind-up: step back and crouch (squash), then burst forward stretched, hit, spring back.
 	var tw1: Tween = create_tween()
-	tw1.tween_property(self, "position", windup, 0.14 / anim_speed).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw1.set_parallel(true)
+	tw1.tween_property(self, "position", windup, 0.15 / anim_speed).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw1.tween_property(self, "_squash", 0.09, 0.15 / anim_speed).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	await tw1.finished
 
 	_play_anim("attack")
 	var tw2: Tween = create_tween()
-	tw2.tween_property(self, "position", strike, 0.17 / anim_speed).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
+	tw2.set_parallel(true)
+	tw2.tween_property(self, "position", strike, 0.16 / anim_speed).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
+	tw2.tween_property(self, "_squash", -0.08, 0.08 / anim_speed).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw2.chain().tween_property(self, "_squash", 0.05, 0.08 / anim_speed)
 	await tw2.finished
 
-	await get_tree().create_timer(0.11 / anim_speed).timeout
+	await get_tree().create_timer(0.10 / anim_speed).timeout
 
 	var tw3: Tween = create_tween()
-	tw3.tween_property(self, "position", origin, 0.22 / anim_speed).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tw3.set_parallel(true)
+	tw3.tween_property(self, "position", origin, 0.24 / anim_speed).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+	tw3.tween_property(self, "_squash", 0.0, 0.30 / anim_speed).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
 	await tw3.finished
 	if count > 0:
 		_play_anim("idle")
@@ -1115,12 +1271,7 @@ func animate_hit_flash(dmg_text: String, text_color: Color = Color(1.0, 0.35, 0.
 		modulate = orig_mod
 		_play_anim("idle")
 	else:
-		# Clear, dramatic death collapse animation
-		_spawn_dust_puff()
-		var dt: Tween = create_tween()
-		dt.set_parallel(true)
-		dt.tween_property(_visual_root, "rotation", (-0.35 if _is_facing_left() else 0.35), 0.16)
-		dt.tween_property(_visual_root, "position:y", 10.0, 0.18)
-		await dt.finished
-		_visual_root.rotation = 0.0
+		# The fall itself was started by refresh_badges() when the stack died (_play_death_fall).
+		if _death_tween != null and _death_tween.is_valid() and _death_tween.is_running():
+			await _death_tween.finished
 		refresh_badges()

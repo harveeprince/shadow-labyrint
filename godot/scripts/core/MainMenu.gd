@@ -74,6 +74,7 @@ var _start_weekly_next: bool = false
 
 
 func _ready() -> void:
+	UIFx.install(self)
 	theme = MenuStyle.menu_theme()
 	# First-time player experience: auto-launch Intro Video -> 2v2 Tutorial -> MainMenu
 	if not MatchState.first_boot_checked:
@@ -189,6 +190,12 @@ func _ready() -> void:
 	music_slider.value_changed.connect(_on_music_changed)
 
 	_show_view("main", false)
+	# Menu items slide in one after another when the menu opens.
+	var items: Array = []
+	for c in main_view.get_children():
+		if c is CanvasItem and (c as CanvasItem).visible:
+			items.append(c)
+	UIFx.stagger_in(items, 0.05)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -261,9 +268,9 @@ func _on_continue_run_pressed() -> void:
 	if str((save.get("match", {}) as Dictionary).get("mode", "")) == "run" and str(RunState.data.get("current_node", "")) != "":
 		MatchState.reset()
 		BattleSave.pending_resume = save
-		get_tree().change_scene_to_file("res://scenes/battle/BattleScene.tscn")
+		UIFx.change_scene(get_tree(), "res://scenes/battle/BattleScene.tscn")
 		return
-	get_tree().change_scene_to_file("res://scenes/run/RunMapScene.tscn")
+	UIFx.change_scene(get_tree(), "res://scenes/run/RunMapScene.tscn")
 
 
 func _refresh_weekly_button() -> void:
@@ -299,7 +306,7 @@ func _start_new_run_draft() -> void:
 	MatchState.mode = "run"
 	if _start_weekly_next:
 		MatchState.run_weekly = RunState.weekly_config()
-	get_tree().change_scene_to_file("res://scenes/menus/DraftScene.tscn")
+	UIFx.change_scene(get_tree(), "res://scenes/menus/DraftScene.tscn")
 
 
 func _on_continue_pressed() -> void:
@@ -310,7 +317,7 @@ func _on_continue_pressed() -> void:
 	SoundFX.play(self, "click")
 	MatchState.reset()
 	BattleSave.pending_resume = save
-	get_tree().change_scene_to_file("res://scenes/battle/BattleScene.tscn")
+	UIFx.change_scene(get_tree(), "res://scenes/battle/BattleScene.tscn")
 
 
 func _show_view(view_name: String, play_sfx: bool = true) -> void:
@@ -321,6 +328,10 @@ func _show_view(view_name: String, play_sfx: bool = true) -> void:
 	settings_view.visible = (view_name == "settings")
 	stats_view.visible = (view_name == "stats")
 	_set_compact_title(view_name != "main")
+	if play_sfx:
+		var shown: Control = {"main": main_view, "new_game": new_game_view, "settings": settings_view, "stats": stats_view}.get(view_name, null) as Control
+		if shown != null:
+			UIFx.pop_in(shown, 0.24, 0.97)
 	match view_name:
 		"main":
 			if btn_continue_run.visible:
@@ -464,7 +475,7 @@ func _on_daily_challenge_pressed() -> void:
 	MatchState.arena_scenario = str(_today_daily.get("arena", "ruins"))
 	MatchState.forced_seed = int(_today_daily.get("seed", 0))
 	MatchState.custom_enemy_build = (_today_daily.get("enemy_build", {}) as Dictionary).duplicate(true)
-	get_tree().change_scene_to_file("res://scenes/menus/DraftScene.tscn")
+	UIFx.change_scene(get_tree(), "res://scenes/menus/DraftScene.tscn")
 
 
 func _process(delta: float) -> void:
@@ -576,13 +587,13 @@ func _on_music_changed(val: float) -> void:
 
 func _on_replay_intro_pressed() -> void:
 	SoundFX.play(self, "click")
-	get_tree().change_scene_to_file("res://scenes/menus/IntroScene.tscn")
+	UIFx.change_scene(get_tree(), "res://scenes/menus/IntroScene.tscn")
 
 
 func _on_friend_code_open() -> void:
 	SoundFX.play(self, "click")
 	fc_status.text = ""
-	friend_overlay.visible = true
+	UIFx.show_overlay(friend_overlay)
 	fc_input.grab_focus()
 
 
@@ -599,14 +610,14 @@ func _on_friend_code_start() -> void:
 	MatchState.reset()
 	MatchState.mode = "ai"
 	MatchState.custom_enemy_build = decoded
-	get_tree().change_scene_to_file("res://scenes/menus/DraftScene.tscn")
+	UIFx.change_scene(get_tree(), "res://scenes/menus/DraftScene.tscn")
 
 
 func _on_draft_ai_pressed() -> void:
 	SoundFX.play(self, "click")
 	MatchState.reset()
 	MatchState.mode = "ai"
-	var err: Error = get_tree().change_scene_to_file("res://scenes/menus/DraftScene.tscn")
+	var err: Error = UIFx.change_scene(get_tree(), "res://scenes/menus/DraftScene.tscn")
 	if err != OK:
 		push_error("MainMenu: Failed to open DraftScene.tscn (err=%d)" % err)
 
@@ -614,14 +625,14 @@ func _on_draft_ai_pressed() -> void:
 func _launch_first_time_tutorial() -> void:
 	MatchState.reset()
 	MatchState.mode = "tutorial"
-	get_tree().change_scene_to_file("res://scenes/menus/IntroScene.tscn")
+	UIFx.change_scene(get_tree(), "res://scenes/menus/IntroScene.tscn")
 
 
 func _on_tutorial_pressed() -> void:
 	SoundFX.play(self, "click")
 	MatchState.reset()
 	MatchState.mode = "tutorial"
-	var err: Error = get_tree().change_scene_to_file("res://scenes/battle/BattleScene.tscn")
+	var err: Error = UIFx.change_scene(get_tree(), "res://scenes/battle/BattleScene.tscn")
 	if err != OK:
 		push_error("MainMenu: Failed to open BattleScene.tscn for tutorial (err=%d)" % err)
 
@@ -630,7 +641,7 @@ func _on_hotseat_pressed() -> void:
 	SoundFX.play(self, "click")
 	MatchState.reset()
 	MatchState.mode = "hotseat"
-	var err: Error = get_tree().change_scene_to_file("res://scenes/menus/DraftScene.tscn")
+	var err: Error = UIFx.change_scene(get_tree(), "res://scenes/menus/DraftScene.tscn")
 	if err != OK:
 		push_error("MainMenu: Failed to open DraftScene.tscn (err=%d)" % err)
 
@@ -639,7 +650,7 @@ func _on_quick_3v3_pressed() -> void:
 	SoundFX.play(self, "click")
 	MatchState.reset()
 	MatchState.mode = "quick3v3"
-	var err: Error = get_tree().change_scene_to_file("res://scenes/battle/BattleScene.tscn")
+	var err: Error = UIFx.change_scene(get_tree(), "res://scenes/battle/BattleScene.tscn")
 	if err != OK:
 		push_error("MainMenu: Failed to open BattleScene.tscn (err=%d)" % err)
 
