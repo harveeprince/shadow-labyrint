@@ -5,6 +5,7 @@ var loader: DataLoader
 
 
 func before() -> void:
+	RunState.start_stacks = 7 # these tests check the rules with the whole drafted army
 	ProgressionSystem.save_path_override = "user://test_progression.json"
 	loader = DataLoader.new()
 	assert_bool(loader.load_all("res://data/game_data.json")).is_true()
@@ -15,6 +16,7 @@ func before_test() -> void:
 
 
 func after() -> void:
+	RunState.start_stacks = RunState.START_STACKS
 	RunState.clear()
 	DirAccess.remove_absolute(ProgressionSystem.save_path_override)
 	ProgressionSystem.save_path_override = ""

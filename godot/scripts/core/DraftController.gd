@@ -90,6 +90,8 @@ func _init_player_draft(player_idx: int) -> void:
 		art_pool = ProgressionSystem.filter_unlocked("artifact", art_pool, 3)
 		tal_pool = ProgressionSystem.filter_unlocked("talent", tal_pool, 4)
 	art_options = MatchState.pick_random(art_pool, 3)
+	if MatchState.mode == "run":
+		tal_pool = RunState.filter_run_talents(tal_pool) # «Тактика» is only won during a run
 	talent_options = MatchState.pick_random(tal_pool, 4)
 
 	_render_step()

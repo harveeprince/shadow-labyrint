@@ -19,9 +19,23 @@ const FLOOR_LAYOUT: Array = [
 	{ "name": "Поверх 3", "difficulty": "важкий", "medal": "🥇", "reward_tier": "gold", "steps": 1, "choices": 2, "end": "boss" },
 ]
 
-## Enemy army size relative to a normal draft army (baseStack), per battle 1..7.
-## A first guess so the run is playable; the real balance pass comes at the end, as agreed.
-const ENEMY_POWER: Array[float] = [0.35, 0.42, 0.55, 0.70, 0.85, 0.90, 1.10]
+## The army grows during the run. It sets out with the first START_STACKS drafted stacks (tiers 1-2);
+## after every won battle the next drafted stack joins at JOIN_SHARE of its full size, so the
+## player fills it up with rewards, hiring and Camp healing. 2 + 5 joins = all 7 stacks for battle 6.
+const START_STACKS: int = 2
+const JOIN_SHARE: float = 0.6
+## Enemy armies follow the player's growth: ENEMY_TIERS[b] stacks (tiers 1..n), each at
+## ENEMY_POWER[b] of its baseStack. Every stack is worth about the same at full size (≈1/7 of a
+## draft army), so enemy worth ≈ tiers × power. Tuned with scripts/tools/RunBalanceSim.gd
+## (AI plays both sides, 80 runs): AI-player wins ~80% of runs, ~25% losses in early fights,
+## ~40% at the Guardians, ~50% at the Boss. A human beats the AI, so this is the "fair" line.
+## The real balance pass comes at the end, as agreed.
+const ENEMY_TIERS: Array[int] = [2, 3, 4, 5, 6, 7, 7]
+const ENEMY_POWER: Array[float] = [0.50, 0.46, 0.42, 0.46, 0.48, 0.50, 0.60]
+## Talents nobody takes into a run: they can only be won on the way (fair for everyone).
+const RUN_REWARD_ONLY_TALENTS: Array[String] = ["tactics"]
+## Gold left when the run ends turns into Glory: 1 Glory for every GOLD_PER_GLORY gold.
+const GOLD_PER_GLORY: int = 5
 ## Camp after a floor's Guardian: share of the fallen that comes back with "heal all".
 const CAMP_HEAL_SHARE: float = 0.5
 ## Non-combat nodes offered on the event step after every ordinary battle step.
@@ -32,7 +46,12 @@ const MAX_SPELLS: int = 6
 const MAX_TALENTS: int = 4
 ## Camp hiring: one hire adds this share of the stack's start size, for 10 + 15 * tier gold.
 const HIRE_SHARE: float = 0.25
-const ARENAS: Array[String] = ["ruins", "pass", "plains", "altar"]
+const ARENAS: Array[String] = ArenaScenarios.ALL_IDS
+
+## Stacks the army sets out with (tests of the full-army rules set it to 7).
+static var start_stacks: int = START_STACKS
+## Scales every enemy army (balance simulations); 1.0 in the game.
+static var enemy_scale: float = 1.0
 
 ## The active run ({} when there is none). Loaded lazily from disk by ensure_loaded().
 static var data: Dictionary = {}
@@ -55,18 +74,30 @@ static func start_new_run(player_build: Dictionary, loader: DataLoader, run_seed
 		run_seed = randi_range(100000, 999999)
 	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 	rng.seed = run_seed
-	var army: Array = []
+	var planned: Array = []
 	for slot_v in (player_build.get("army", []) as Array):
 		var slot: Dictionary = slot_v as Dictionary
-		army.append({ "unitId": str(slot.get("unitId", "")), "count": int(slot.get("count", 1)) })
+		planned.append({ "unitId": str(slot.get("unitId", "")), "count": int(slot.get("count", 1)) })
+	# Lowest tiers set out first; the rest wait in the reserve and join one by one.
+	var ld: DataLoader = loader
+	planned.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		return int(ld.get_unit(str(a["unitId"])).get("tier", 0)) < int(ld.get_unit(str(b["unitId"])).get("tier", 0)))
+	var army: Array = planned.slice(0, start_stacks)
+	var reserve: Array = planned.slice(start_stacks)
 	var build: Dictionary = player_build.duplicate(true)
 	build["army"] = army
+	var start_talents: Array = []
+	for tid_v in (build.get("talentIds", []) as Array):
+		if not RUN_REWARD_ONLY_TALENTS.has(str(tid_v)):
+			start_talents.append(str(tid_v))
+	build["talentIds"] = start_talents
 	data = {
 		"version": VERSION,
 		"seed": run_seed,
 		"status": "active",          # "active" | "won" | "lost"
 		"build": build,              # current player build; build.army shrinks with losses
-		"start_army": army.duplicate(true),
+		"start_army": army.duplicate(true), # full size of every stack that has joined
+		"reserve": reserve,          # drafted stacks still to join, lowest tier first (full sizes)
 		"floors": [],                # filled below, once the weekly rule is known
 		"weekly": weekly.duplicate(true), # {} = ordinary run; else { week, seed, rule, ... }
 		"rounds_total": 0,           # battle rounds over the whole run (weekly score)
@@ -193,7 +224,8 @@ static func _shuffle(arr: Array, rng: RandomNumberGenerator) -> void:
 
 
 static func _make_node(id: String, kind: String, floor_i: int, step_i: int, battle_idx: int, faction: String, loader: DataLoader, rng: RandomNumberGenerator) -> Dictionary:
-	var power: float = ENEMY_POWER[mini(battle_idx, ENEMY_POWER.size() - 1)]
+	var power: float = ENEMY_POWER[mini(battle_idx, ENEMY_POWER.size() - 1)] * enemy_scale
+	var tiers: int = ENEMY_TIERS[mini(battle_idx, ENEMY_TIERS.size() - 1)]
 	return {
 		"id": id,
 		"kind": kind,                 # "battle" | "guard" | "boss"
@@ -202,13 +234,13 @@ static func _make_node(id: String, kind: String, floor_i: int, step_i: int, batt
 		"battle_index": battle_idx,   # 0..6
 		"faction": faction,
 		"arena": ARENAS[rng.randi() % ARENAS.size()],
-		"enemy_build": make_enemy_build(loader, rng, faction, power, kind),
+		"enemy_build": make_enemy_build(loader, rng, faction, power, kind, tiers),
 	}
 
 
-## An AI army of one faction: its hero, one stack per tier, stack sizes = baseStack * power.
-## Guardians and the Boss bring every tier; early ordinary fights bring only the lower tiers.
-static func make_enemy_build(loader: DataLoader, rng: RandomNumberGenerator, faction: String, power: float, kind: String) -> Dictionary:
+## An AI army of one faction: its hero, one stack for each tier 1..max_tier, sizes = baseStack * power.
+## max_tier follows the player's growing army (ENEMY_TIERS).
+static func make_enemy_build(loader: DataLoader, rng: RandomNumberGenerator, faction: String, power: float, kind: String, max_tier: int = 7) -> Dictionary:
 	var heroes: Array = []
 	for h_v in (loader.raw_data.get("heroes", []) as Array):
 		if str((h_v as Dictionary).get("faction", "")) == faction:
@@ -217,10 +249,6 @@ static func make_enemy_build(loader: DataLoader, rng: RandomNumberGenerator, fac
 		heroes = (loader.raw_data.get("heroes", []) as Array).duplicate()
 	var hero: Dictionary = heroes[rng.randi() % heroes.size()]
 
-	var max_tier: int = 7
-	if kind == "battle":
-		# Battles 1-2 hold tiers 1-5, battles 4-6 tiers 1-6: the enemy grows with the floor.
-		max_tier = 5 if power < 0.6 else (6 if power < 1.0 else 7)
 	var army: Array = []
 	for tier in range(1, max_tier + 1):
 		var options: Array = []
@@ -398,6 +426,7 @@ static func finish_battle(won: bool, survivors: Array, rounds: int = 0) -> Dicti
 		result["gold"] = gold_gain
 		if str(node.get("kind", "")) != "boss":
 			data["pending_reward"] = make_battle_reward(node, loader_ref())
+			result["joined"] = join_next_stack()
 		var steps: Array = steps_on_floor(int(node.get("floor", 0)))
 		if int(node.get("step", 0)) >= steps.size() - 1:
 			result["floor_cleared"] = str((FLOOR_LAYOUT[int(node.get("floor", 0))] as Dictionary)["medal"])
@@ -417,6 +446,7 @@ static func finish_battle(won: bool, survivors: Array, rounds: int = 0) -> Dicti
 	result["status"] = str(data["status"])
 	if result["status"] != "active":
 		ProgressionSystem.record_run_end(result["status"] == "won", int(data.get("battles_won", 0)))
+		result["gold_glory"] = convert_gold_to_glory()
 		if is_weekly():
 			data["weekly_score"] = weekly_score()
 			data["weekly_result"] = ProgressionSystem.record_weekly_result(
@@ -754,7 +784,7 @@ static func make_elite(unit_id: String) -> void:
 	if not EliteUnits.has_elite(unit_id):
 		return
 	var eid: String = EliteUnits.elite_id(unit_id)
-	for key in ["start_army"]:
+	for key in ["start_army", "reserve"]:
 		for s_v in (data.get(key, []) as Array):
 			if str((s_v as Dictionary).get("unitId", "")) == unit_id:
 				(s_v as Dictionary)["unitId"] = eid
@@ -769,6 +799,46 @@ static func make_elite(unit_id: String) -> void:
 
 
 ## Adds units to a stack; a stack that fell comes back in its draft place.
+## After a won battle the next reserve stack joins the army at JOIN_SHARE of its full size.
+## Returns { unitId, count, full } or {} when the reserve is empty.
+static func join_next_stack() -> Dictionary:
+	var reserve: Array = data.get("reserve", []) as Array
+	if reserve.is_empty():
+		return {}
+	var slot: Dictionary = (reserve.pop_front() as Dictionary).duplicate()
+	data["reserve"] = reserve
+	var full: int = maxi(1, int(slot.get("count", 1)))
+	var n: int = maxi(1, int(ceil(float(full) * JOIN_SHARE)))
+	(data["start_army"] as Array).append({ "unitId": str(slot["unitId"]), "count": full })
+	add_units(str(slot["unitId"]), n)
+	return { "unitId": str(slot["unitId"]), "count": n, "full": full }
+
+
+## The draft of a run leaves out RUN_REWARD_ONLY_TALENTS.
+static func filter_run_talents(pool: Array) -> Array:
+	var out: Array = []
+	for t_v in pool:
+		if not RUN_REWARD_ONLY_TALENTS.has(str((t_v as Dictionary).get("id", ""))):
+			out.append(t_v)
+	return out
+
+
+static func reserve() -> Array:
+	return data.get("reserve", []) as Array
+
+
+## When the run ends, the gold left turns into Glory (once). Returns the Glory given.
+static func convert_gold_to_glory() -> int:
+	if bool(data.get("gold_converted", false)):
+		return int(data.get("gold_glory", 0))
+	var g: int = gold() / GOLD_PER_GLORY
+	data["gold_converted"] = true
+	data["gold_glory"] = g
+	if g > 0:
+		ProgressionSystem.add_glory(g)
+	return g
+
+
 static func add_units(unit_id: String, n: int) -> void:
 	if unit_id == "" or n <= 0:
 		return

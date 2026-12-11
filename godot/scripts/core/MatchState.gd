@@ -347,6 +347,7 @@ static func resolve_build_stats(build: Dictionary, loader: DataLoader) -> Dictio
 	var raw_talents_v: Variant = build.get("talentIds", [])
 	var talent_ids: Array = (raw_talents_v as Array) if typeof(raw_talents_v) == TYPE_ARRAY else []
 	var talent_names: Array = []
+	var deploy_cols: int = 2 # columns of the deployment zone (talent «Тактика» widens it)
 	for tid_v in talent_ids:
 		if typeof(tid_v) != TYPE_STRING:
 			continue
@@ -359,6 +360,7 @@ static func resolve_build_stats(build: Dictionary, loader: DataLoader) -> Dictio
 		ranged_dmg_pct += int(tb.get("rangedDmgPct", 0))
 		dmg_taken_pct += int(tb.get("dmgTakenPct", 0))
 		total_speed += int(tb.get("speed", 0))
+		deploy_cols = maxi(deploy_cols, int(tb.get("deployCols", 0)))
 		total_luck += int(tb.get("luck", 0))
 		total_resist += int(tb.get("magicResist", 0))
 		spell_dmg_pct += int(tb.get("spellDmgPct", 0))
@@ -392,6 +394,7 @@ static func resolve_build_stats(build: Dictionary, loader: DataLoader) -> Dictio
 		"knowledge": total_kn,
 		"max_mana": max_mana,
 		"speed": total_speed,
+		"deploy_cols": deploy_cols,
 		"luck": total_luck,
 		"magic_resist": total_resist,
 		"melee_dmg_pct": melee_dmg_pct,

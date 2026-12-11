@@ -541,6 +541,15 @@ static func get_collection(profile: Dictionary = {}) -> Dictionary:
 	return c
 
 
+## Plain Glory (e.g. the gold left after a run). Returns { prev_lvl, new_lvl }.
+static func add_glory(amount: int) -> Dictionary:
+	var p: Dictionary = load_profile()
+	var prev: int = get_glory_level(int(p.get("glory_xp", 0)))
+	p["glory_xp"] = int(p.get("glory_xp", 0)) + maxi(0, amount)
+	save_profile(p)
+	return { "prev_lvl": prev, "new_lvl": get_glory_level(int(p["glory_xp"])) }
+
+
 static func _store_collection(p: Dictionary, c: Dictionary) -> void:
 	p["collection"] = c
 	save_profile(p)
