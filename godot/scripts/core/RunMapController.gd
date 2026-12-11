@@ -210,9 +210,16 @@ func _refresh_army() -> void:
 		if cur <= 0:
 			lines.append("☠️ %s — загинули" % nm)
 		elif cur < start_cnt:
-			lines.append("%s ×%d  (було %d)" % [nm, cur, start_cnt])
+			lines.append("%s ×%d / %d" % [nm, cur, start_cnt])
 		else:
 			lines.append("%s ×%d" % [nm, cur])
+	var res_list: Array = RunState.reserve()
+	if not res_list.is_empty():
+		lines.append("")
+		lines.append("⏳ Резерв (по одному після кожної перемоги):")
+		for r_v in res_list:
+			var ru: Dictionary = loader.get_unit(str((r_v as Dictionary).get("unitId", "")))
+			lines.append("   %s %s" % [str(ru.get("icon", "")), str(ru.get("name", ""))])
 	lines.append("")
 	lines.append("Загиблі не повертаються самі. Після кожного Стража чекає Табір.")
 	_army_label.text = "\n".join(lines)
@@ -422,6 +429,8 @@ func _show_result() -> void:
 		int(RunState.data.get("battles_won", 0)), RunState.total_battles(),
 		(" ".join(medals)) if not medals.is_empty() else "жодного"
 	]
+	if int(RunState.data.get("gold_glory", 0)) > 0:
+		info.text += "\nЗалишок золота (%d) перетворився на +%d Слави." % [RunState.gold(), int(RunState.data["gold_glory"])]
 	v.add_child(info)
 	if RunState.is_weekly():
 		var wr: Dictionary = RunState.data.get("weekly_result", {}) as Dictionary
@@ -597,21 +606,21 @@ func _show_camp() -> void:
 		_text(v, "🩸 Тиждень без лікування: цього разу Табір не лікує.")
 		healed = true
 	else:
-		_text(v, "Лікування (одне на Табір):" if not healed else "✅ Лікування вже зроблено")
+		_text(v, "Поповнення (одне на Табір):" if not healed else "✅ Поповнення вже зроблено")
 	if not healed:
 		var gain_all: int = RunState.camp_heal_all_gain()
 		if gain_all > 0:
-			_button(v, "BtnCampAll", "💚 Перев'язати всіх: половина загиблих у кожному стеку (+%d)" % gain_all, _on_camp_choice.bind("all", ""), 56)
+			_button(v, "BtnCampAll", "💚 Поповнити всіх: половина того, чого бракує до повних загонів (+%d)" % gain_all, _on_camp_choice.bind("all", ""), 56)
 			for f_v in RunState.fallen_by_stack():
 				var f: Dictionary = f_v as Dictionary
 				if int(f["fallen"]) <= 0:
 					continue
 				var u: Dictionary = loader.get_unit(str(f["unitId"]))
-				_button(v, "BtnCampOne_" + str(f["unitId"]), "✨ Вилікувати повністю %s %s: %d → %d (+%d)" % [
+				_button(v, "BtnCampOne_" + str(f["unitId"]), "✨ Поповнити до повного %s %s: %d → %d (+%d)" % [
 					str(u.get("icon", "")), str(u.get("name", "")), int(f["now"]), int(f["start"]), int(f["fallen"])
 				], _on_camp_choice.bind("one", str(f["unitId"])), 46)
 		else:
-			_text(v, "Ніхто не загинув.")
+			_text(v, "Усі загони повні.")
 
 	_text(v, "Найняти підкріплення за золото:")
 	var hire_box: GridContainer = GridContainer.new()

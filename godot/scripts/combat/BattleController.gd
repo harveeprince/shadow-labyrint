@@ -3398,6 +3398,12 @@ func _apply_run_result(won: bool) -> String:
 	if int(res.get("gold", 0)) > 0:
 		run_val += " · +%d золота" % int(res["gold"])
 	_end_rows.append(["Похід", run_val])
+	var joined: Dictionary = res.get("joined", {}) as Dictionary
+	if not joined.is_empty():
+		var ju: Dictionary = loader.get_unit(str(joined["unitId"]))
+		_end_rows.append(["Поповнення", "%s %s ×%d приєднуються до армії (повний загін %d)" % [str(ju.get("icon", "")), str(ju.get("name", "")), int(joined["count"]), int(joined["full"])]])
+	if int(res.get("gold_glory", 0)) > 0:
+		_end_rows.append(["Залишок золота", "+%d Слави" % int(res["gold_glory"])])
 	if str(res.get("floor_cleared", "")) != "":
 		_end_rows.append(["Поверх пройдено", "%s +%d Слави" % [str(res["floor_cleared"]), int(res.get("floor_glory", 0))]])
 	match str(res.get("status", "")):
@@ -3412,6 +3418,8 @@ func _apply_run_result(won: bool) -> String:
 	]
 	if int(res.get("gold", 0)) > 0:
 		line += "  •  💰 +%d золота" % int(res["gold"])
+	if not joined.is_empty():
+		line += "\n🛡️ До армії приєдналися: %s ×%d" % [str(loader.get_unit(str(joined["unitId"])).get("name", "")), int(joined["count"])]
 	if RunState.has_pending_reward():
 		line += "\n🎁 На мапі чекає нагорода на вибір"
 	if str(res.get("floor_cleared", "")) != "":
