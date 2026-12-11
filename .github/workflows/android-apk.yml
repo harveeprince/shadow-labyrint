@@ -1,0 +1,90 @@
+name: Android APK
+
+# Builds an installable APK of the Godot game and puts it on the
+# "android-latest" pre-release, so it can be downloaded straight to a phone.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Godot 4.7.2 with export templates
+        uses: chickensoft-games/setup-godot@v2
+        with:
+          version: 4.7.2
+          use-dotnet: false
+          include-templates: true
+
+      - name: Set up Java 17 (for apksigner)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Repo debug keystore + Godot editor settings (Android SDK path)
+        run: |
+          set -e
+          # Same key every build, so a new APK installs over the old one and keeps saves.
+          KS="$GITHUB_WORKSPACE/android/debug.keystore"
+          SDK="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
+          echo "Android SDK: $SDK"; ls "$SDK/build-tools"
+          mkdir -p "$HOME/.config/godot"
+          for f in editor_settings-4.tres editor_settings-4.7.tres; do
+            cat > "$HOME/.config/godot/$f" <<EOT
+          [gd_resource type="EditorSettings" format=3]
+
+          [resource]
+          export/android/android_sdk_path = "$SDK"
+          export/android/java_sdk_path = "$JAVA_HOME"
+          export/android/debug_keystore = "$KS"
+          export/android/debug_keystore_user = "androiddebugkey"
+          export/android/debug_keystore_pass = "android"
+          EOT
+          done
+          echo "GODOT_ANDROID_KEYSTORE_DEBUG_PATH=$KS" >> "$GITHUB_ENV"
+          echo "GODOT_ANDROID_KEYSTORE_DEBUG_USER=androiddebugkey" >> "$GITHUB_ENV"
+          echo "GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD=android" >> "$GITHUB_ENV"
+
+      - name: Import Godot project resources
+        run: godot --headless --path godot --import
+
+      - name: Export Android APK (debug-signed)
+        run: |
+          mkdir -p builds
+          godot --headless --path godot --export-debug "Android" "$GITHUB_WORKSPACE/builds/FATEHEX.apk"
+          ls -la builds
+          test -s builds/FATEHEX.apk
+
+      - name: Check the APK contents
+        run: |
+          unzip -l builds/FATEHEX.apk | tail -5
+          unzip -l builds/FATEHEX.apk | grep -E "lib/arm64-v8a/.*\.so|assets/.*\.pck" | head
+
+      - name: Upload APK as workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: FATEHEX-android-apk
+          path: builds/FATEHEX.apk
+
+      - name: Publish to the android-latest pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view android-latest >/dev/null 2>&1 || \
+            gh release create android-latest --prerelease --title "FATEHEX Android (остання збірка)" \
+              --notes "Свіжа тестова збірка для телефону. Завантаж FATEHEX.apk і встанови." --target "${{ github.sha }}"
+          gh release upload android-latest builds/FATEHEX.apk --clobber
