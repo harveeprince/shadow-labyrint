@@ -531,7 +531,7 @@ func _refresh_arena_button() -> void:
 	var sid: String = MatchState.arena_scenario
 	btn_arena_cycle.text = ArenaScenarios.get_display_label(sid)
 	if sid == "random":
-		btn_arena_cycle.tooltip_text = "Випадкова арена з 4 тактичних карт перед кожним боєм"
+		btn_arena_cycle.tooltip_text = "Випадкова арена з %d тактичних карт перед кожним боєм" % ArenaScenarios.ALL_IDS.size()
 	else:
 		var sc: Dictionary = ArenaScenarios.get_scenario(sid)
 		btn_arena_cycle.tooltip_text = str(sc.get("desc", ""))

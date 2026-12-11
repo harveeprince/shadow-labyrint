@@ -248,10 +248,10 @@ static func run_all(hex_radius: float = 50.0, loader: DataLoader = null) -> bool
 			push_error("CombatTests FAILED: BattleEngine deterministic sim mismatch: A=%s B=%s" % [sim_a, sim_b])
 			return false
 
-	# 15. ArenaScenarios: all 4 maps have valid bounds, clear deploy zones, and non-overlapping runes
+	# 15. ArenaScenarios: all maps have valid bounds, clear deploy zones, and non-overlapping runes
 	total += 1
 	var ok_sc: bool = true
-	for sc_id in ["ruins", "pass", "plains", "altar"]:
+	for sc_id in ArenaScenarios.ALL_IDS:
 		var sc: Dictionary = ArenaScenarios.get_scenario(sc_id)
 		var obs_set: Dictionary = {}
 		for ob_v in sc.get("obstacles", []):

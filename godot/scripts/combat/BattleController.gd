@@ -760,6 +760,7 @@ func _start_battle() -> void:
 	for obs_v in scenario["obstacles"]:
 		board.obstacles[obs_v as Vector2i] = true
 	board.rune_hexes = (scenario["runes"] as Dictionary).duplicate()
+	board.hazards = (scenario.get("hazards", {}) as Dictionary).duplicate()
 	var obs_idx: int = 0
 	for obs_cell in board.obstacles.keys():
 		_spawn_ruin_prop(obs_cell as Vector2i, obs_idx)
@@ -879,6 +880,7 @@ func _enter_deploy_phase(side: int) -> void:
 	board.clear_hover_arrows()
 	board.deploy_cells.clear()
 	board.active_cell = Vector2i(-1, -1)
+	board.active_tail = Vector2i(-1, -1)
 
 	var min_col: int = 0 if side == 0 else HexMath.COLS - 2
 	var max_col: int = 1 if side == 0 else HexMath.COLS - 1
@@ -1295,7 +1297,12 @@ func _start_new_round(is_first: bool) -> void:
 
 func _sync_unit_runes() -> void:
 	for u in units:
-		var new_rune: String = str(board.rune_hexes.get(u.cell, "")) if u.count > 0 else ""
+		var new_rune: String = ""
+		if u.count > 0:
+			for oc in u.occupied_cells():
+				if board.rune_hexes.has(oc):
+					new_rune = str(board.rune_hexes[oc])
+					break
 		if u.active_rune != new_rune:
 			u.active_rune = new_rune
 			u.refresh_badges()
@@ -1418,6 +1425,7 @@ func _check_winner() -> bool:
 		board.attackable.clear()
 		board.aoe_preview.clear()
 		board.active_cell = Vector2i(-1, -1)
+		board.active_tail = Vector2i(-1, -1)
 		board.queue_redraw()
 		status_label.text = "🏆 ПЕРЕМОГА %s! (Раунд %d)" % [hero_names[0], round_num]
 		_show_end_overlay(0)
@@ -1429,6 +1437,7 @@ func _check_winner() -> bool:
 		board.attackable.clear()
 		board.aoe_preview.clear()
 		board.active_cell = Vector2i(-1, -1)
+		board.active_tail = Vector2i(-1, -1)
 		board.queue_redraw()
 		var win_txt: String = hero_names[1] if MatchState.mode == "hotseat" else "ШІ (" + hero_names[1] + ")"
 		status_label.text = "💀 ПЕРЕМОГА %s (Раунд %d)" % [win_txt, round_num]
@@ -1736,11 +1745,13 @@ func _select_spell(spell_id: String) -> void:
 	if target_mode == "enemy":
 		for u in units:
 			if u.count > 0 and u.side != s:
-				board.spell_targets[u.cell] = true
+				for oc in u.occupied_cells():
+					board.spell_targets[oc] = true
 	elif target_mode == "ally":
 		for u in units:
 			if u.side == s and (u.count > 0 or sp_type == "resurrect"):
-				board.spell_targets[u.cell] = true
+				for oc in u.occupied_cells():
+					board.spell_targets[oc] = true
 	elif target_mode == "empty_hex":
 		for r in range(HexMath.ROWS):
 			for c in range(HexMath.COLS):
@@ -1759,15 +1770,20 @@ func _get_blocked_cells(exclude: UnitNode) -> Dictionary:
 	var blocked: Dictionary = board.obstacles.duplicate()
 	for u in units:
 		if u.count > 0 and u != exclude:
-			blocked[u.cell] = true
+			for oc in u.occupied_cells():
+				blocked[oc] = true
 	return blocked
 
 
+## Hex distance between two units (closest hexes; big units cover 2 hexes).
+func _unit_gap(a: UnitNode, b: UnitNode) -> int:
+	return HexMath.cells_distance(a.occupied_cells(), b.occupied_cells())
+
+
 func _is_enemy_adjacent(u: UnitNode) -> bool:
-	for n in HexMath.get_neighbors(u.cell):
-		for other in units:
-			if other.count > 0 and other.side != u.side and other.cell == n:
-				return true
+	for other in units:
+		if other.count > 0 and other.side != u.side and _unit_gap(u, other) == 1:
+			return true
 	return false
 
 
@@ -1781,22 +1797,27 @@ func _refresh_highlights() -> void:
 	board.active_cell = active_unit.cell
 	var speed: int = active_unit.get_effective_speed()
 	var is_flying: bool = bool(active_unit.def.get("isFlying", false))
-	board.reachable = HexMath.get_reachable_hexes(active_unit.cell, speed, is_flying, _get_blocked_cells(active_unit))
+	board.active_tail = active_unit.cell + HexMath.tail_offset(active_unit.size, active_unit.side) if active_unit.is_big() else Vector2i(-1, -1)
+	board.move_tail = HexMath.tail_offset(active_unit.size, active_unit.side)
+	board.reachable = HexMath.get_reachable_hexes(active_unit.cell, speed, is_flying, _get_blocked_cells(active_unit), board.move_tail, ArenaScenarios.stop_cells(board.hazards))
 	board.attackable.clear()
 
 	var can_ranged: bool = _can_shoot(active_unit)
 	for u in units:
 		if u.count <= 0 or u.side == active_unit.side:
 			continue
-		if can_ranged and HexMath.distance(active_unit.cell, u.cell) > 1:
-			board.attackable[u.cell] = "ranged"
-		elif HexMath.distance(active_unit.cell, u.cell) == 1:
-			board.attackable[u.cell] = "melee"
-		else:
-			for n in HexMath.get_neighbors(u.cell):
-				if board.reachable.has(n):
-					board.attackable[u.cell] = "melee"
-					break
+		var mode: String = ""
+		var gap: int = _unit_gap(active_unit, u)
+		if can_ranged and gap > 1:
+			mode = "ranged"
+		elif gap == 1:
+			mode = "melee"
+		elif not HexMath.melee_slots(active_unit.cell, active_unit.size, active_unit.side, u.occupied_cells(), board.reachable).is_empty():
+			mode = "melee"
+		if mode != "":
+			# Every hex of the target is clickable (big units have 2)
+			for oc in u.occupied_cells():
+				board.attackable[oc] = mode
 
 	board.queue_redraw()
 	var owner_txt: String = "🟡 ХІД Г1" if active_unit.side == 0 else ("🔴 ХІД Г2" if MatchState.mode == "hotseat" else "🔴 ХІД ШІ...")
@@ -1983,12 +2004,14 @@ func _update_threat_cells(target_enemy: UnitNode, all_enemies: bool = false) -> 
 	for en in sources:
 		var spd: int = en.get_effective_speed()
 		var fly: bool = bool(en.def.get("isFlying", false))
-		var reach: Dictionary = HexMath.get_reachable_hexes(en.cell, spd, fly, _get_blocked_cells(en))
+		var reach: Dictionary = HexMath.get_reachable_hexes(en.cell, spd, fly, _get_blocked_cells(en), HexMath.tail_offset(en.size, en.side), ArenaScenarios.stop_cells(board.hazards))
 		for rc_v in reach.keys():
-			board.threat_cells[rc_v as Vector2i] = true
-		for n_c in HexMath.get_neighbors(en.cell):
-			if not board.obstacles.has(n_c):
-				board.threat_cells[n_c] = true
+			for fc in HexMath.footprint(rc_v as Vector2i, en.size, en.side):
+				board.threat_cells[fc] = true
+		for oc in en.occupied_cells():
+			for n_c in HexMath.get_neighbors(oc):
+				if not board.obstacles.has(n_c) and not en.occupies(n_c):
+					board.threat_cells[n_c] = true
 	board.queue_redraw()
 
 
@@ -2129,6 +2152,7 @@ func _unhandled_input(event: InputEvent) -> void:
 					_update_occluders(hov_u)
 				board.aoe_preview.clear()
 				board.clear_hover_arrows()
+				board.hover_tail = Vector2i(-1, -1)
 				if pending_spell == "" and not _tab_order_shown:
 					var hov_hero: int = _get_flank_hero_side_at_world(get_global_mouse_position())
 					if hov_hero != -1:
@@ -2174,11 +2198,21 @@ func _unhandled_input(event: InputEvent) -> void:
 						if not _shift_threat_held:
 							board.threat_cells.clear()
 						board.path_preview = HexMath.reconstruct_path(active_unit.cell, h, board.reachable)
+						if active_unit.is_big():
+							board.hover_tail = h + board.move_tail
 						if board.rune_hexes.has(h):
 							var r_inf: Dictionary = ArenaScenarios.get_rune_info(str(board.rune_hexes[h]))
 							if not r_inf.is_empty():
 								confirm_label.text = "%s: %s" % [str(r_inf["name"]), str(r_inf["desc"])]
 								confirm_bar.visible = true
+						else:
+							for fc in HexMath.footprint(h, active_unit.size, active_unit.side):
+								if board.hazards.has(fc):
+									var hz_inf: Dictionary = ArenaScenarios.get_hazard_info(str(board.hazards[fc]))
+									if not hz_inf.is_empty():
+										confirm_label.text = "%s: %s" % [str(hz_inf["name"]), str(hz_inf["desc"])]
+										confirm_bar.visible = true
+									break
 
 				board.queue_redraw()
 
@@ -2187,19 +2221,19 @@ func _unhandled_input(event: InputEvent) -> void:
 ## - If ALREADY adjacent: clicking anywhere near center strikes in place; aiming near an outer edge toward another reachable neighbor lets you flank!
 ## - If approaching from afar: compares direction angle from enemy center to cursor so you can smoothly pick ANY reachable hex (including behind!) without sliding off the enemy hex.
 func _find_melee_approach_cell(from_cell: Vector2i, target_cell: Vector2i, is_ranged: bool, mouse_local_pos: Vector2 = Vector2.INF) -> Vector2i:
-	if is_ranged:
+	if is_ranged or active_unit == null:
 		return from_cell
-	var is_adj: bool = (HexMath.distance(from_cell, target_cell) == 1)
-	var candidates: Array[Vector2i] = []
-	if is_adj:
-		candidates.append(from_cell)
-	for n in HexMath.get_neighbors(target_cell):
-		if board.reachable.has(n) and not candidates.has(n):
-			candidates.append(n)
+	var target_u: UnitNode = _get_unit_at(target_cell)
+	var target_cells: Array[Vector2i] = target_u.occupied_cells() if target_u != null else [target_cell]
+	var a_size: int = active_unit.size
+	var a_side: int = active_unit.side
+	var is_adj: bool = HexMath.cells_distance(HexMath.footprint(from_cell, a_size, a_side), target_cells) == 1
+	# Head positions from which our footprint touches the target (current spot first when already adjacent)
+	var candidates: Array[Vector2i] = HexMath.melee_slots(from_cell, a_size, a_side, target_cells, board.reachable)
 	if candidates.is_empty():
 		return from_cell
 	if mouse_local_pos != Vector2.INF:
-		var t_pos: Vector2 = HexMath.hex_to_iso(target_cell, board.hex_radius)
+		var t_pos: Vector2 = target_u.position if target_u != null else HexMath.hex_to_iso(target_cell, board.hex_radius)
 		var m_vec: Vector2 = mouse_local_pos - t_pos
 		# If already adjacent and cursor is inside central 58% of enemy hex -> always strike directly in place!
 		if is_adj and m_vec.length() < board.hex_radius * 0.58:
@@ -2209,7 +2243,13 @@ func _find_melee_approach_cell(from_cell: Vector2i, target_cell: Vector2i, is_ra
 			var best_angle_cell: Vector2i = candidates[0]
 			var best_dot: float = -2.0
 			for cand in candidates:
-				var c_dir: Vector2 = (HexMath.hex_to_iso(cand, board.hex_radius) - t_pos).normalized()
+				# Direction from the target to the hex of our footprint that would touch it
+				var touch: Vector2i = cand
+				for fc in HexMath.footprint(cand, a_size, a_side):
+					if HexMath.cells_distance([fc], target_cells) == 1:
+						touch = fc
+						break
+				var c_dir: Vector2 = (HexMath.hex_to_iso(touch, board.hex_radius) - t_pos).normalized()
 				var dot_v: float = m_dir.dot(c_dir)
 				if dot_v > best_dot:
 					best_dot = dot_v
@@ -2289,6 +2329,7 @@ func _handle_deploy_click_at_world(world_pos: Vector2) -> void:
 		for u in units:
 			u.set_active_turn(false)
 		board.active_cell = Vector2i(-1, -1)
+		board.active_tail = Vector2i(-1, -1)
 		board.queue_redraw()
 		return
 
@@ -2298,7 +2339,8 @@ func _handle_deploy_click_at_world(world_pos: Vector2) -> void:
 			deploy_selected_unit = clicked_u
 			for u in units:
 				u.set_active_turn(u == deploy_selected_unit)
-			board.active_cell = cell
+			board.active_cell = clicked_u.cell
+			board.active_tail = clicked_u.cell + HexMath.tail_offset(clicked_u.size, clicked_u.side) if clicked_u.is_big() else Vector2i(-1, -1)
 			board.queue_redraw()
 			_set_log("🛡️ Обрано %s — клікни на вільний жовтий гекс або інший стек для обміну." % str(clicked_u.def.get("name", "")))
 		return
@@ -2308,15 +2350,31 @@ func _handle_deploy_click_at_world(world_pos: Vector2) -> void:
 		for u in units:
 			u.set_active_turn(false)
 		board.active_cell = Vector2i(-1, -1)
+		board.active_tail = Vector2i(-1, -1)
 		board.queue_redraw()
 		return
 
 	if clicked_u == null:
-		deploy_selected_unit.place_at_cell(cell, board.hex_radius)
-		_set_log("🛡️ %s переставлено на (%d, %d)." % [str(deploy_selected_unit.def.get("name", "")), cell.x + 1, cell.y + 1])
+		var dest: Vector2i = cell
+		if deploy_selected_unit.is_big():
+			# A big unit fills both deploy columns of the clicked row
+			dest = Vector2i(1 if deploy_side == 0 else HexMath.COLS - 2, cell.y)
+			var row_busy: bool = false
+			for fc in HexMath.footprint(dest, deploy_selected_unit.size, deploy_side):
+				var other: UnitNode = _get_unit_at(fc)
+				if other != null and other != deploy_selected_unit:
+					row_busy = true
+			if row_busy:
+				_set_log("🐉 %s займає 2 клітинки: обери ряд, де обидві жовті клітинки вільні." % str(deploy_selected_unit.def.get("name", "")))
+				return
+		deploy_selected_unit.place_at_cell(dest, board.hex_radius)
+		_set_log("🛡️ %s переставлено на (%d, %d)." % [str(deploy_selected_unit.def.get("name", "")), dest.x + 1, dest.y + 1])
+	elif clicked_u.side == deploy_side and (deploy_selected_unit.is_big() != clicked_u.is_big()):
+		_set_log("🐉 Велику істоту (2 клітинки) не можна обміняти зі звичайним стеком: постав її у вільний ряд.")
+		return
 	elif clicked_u.side == deploy_side:
 		var old_cell: Vector2i = deploy_selected_unit.cell
-		deploy_selected_unit.place_at_cell(cell, board.hex_radius)
+		deploy_selected_unit.place_at_cell(clicked_u.cell, board.hex_radius)
 		clicked_u.place_at_cell(old_cell, board.hex_radius)
 		_set_log("🔄 %s та %s помінялися місцями." % [str(deploy_selected_unit.def.get("name", "")), str(clicked_u.def.get("name", ""))])
 
@@ -2324,6 +2382,7 @@ func _handle_deploy_click_at_world(world_pos: Vector2) -> void:
 	for u in units:
 		u.set_active_turn(false)
 	board.active_cell = Vector2i(-1, -1)
+	board.active_tail = Vector2i(-1, -1)
 	board.queue_redraw()
 
 
@@ -2505,9 +2564,11 @@ func _cast_pending_spell(cell: Vector2i) -> void:
 		var hits: int = 0
 		var tot_dmg: int = 0
 		var tot_kills: int = 0
+		var aoe_hit: Array[UnitNode] = []
 		for h in area:
 			var u: UnitNode = _get_unit_at(h)
-			if u != null:
+			if u != null and not aoe_hit.has(u):
+				aoe_hit.append(u)
 				var r_aoe: Dictionary = _apply_spell_damage_to_unit(u, power, col)
 				tot_dmg += int(r_aoe["dmg"])
 				tot_kills += int(r_aoe["killed"])
@@ -2535,7 +2596,7 @@ func _cast_pending_spell(cell: Vector2i) -> void:
 			var best_d: int = 999
 			for u in units:
 				if u.count > 0 and u.side != caster_side and not hit_list.has(u):
-					var d: int = HexMath.distance(cur_target.cell, u.cell)
+					var d: int = _unit_gap(cur_target, u)
 					if d < best_d:
 						best_d = d
 						next_u = u
@@ -2827,7 +2888,7 @@ func _update_occluders(hover_u: UnitNode = null) -> void:
 func _get_unit_at(cell: Vector2i, include_dead: bool = false) -> UnitNode:
 	var dead_fallback: UnitNode = null
 	for u in units:
-		if u.cell == cell:
+		if u.occupies(cell):
 			if u.count > 0:
 				return u
 			elif include_dead and dead_fallback == null:
@@ -2892,12 +2953,37 @@ func _execute_move(unit: UnitNode, dest: Vector2i) -> void:
 	var path: Array[Vector2i] = HexMath.reconstruct_path(unit.cell, dest, board.reachable)
 	await unit.animate_walk_path(path, board.hex_radius)
 	_sync_unit_runes()
+	_apply_thorns(unit)
 	unit.acted = true
 	if unit.side == 0:
 		_mark_tutorial_step("move")
 	_set_log("👣 %s перемістився на (%d, %d)." % [str(unit.def.get("name", "")), dest.x + 1, dest.y + 1])
 	is_busy = false
 	_advance_turn()
+
+
+## Thorns: a stack that ends its move with a hex on thorns loses 10% of its health,
+## but never its last creature.
+func _apply_thorns(u: UnitNode) -> void:
+	if u == null or u.count <= 0:
+		return
+	var on_thorns: bool = false
+	for oc in u.occupied_cells():
+		if str(board.hazards.get(oc, "")) == "thorns":
+			on_thorns = true
+			break
+	if not on_thorns:
+		return
+	var max_hp: int = int(u.def.get("hp", 10))
+	var total: int = (u.count - 1) * max_hp + u.top_hp
+	var dmg: int = mini(maxi(1, int(round(float(total) * ArenaScenarios.THORNS_DMG_PCT))), total - 1)
+	if dmg <= 0:
+		return
+	var res: Dictionary = u.apply_damage(dmg)
+	var killed: int = int(res["killed"])
+	var tag: String = "🌵 -%d%s" % [dmg, " (☠%d)" % killed if killed > 0 else ""]
+	u.animate_hit_flash(tag, Color(0.86, 0.36, 0.22))
+	_set_log("🌵 %s поранився об терни: -%d здоров'я%s." % [str(u.def.get("name", "")), dmg, (", загинуло %d" % killed) if killed > 0 else ""])
 
 
 func _compute_damage(attacker: UnitNode, defender: UnitNode, is_ranged: bool, is_retaliation: bool = false) -> Dictionary:
@@ -2919,6 +3005,7 @@ func _execute_attack(attacker: UnitNode, defender: UnitNode, move_cell: Vector2i
 		var path: Array[Vector2i] = HexMath.reconstruct_path(attacker.cell, move_cell, board.reachable)
 		await attacker.animate_walk_path(path, board.hex_radius)
 		_sync_unit_runes()
+		_apply_thorns(attacker)
 
 	# Show clear strike arrow during attack so it's always obvious WHO hits WHOM!
 	board.attack_arrow_from = attacker.cell
@@ -3069,7 +3156,7 @@ func _run_ai_turn() -> void:
 			is_busy = true
 			await get_tree().create_timer(0.25).timeout
 
-	var act: Dictionary = SimpleAI.choose_action(active_unit, units, board.obstacles, diff_mode)
+	var act: Dictionary = SimpleAI.choose_action(active_unit, units, board.obstacles, diff_mode, board.hazards)
 	var act_type: String = str(act.get("type", "defend"))
 	match act_type:
 		"attack":
