@@ -218,29 +218,7 @@ func _ready() -> void:
 		if hud_child is Control:
 			(hud_child as Control).theme = ui_theme
 
-	_spawn_arena_atmosphere()
 	_start_battle()
-
-
-func _spawn_arena_atmosphere() -> void:
-	# Subtle drifting warm forest motes / fireflies (Arcanum / HoMM3 Rampart feel)
-	var motes: CPUParticles2D = CPUParticles2D.new()
-	motes.position = Vector2(0, -40)
-	motes.z_index = 20
-	motes.amount = 26
-	motes.lifetime = 6.5
-	motes.preprocess = 3.0
-	motes.emission_shape = CPUParticles2D.EMISSION_SHAPE_RECTANGLE
-	motes.emission_rect_extents = Vector2(560, 260)
-	motes.direction = Vector2(0.4, -0.3)
-	motes.spread = 45.0
-	motes.gravity = Vector2(0, -2.0)
-	motes.initial_velocity_min = 6.0
-	motes.initial_velocity_max = 16.0
-	motes.scale_amount_min = 2.0
-	motes.scale_amount_max = 4.2
-	motes.color = Color(1.0, 0.92, 0.62, 0.34)
-	add_child(motes)
 
 
 func _apply_mobile_safe_area() -> void:
@@ -760,6 +738,8 @@ func _start_battle() -> void:
 		board.obstacles[obs_v as Vector2i] = true
 	board.rune_hexes = (scenario["runes"] as Dictionary).duplicate()
 	board.hazards = (scenario.get("hazards", {}) as Dictionary).duplicate()
+	# Living map effects (fog, leaves, snow, sparks...): visual only
+	ArenaAmbience.spawn(self, sc_id, board, units_layer)
 	var obs_idx: int = 0
 	for obs_cell in board.obstacles.keys():
 		_spawn_ruin_prop(obs_cell as Vector2i, obs_idx)
