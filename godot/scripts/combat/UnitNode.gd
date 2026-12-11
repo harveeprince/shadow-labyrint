@@ -66,7 +66,8 @@ var unit_id: String = ""
 var art_id: String = "" # pictures to use: the base unit's for an elite version
 var def: Dictionary = {}
 var side: int = 0
-var cell: Vector2i = Vector2i.ZERO
+var cell: Vector2i = Vector2i.ZERO   # head hex (the only hex for normal units)
+var size: int = 1                     # 2 = big unit standing on 2 hexes (see HexMath.footprint)
 
 var count: int = 1
 var initial_count: int = 1
@@ -357,14 +358,15 @@ func setup(p_def: Dictionary, p_side: int, p_cell: Vector2i, p_count: int, hex_r
 	unit_id = str(p_def.get("id", ""))
 	art_id = str(p_def.get("artId", unit_id))
 	side = p_side
-	cell = p_cell
+	size = HexMath.unit_size(p_def)
+	cell = HexMath.fit_head(p_cell, size, side)
 	count = p_count
 	initial_count = p_count
 	top_hp = int(p_def.get("hp", 10))
 	ammo = int(p_def.get("ammo", 0))
 	_idle_phase = SoundFX._rng().randf() * TAU
 
-	position = HexMath.hex_to_iso(cell, hex_radius)
+	position = anchor_pos(cell, hex_radius)
 	_apply_depth_scale(float(cell.y))
 	_load_textures()
 	_build_visuals()
@@ -378,8 +380,26 @@ func _apply_depth_scale(row_f: float) -> void:
 
 func place_at_cell(new_cell: Vector2i, hex_radius: float) -> void:
 	cell = new_cell
-	position = HexMath.hex_to_iso(cell, hex_radius)
+	position = anchor_pos(cell, hex_radius)
 	_apply_depth_scale(float(cell.y))
+
+
+## Where the unit stands in board pixels when its head is on `head`
+## (between both hexes for a big unit).
+func anchor_pos(head: Vector2i, hex_radius: float) -> Vector2:
+	return HexMath.footprint_to_iso(head, size, side, hex_radius)
+
+
+func occupied_cells() -> Array[Vector2i]:
+	return HexMath.footprint(cell, size, side)
+
+
+func occupies(c: Vector2i) -> bool:
+	return c == cell or (size >= 2 and c == cell + HexMath.tail_offset(size, side))
+
+
+func is_big() -> bool:
+	return size >= 2
 
 
 func _load_textures() -> void:
@@ -412,6 +432,9 @@ func _build_visuals() -> void:
 	var pts := PackedVector2Array()
 	var rx := 28.0 if _is_full_body else 24.0
 	var ry := 12.0 if _is_full_body else 10.0
+	if size >= 2:
+		rx *= 2.1 # big units cover two hexes
+		ry *= 1.25
 	for i in range(18):
 		var a := float(i) / 18.0 * TAU
 		pts.append(Vector2(cos(a) * rx, sin(a) * ry))
@@ -435,7 +458,7 @@ func _build_visuals() -> void:
 	var r_pts: PackedVector2Array = PackedVector2Array()
 	for i in range(28):
 		var a: float = float(i) / 28.0 * TAU
-		r_pts.append(Vector2(cos(a) * 44.0, sin(a) * 20.0))
+		r_pts.append(Vector2(cos(a) * (44.0 if size < 2 else 84.0), sin(a) * (20.0 if size < 2 else 24.0)))
 	_active_ring.polygon = r_pts
 	_active_ring.color = Color(1.0, 0.88, 0.22, 0.72) if side == 0 else Color(1.0, 0.30, 0.22, 0.72)
 	_active_ring.visible = false
@@ -495,6 +518,8 @@ func _build_visuals() -> void:
 				target_h = 92.0 # Compensate for tall halberd above head so soldier body is full human height
 			elif art_id in ["deep_gnome_miner", "rock_gnome_tinker"]:
 				target_h = 72.0 # Gnomes are naturally shorter than human soldiers
+			if size >= 2:
+				target_h = 132.0 # big 2-hex units tower over the rest
 			var s: float = target_h / maxf(1.0, float(_tex_idle.get_height()))
 			_anim_sprite.scale = Vector2(s, s)
 			_anim_sprite.offset = Vector2(0, -float(_tex_idle.get_height()) * 0.44)
@@ -514,7 +539,7 @@ func _build_visuals() -> void:
 		_sprite = Sprite2D.new()
 		if _tex_idle:
 			_sprite.texture = _tex_idle
-			var s := 54.0 / maxf(1.0, float(_tex_idle.get_width()))
+			var s := (54.0 if size < 2 else 84.0) / maxf(1.0, float(_tex_idle.get_width()))
 			_sprite.scale = Vector2(s, s)
 			if side == 1:
 				_sprite.flip_h = true
@@ -947,7 +972,7 @@ func animate_walk_path(path: Array[Vector2i], hex_radius: float) -> void:
 	var total_steps: int = path.size()
 	for i in range(total_steps):
 		var step_cell: Vector2i = path[i]
-		var target_pos: Vector2 = HexMath.hex_to_iso(step_cell, hex_radius)
+		var target_pos: Vector2 = anchor_pos(step_cell, hex_radius)
 		var target_depth: float = HexMath.get_row_depth_scale(float(step_cell.y))
 		set_facing_toward(target_pos)
 		if i % 2 == 0:

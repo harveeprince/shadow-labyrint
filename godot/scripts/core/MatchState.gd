@@ -10,7 +10,7 @@ const ARMY_SLOTS: int = 7           # one stack per tier T1..T7
 const MAX_STACK_MULT: float = 1.18  # draft offers roll baseStack * [0.9, 1.18]
 
 static var mode: String = "ai"             # "ai" | "hotseat" | "quick3v3" | "tutorial"
-static var arena_scenario: String = "ruins" # "random" | "ruins" | "pass" | "plains" | "altar"
+static var arena_scenario: String = "ruins" # "random" or one of ArenaScenarios.ALL_IDS
 static var ai_difficulty: String = "tactician" # "novice" | "tactician" | "veteran"
 static var forced_seed: int = 0             # 0 = random 6-digit seed, >0 = deterministic replay seed
 static var first_boot_checked: bool = false

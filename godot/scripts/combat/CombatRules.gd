@@ -7,11 +7,23 @@ extends RefCounted
 const FULL_RANGED_DIST: int = 5  # <= 5 hexes: 100% damage; > 5 hexes: 50% damage
 
 
-static func is_enemy_adjacent(cell: Vector2i, side: int, alive_units: Array) -> bool:
-	for n in HexMath.get_neighbors(cell):
-		for u in alive_units:
-			if int(u["count"]) > 0 and int(u["side"]) != side and (u["cell"] as Vector2i) == n:
-				return true
+## Hexes a rule-state unit stands on (2 for big units, see HexMath.footprint).
+static func cells_of(unit_state: Dictionary) -> Array[Vector2i]:
+	var def: Dictionary = unit_state.get("def", {})
+	return HexMath.footprint(unit_state["cell"] as Vector2i, HexMath.unit_size(def), int(unit_state.get("side", 0)))
+
+
+## Hex distance between two units (closest hexes of their footprints).
+static func unit_distance(a: Dictionary, b: Dictionary) -> int:
+	return HexMath.cells_distance(cells_of(a), cells_of(b))
+
+
+static func is_enemy_adjacent(unit_state: Dictionary, alive_units: Array) -> bool:
+	var side: int = int(unit_state["side"])
+	var mine: Array[Vector2i] = cells_of(unit_state)
+	for u in alive_units:
+		if int(u["count"]) > 0 and int(u["side"]) != side and HexMath.cells_distance(mine, cells_of(u)) == 1:
+			return true
 	return false
 
 
@@ -21,13 +33,13 @@ static func can_shoot(unit_state: Dictionary, alive_units: Array) -> bool:
 		return false
 	if int(unit_state.get("ammo", 0)) <= 0:
 		return false
-	return not is_enemy_adjacent(unit_state["cell"] as Vector2i, int(unit_state["side"]), alive_units)
+	return not is_enemy_adjacent(unit_state, alive_units)
 
 
 static func can_shoot_target(attacker: Dictionary, defender: Dictionary, alive_units: Array) -> bool:
 	if not can_shoot(attacker, alive_units):
 		return false
-	return HexMath.distance(attacker["cell"] as Vector2i, defender["cell"] as Vector2i) > 1
+	return unit_distance(attacker, defender) > 1
 
 
 static func will_retaliate(attacker_def: Dictionary, defender_state: Dictionary, is_ranged: bool) -> bool:
@@ -85,7 +97,7 @@ static func compute_damage_multiplier(
 		mod *= maxf(0.25, 1.0 + float(taken_pct) / 100.0)
 
 	# Ranged > 5 hexes -> 50% broken arrow penalty
-	if is_ranged and HexMath.distance(attacker["cell"] as Vector2i, defender["cell"] as Vector2i) > FULL_RANGED_DIST:
+	if is_ranged and unit_distance(attacker, defender) > FULL_RANGED_DIST:
 		mod *= 0.5
 
 	# Ranged unit fighting in melee -> 50% penalty unless noMeleePenalty
@@ -148,6 +160,6 @@ static func estimate_attack(attacker: Dictionary, defender: Dictionary, is_range
 		"max_dmg": max_dmg,
 		"min_kills": k_min,
 		"max_kills": k_max,
-		"is_half_range": is_ranged and HexMath.distance(attacker["cell"] as Vector2i, defender["cell"] as Vector2i) > FULL_RANGED_DIST,
+		"is_half_range": is_ranged and unit_distance(attacker, defender) > FULL_RANGED_DIST,
 		"retaliates": will_retaliate(atk_def, defender, is_ranged) and k_min < int(defender["count"])
 	}
