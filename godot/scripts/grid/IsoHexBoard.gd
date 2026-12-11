@@ -14,6 +14,7 @@ var aoe_preview: Dictionary = {}     # Vector2i -> true (AoE radius preview)
 var spell_targets: Dictionary = {}   # Vector2i -> true (Valid spell target highlight)
 var threat_cells: Dictionary = {}    # Vector2i -> true (Enemy threat / movement range preview)
 var deploy_cells: Dictionary = {}    # Vector2i -> true (Pre-battle deployment zone)
+var approach_cells: Dictionary = {}  # Vector2i -> true (Touch: hexes you can strike the chosen enemy from)
 var active_cell: Vector2i = Vector2i(-1, -1)
 var hover_cell: Vector2i = Vector2i(-1, -1)
 # Big (2-hex) units: second hex of the acting unit, tail of the hovered move target, tail offset used by reachable
@@ -21,12 +22,17 @@ var active_tail: Vector2i = Vector2i(-1, -1)
 var hover_tail: Vector2i = Vector2i(-1, -1)
 var move_tail: Vector2i = Vector2i.ZERO
 var _pulse_t: float = 0.0
+var _redraw_acc: float = 0.0
 
 
 func _process(delta: float) -> void:
-	if active_cell != Vector2i(-1, -1) or not deploy_cells.is_empty() or not spell_targets.is_empty() or not rune_hexes.is_empty():
+	if active_cell != Vector2i(-1, -1) or not deploy_cells.is_empty() or not spell_targets.is_empty() or not rune_hexes.is_empty() or not approach_cells.is_empty():
 		_pulse_t += delta * 5.0
-		queue_redraw()
+		# The whole board is redrawn for the pulse; on low graphics ~20 times a second is enough.
+		_redraw_acc += delta
+		if not GfxSettings.is_low() or _redraw_acc >= 0.05:
+			_redraw_acc = 0.0
+			queue_redraw()
 
 # Hover movement path & attack arrow previews
 var path_preview: Array[Vector2i] = []
@@ -65,6 +71,12 @@ func _draw() -> void:
 				fill_col = Color(1.0, 0.90, 0.12, 0.36 + pulse * 0.34)
 				line_col = Color(1.0, 0.98, 0.36, 1.0)
 				line_w = 4.6
+			elif approach_cells.has(cell):
+				# Touch melee: hexes to strike from, the chosen one is brighter
+				var chosen: bool = (cell == attack_arrow_from)
+				fill_col = Color(1.0, 0.70, 0.18, (0.42 if chosen else 0.18) + pulse * 0.14)
+				line_col = Color(1.0, 0.90, 0.38, 1.0 if chosen else 0.85)
+				line_w = 3.6 if chosen else 2.4
 			elif deploy_cells.has(cell):
 				fill_col = Color(0.95, 0.78, 0.18, 0.46 if cell == hover_cell else (0.24 + pulse * 0.12))
 				line_col = Color(1.0, 0.92, 0.42, 0.96)
