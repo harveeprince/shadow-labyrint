@@ -166,7 +166,7 @@
     {
       "id": "titan_remnant",
       "faction": "humans",
-      "tier": 7,
+      "tier": 7, "size": 2,
       "name": "Осколок Титана",
       "nameEn": "Titan Remnant",
       "icon": "⚡",
@@ -317,7 +317,7 @@
     {
       "id": "pit_fiend",
       "faction": "tieflings",
-      "tier": 7,
+      "tier": 7, "size": 2,
       "name": "Володар Безодні",
       "nameEn": "Pit Fiend",
       "icon": "👹",
@@ -468,7 +468,7 @@
     {
       "id": "ancient_fey_drake",
       "faction": "elves",
-      "tier": 7,
+      "tier": 7, "size": 2,
       "name": "Древній Фей-Дракон",
       "nameEn": "Ancient Fey Drake",
       "icon": "🐉",
@@ -615,7 +615,7 @@
     {
       "id": "mountain_titan",
       "faction": "dwarves",
-      "tier": 7,
+      "tier": 7, "size": 2,
       "name": "Гірський Титан",
       "nameEn": "Mountain Titan",
       "icon": "🔨",

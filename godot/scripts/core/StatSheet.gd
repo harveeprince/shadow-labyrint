@@ -163,6 +163,8 @@ static func unit_spec(u: Dictionary, count_n: int, values: Dictionary = {}) -> D
 	var ranged: bool = bool(u.get("isRanged", false))
 	var parts: Array[String] = ["Рівень %d" % int(u.get("tier", 1))]
 	parts.append("Літає" if bool(u.get("isFlying", false)) else "Наземний")
+	if HexMath.unit_size(u) >= 2:
+		parts.append("Велика: 2 клітинки")
 	parts.append(("Стрілець, %d пострілів" % int(values.get("ammo", u.get("ammo", 8)))) if ranged else "Ближній бій")
 	var min_d: int = int(u.get("minDmg", 1))
 	var max_d: int = int(u.get("maxDmg", 2))

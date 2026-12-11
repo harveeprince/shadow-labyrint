@@ -77,6 +77,7 @@ func _add_unit(unit_id: String, side: int, cell: Vector2i, cnt: int, loader: Dat
 	if d.is_empty():
 		return
 	var st: Dictionary = side_stats[side]
+	cell = HexMath.fit_head(cell, HexMath.unit_size(d), side)
 	units.append({
 		"id": unit_id,
 		"def": d,
@@ -160,7 +161,8 @@ func _blocked_for(actor: Dictionary) -> Dictionary:
 	var b: Dictionary = obstacles.duplicate()
 	for u in units:
 		if int(u["count"]) > 0 and u != actor:
-			b[u["cell"] as Vector2i] = true
+			for oc in CombatRules.cells_of(u):
+				b[oc] = true
 	return b
 
 
@@ -230,44 +232,45 @@ func step_ai_turn() -> String:
 		_apply_hit(actor, best_e, true)
 		acted_action = "ranged"
 	else:
-		var reach: Dictionary = HexMath.get_reachable_hexes(act_cell, speed, is_flying, _blocked_for(actor))
+		var a_size: int = HexMath.unit_size(def)
+		var reach: Dictionary = HexMath.get_reachable_hexes(act_cell, speed, is_flying, _blocked_for(actor), HexMath.tail_offset(a_size, side))
 		var best_e: Dictionary = {}
 		var best_cell: Vector2i = act_cell
 		var best_sc: float = -1e9
 		for e in enemies:
-			var e_cell: Vector2i = e["cell"] as Vector2i
-			if HexMath.distance(act_cell, e_cell) == 1:
+			var e_cells: Array[Vector2i] = CombatRules.cells_of(e)
+			if CombatRules.unit_distance(actor, e) == 1:
 				var sc: float = SimpleAI.score_attack(actor, e, false)
 				if sc > best_sc:
 					best_sc = sc
 					best_e = e
 					best_cell = act_cell
 			else:
-				for n in HexMath.get_neighbors(e_cell):
-					if reach.has(n):
-						var sc: float = SimpleAI.score_attack(actor, e, false)
-						if sc > best_sc:
-							best_sc = sc
-							best_e = e
-							best_cell = n
-						break
+				var slots: Array[Vector2i] = HexMath.melee_slots(act_cell, a_size, side, e_cells, reach)
+				if not slots.is_empty():
+					var sc: float = SimpleAI.score_attack(actor, e, false)
+					if sc > best_sc:
+						best_sc = sc
+						best_e = e
+						best_cell = slots[0]
 		if not best_e.is_empty():
 			actor["cell"] = best_cell
 			_apply_hit(actor, best_e, false)
 			acted_action = "melee"
 		else:
 			var nearest: Dictionary = enemies[0]
-			var best_d: int = HexMath.distance(act_cell, nearest["cell"] as Vector2i)
+			var best_d: int = CombatRules.unit_distance(actor, nearest)
 			for e in enemies:
-				var d: int = HexMath.distance(act_cell, e["cell"] as Vector2i)
+				var d: int = CombatRules.unit_distance(actor, e)
 				if d < best_d:
 					best_d = d
 					nearest = e
+			var nearest_cells: Array[Vector2i] = CombatRules.cells_of(nearest)
 			var move_to: Vector2i = act_cell
 			var best_md: int = best_d
 			for c_v in reach.keys():
 				var c: Vector2i = c_v as Vector2i
-				var d: int = HexMath.distance(c, nearest["cell"] as Vector2i)
+				var d: int = HexMath.cells_distance(HexMath.footprint(c, a_size, side), nearest_cells)
 				if d < best_md:
 					best_md = d
 					move_to = c
