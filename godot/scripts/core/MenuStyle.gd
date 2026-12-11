@@ -128,6 +128,9 @@ static func style_quiet(btn: Button, size: int = 16, centered: bool = false) -> 
 		_box(Color(0.08, 0.07, 0.06, 0.55), Color(0.55, 0.45, 0.28, 0.45), 0, 1, 4),
 		_box(Color(0.16, 0.13, 0.09, 0.85), GOLD_SOFT, 0, 1, 4),
 		_box(Color(0.05, 0.04, 0.03, 0.9), GOLD, 0, 1, 4))
+	var f: Font = body_font()
+	if f != null:
+		btn.add_theme_font_override("font", f)
 	btn.add_theme_font_size_override("font_size", size)
 	btn.add_theme_color_override("font_color", INK_MUTED)
 	btn.add_theme_color_override("font_hover_color", INK)

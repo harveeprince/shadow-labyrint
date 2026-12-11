@@ -9,14 +9,24 @@ var loader: DataLoader = DataLoader.new()
 var _map_scroll: ScrollContainer
 var _floors_box: VBoxContainer
 var _army_label: Label
+var _army_portrait: TextureRect
+var _army_name: Label
 var _title_label: Label
 var _result_overlay: ColorRect
 var _camp_overlay: ColorRect
 var _node_buttons: Dictionary = {} # node id -> Button
+var _hero_token: Control = null
+var _hero_sprite: TextureRect = null
+var _hero_dust: CPUParticles2D = null
+var _hero_running: bool = false
+var _run_t: float = 0.0
+var _hero_anchor_id: String = "" # node the hero stands at ("" = the entrance below floor 1)
+## Screenshots and tests run as scripts; this lets a screenshot script see the run animation.
+static var force_animations: bool = false
 
 
 func _ready() -> void:
-	theme = ThemeBuilder.get_theme()
+	theme = MenuStyle.menu_theme()
 	loader.load_all("res://data/game_data.json")
 	SoundFX.ensure_ambient_music(self)
 	if not RunState.ensure_loaded():
@@ -37,9 +47,19 @@ func _has_run_battle_save() -> bool:
 
 func _build_ui() -> void:
 	var bg: ColorRect = ColorRect.new()
-	bg.color = Color(0.045, 0.04, 0.05, 1.0)
+	bg.color = Color(0.035, 0.03, 0.028, 1.0)
 	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(bg)
+	var art_path: String = "res://assets/environments/forest_ruins_arena.png"
+	if ResourceLoader.exists(art_path):
+		var art: TextureRect = TextureRect.new()
+		art.texture = load(art_path)
+		art.set_anchors_preset(Control.PRESET_FULL_RECT)
+		art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		art.modulate = Color(0.30, 0.28, 0.30, 1.0)
+		art.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		add_child(art)
 
 	var margin: MarginContainer = MarginContainer.new()
 	margin.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -56,13 +76,15 @@ func _build_ui() -> void:
 	root_v.add_child(top)
 	_title_label = Label.new()
 	_title_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_title_label.add_theme_font_size_override("font_size", 22)
-	_title_label.add_theme_color_override("font_color", Color(0.98, 0.84, 0.45))
+	_title_label.add_theme_font_size_override("font_size", 28)
+	_title_label.add_theme_font_override("font", MenuStyle.display_font(2))
+	_title_label.add_theme_color_override("font_color", Color(0.97, 0.82, 0.48))
 	top.add_child(_title_label)
 	var btn_home: Button = Button.new()
 	btn_home.name = "BtnHome"
-	btn_home.text = "🏠 В меню (похід збережено)"
-	btn_home.custom_minimum_size = Vector2(0, 52)
+	btn_home.text = "В меню  ·  похід збережено"
+	MenuStyle.style_quiet(btn_home, 16, true)
+	btn_home.custom_minimum_size = Vector2(240, 48)
 	btn_home.pressed.connect(_go_menu)
 	top.add_child(btn_home)
 
@@ -74,16 +96,32 @@ func _build_ui() -> void:
 	# Army panel
 	var army_panel: PanelContainer = PanelContainer.new()
 	army_panel.custom_minimum_size = Vector2(300, 0)
+	army_panel.add_theme_stylebox_override("panel", _panel_style())
 	body.add_child(army_panel)
 	var army_scroll: ScrollContainer = ScrollContainer.new()
 	army_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	army_panel.add_child(army_scroll)
+	var army_v: VBoxContainer = VBoxContainer.new()
+	army_v.add_theme_constant_override("separation", 6)
+	army_scroll.add_child(army_v)
+	_army_portrait = TextureRect.new()
+	_army_portrait.custom_minimum_size = Vector2(0, 110)
+	_army_portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_army_portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	army_v.add_child(_army_portrait)
+	_army_name = Label.new()
+	_army_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_army_name.add_theme_font_override("font", MenuStyle.display_font(1))
+	_army_name.add_theme_font_size_override("font_size", 22)
+	_army_name.add_theme_color_override("font_color", Color(0.97, 0.82, 0.48))
+	army_v.add_child(_army_name)
+	army_v.add_child(MenuStyle.fade_line(260.0, 0.6))
 	_army_label = Label.new()
 	_army_label.name = "ArmyLabel"
 	_army_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_army_label.custom_minimum_size = Vector2(260, 0)
 	_army_label.add_theme_font_size_override("font_size", 16)
-	army_scroll.add_child(_army_label)
+	army_v.add_child(_army_label)
 
 	# Map: floors stacked so that floor 1 is at the bottom and the Boss at the top.
 	_map_scroll = ScrollContainer.new()
@@ -122,6 +160,7 @@ func _refresh() -> void:
 		_title_label.tooltip_text = str(wk.get("rule_desc", ""))
 	_refresh_army()
 	_rebuild_floors()
+	_place_hero.call_deferred()
 	_camp_overlay.visible = false
 	if not RunState.is_active():
 		_show_result()
@@ -140,7 +179,9 @@ func _refresh_army() -> void:
 	var build: Dictionary = RunState.data.get("build", {})
 	var hero: Dictionary = loader.get_hero(str(build.get("heroId", "")))
 	var lines: Array[String] = []
-	lines.append("👑 %s" % str(hero.get("name", "Герой")))
+	var hp: String = "res://assets/heroes/%s.png" % str(build.get("heroId", ""))
+	_army_portrait.texture = load(hp) if ResourceLoader.exists(hp) else null
+	_army_name.text = str(hero.get("name", "Герой"))
 	lines.append("💰 Золото походу: %d" % RunState.gold())
 	var art: Dictionary = loader.get_artifact_set(str(build.get("artifactSetId", "")))
 	if not art.is_empty():
@@ -173,7 +214,7 @@ func _refresh_army() -> void:
 		else:
 			lines.append("%s ×%d" % [nm, cur])
 	lines.append("")
-	lines.append("Загиблі не повертаються самі. Після кожного Стража чекає Табір: лікування, найм за золото і зміна героя.")
+	lines.append("Загиблі не повертаються самі. Після кожного Стража чекає Табір.")
 	_army_label.text = "\n".join(lines)
 
 
@@ -185,13 +226,15 @@ func _rebuild_floors() -> void:
 		var layout: Dictionary = RunState.FLOOR_LAYOUT[f]
 		var panel: PanelContainer = PanelContainer.new()
 		panel.name = "Floor%d" % (f + 1)
+		panel.add_theme_stylebox_override("panel", _panel_style(f == int(RunState.data.get("floor", 0))))
 		_floors_box.add_child(panel)
 		var v: VBoxContainer = VBoxContainer.new()
 		v.add_theme_constant_override("separation", 10)
 		panel.add_child(v)
 		var hdr: Label = Label.new()
-		hdr.text = "%s %s — %s" % [str(layout["medal"]), str(layout["name"]), str(layout["difficulty"])]
-		hdr.add_theme_font_size_override("font_size", 18)
+		hdr.text = "%s %s · %s" % [str(layout["medal"]), str(layout["name"]), str(layout["difficulty"])]
+		hdr.add_theme_font_override("font", MenuStyle.item_font())
+		hdr.add_theme_font_size_override("font_size", 20)
 		hdr.add_theme_color_override("font_color", Color(0.96, 0.82, 0.42))
 		v.add_child(hdr)
 		var steps: Array = RunState.steps_on_floor(f)
@@ -227,15 +270,46 @@ func _make_node_button(node: Dictionary) -> Button:
 		]
 	else:
 		b.text = "%s%s\n%s" % [mark, RunState.node_title(node), _event_hint(str(node.get("kind", "")))]
-	b.add_theme_font_size_override("font_size", 14)
+	MenuStyle.style_card(b, _kind_color(str(node.get("kind", "battle"))), 15, NODE_MIN_SIZE.y)
+	b.alignment = HORIZONTAL_ALIGNMENT_CENTER
 	b.disabled = not (st == "available" or st == "fighting") or RunState.is_map_blocked()
-	if st == "skipped" or st == "locked":
+	if st == "available" or st == "fighting":
+		# The way on: a gold frame all round.
+		var on: StyleBoxFlat = (b.get_theme_stylebox("normal") as StyleBoxFlat).duplicate() as StyleBoxFlat
+		on.set_border_width_all(2)
+		on.border_width_left = 4
+		on.border_color = Color(0.97, 0.80, 0.42)
+		on.bg_color = Color(0.17, 0.13, 0.09, 0.95)
+		b.add_theme_stylebox_override("normal", on)
+		b.add_theme_stylebox_override("disabled", on)
+	elif st == "done":
+		b.modulate = Color(0.78, 0.76, 0.72, 0.85)
+	elif st == "skipped" or st == "locked" or st == "lost":
 		b.modulate = Color(0.62, 0.62, 0.66, 0.75 if st == "locked" else 0.45)
-	elif st == "available" or st == "fighting":
-		b.modulate = Color(1.1, 1.05, 0.9)
 	b.pressed.connect(_on_node_pressed.bind(nid))
 	_node_buttons[nid] = b
 	return b
+
+
+func _kind_color(kind: String) -> Color:
+	match kind:
+		"guard": return Color(0.90, 0.55, 0.20)
+		"boss": return Color(0.86, 0.20, 0.18)
+		"altar": return Color(0.62, 0.48, 0.90)
+		"treasury": return Color(0.95, 0.78, 0.30)
+		"riddle": return Color(0.35, 0.72, 0.72)
+	return Color(0.72, 0.30, 0.24)
+
+
+func _panel_style(highlight: bool = false) -> StyleBoxFlat:
+	var sb: StyleBoxFlat = StyleBoxFlat.new()
+	sb.bg_color = Color(0.05, 0.042, 0.035, 0.86)
+	sb.border_color = Color(0.80, 0.63, 0.30, 0.75) if highlight else Color(0.55, 0.45, 0.26, 0.35)
+	sb.set_border_width_all(1)
+	sb.set_corner_radius_all(6)
+	for side in ["left", "right", "top", "bottom"]:
+		sb.set("content_margin_" + side, 14)
+	return sb
 
 
 func _event_hint(kind: String) -> String:
@@ -273,6 +347,10 @@ func _on_node_pressed(node_id: String) -> void:
 		BattleSave.pending_resume = BattleSave.load_save()
 		get_tree().change_scene_to_file("res://scenes/battle/BattleScene.tscn")
 		return
+	if _hero_running:
+		return
+	if _anim_enabled() and _hero_token != null and _node_buttons.has(node_id):
+		await _run_hero_to(node_id)
 	var node: Dictionary = RunState.find_node(node_id)
 	if not RunState.is_battle_kind(str(node.get("kind", ""))):
 		var msg: String = RunState.visit_event(node_id)
@@ -319,6 +397,7 @@ func _show_result() -> void:
 	_result_overlay.add_child(center)
 	var card: PanelContainer = PanelContainer.new()
 	card.custom_minimum_size = Vector2(520, 0)
+	card.add_theme_stylebox_override("panel", _card_style())
 	center.add_child(card)
 	var v: VBoxContainer = VBoxContainer.new()
 	v.add_theme_constant_override("separation", 14)
@@ -327,8 +406,9 @@ func _show_result() -> void:
 	var title: Label = Label.new()
 	title.name = "ResultTitle"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.add_theme_font_size_override("font_size", 26)
-	title.text = "🏆 ЛАБІРИНТ ПРОЙДЕНО!" if won_run else "💀 ПОХІД ЗАВЕРШЕНО"
+	title.add_theme_font_size_override("font_size", 40)
+	title.add_theme_font_override("font", MenuStyle.display_font(2))
+	title.text = "Лабіринт пройдено" if won_run else "Похід завершено"
 	title.add_theme_color_override("font_color", Color(1.0, 0.9, 0.45) if won_run else Color(1.0, 0.5, 0.45))
 	v.add_child(title)
 	var medals: Array[String] = []
@@ -368,8 +448,9 @@ func _show_result() -> void:
 		v.add_child(share)
 	var btn: Button = Button.new()
 	btn.name = "BtnFinishRun"
-	btn.text = "✅ Завершити похід"
-	btn.custom_minimum_size = Vector2(0, 56)
+	btn.text = "Завершити похід"
+	MenuStyle.style_primary(btn, 22)
+	btn.alignment = HORIZONTAL_ALIGNMENT_CENTER
 	btn.pressed.connect(func() -> void:
 		RunState.clear()
 		_go_menu()
@@ -379,7 +460,11 @@ func _show_result() -> void:
 
 
 ## A centered card on an overlay, returns the VBox to fill.
+var _overlay_w: float = 600.0
+
+
 func _overlay_card(overlay: ColorRect, width: float) -> VBoxContainer:
+	_overlay_w = width
 	for c in overlay.get_children():
 		c.queue_free()
 	var center: CenterContainer = CenterContainer.new()
@@ -387,17 +472,44 @@ func _overlay_card(overlay: ColorRect, width: float) -> VBoxContainer:
 	overlay.add_child(center)
 	var card: PanelContainer = PanelContainer.new()
 	card.custom_minimum_size = Vector2(width, 0)
+	card.add_theme_stylebox_override("panel", _card_style())
 	center.add_child(card)
 	var scroll: ScrollContainer = ScrollContainer.new()
-	scroll.custom_minimum_size = Vector2(width - 20, mini(600, int(get_viewport_rect().size.y) - 70))
+	scroll.custom_minimum_size = Vector2(width - 20, 120)
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	card.add_child(scroll)
 	var v: VBoxContainer = VBoxContainer.new()
 	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	v.custom_minimum_size.x = width - 56.0
 	v.add_theme_constant_override("separation", 10)
 	scroll.add_child(v)
 	overlay.visible = true
+	_fit_overlay.call_deferred(scroll, v)
 	return v
+
+
+## The card is as tall as what it holds, up to the screen; only then it scrolls.
+func _fit_overlay(scroll: ScrollContainer, v: VBoxContainer) -> void:
+	if not is_instance_valid(scroll) or not is_instance_valid(v):
+		return
+	var max_h: float = get_viewport_rect().size.y - 90.0
+	scroll.custom_minimum_size.y = minf(max_h, v.get_combined_minimum_size().y + 4.0)
+
+
+func _card_style() -> StyleBoxFlat:
+	var sb: StyleBoxFlat = StyleBoxFlat.new()
+	sb.bg_color = Color(0.06, 0.05, 0.042, 0.97)
+	sb.border_color = Color(0.80, 0.63, 0.30, 0.9)
+	sb.set_border_width_all(1)
+	sb.border_width_top = 3
+	sb.set_corner_radius_all(6)
+	sb.content_margin_left = 24
+	sb.content_margin_right = 16
+	sb.content_margin_top = 18
+	sb.content_margin_bottom = 18
+	sb.shadow_color = Color(0, 0, 0, 0.6)
+	sb.shadow_size = 18
+	return sb
 
 
 func _title(v: VBoxContainer, text: String, color: Color = Color(1.0, 0.82, 0.42)) -> void:
@@ -405,9 +517,14 @@ func _title(v: VBoxContainer, text: String, color: Color = Color(1.0, 0.82, 0.42
 	t.text = text
 	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	t.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	t.add_theme_font_size_override("font_size", 22)
+	t.custom_minimum_size.x = _overlay_w - 60.0
+	t.add_theme_font_size_override("font_size", 26)
+	t.add_theme_font_override("font", MenuStyle.display_font(1))
 	t.add_theme_color_override("font_color", color)
 	v.add_child(t)
+	var line: TextureRect = MenuStyle.fade_line(400.0, 0.5)
+	line.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	v.add_child(line)
 
 
 func _text(v: VBoxContainer, text: String) -> Label:
@@ -415,6 +532,7 @@ func _text(v: VBoxContainer, text: String) -> Label:
 	l.text = text
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.custom_minimum_size.x = _overlay_w - 60.0
 	v.add_child(l)
 	return l
 
@@ -425,6 +543,8 @@ func _button(v: VBoxContainer, name_s: String, text: String, cb: Callable, h: fl
 	b.text = text
 	b.custom_minimum_size = Vector2(0, h)
 	b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	MenuStyle.style_card(b, Color(0.86, 0.66, 0.30), 17, h)
+	b.custom_minimum_size.x = _overlay_w - 60.0
 	b.pressed.connect(cb)
 	v.add_child(b)
 	return b
@@ -469,8 +589,8 @@ func _on_riddle(risky: bool) -> void:
 ## Camp after a Guardian: one healing choice, hiring for run gold, one hero swap, then onward.
 func _show_camp() -> void:
 	var v: VBoxContainer = _overlay_card(_camp_overlay, 660)
-	_title(v, "🔥 ТАБІР — відпочинок перед наступним поверхом")
-	_text(v, "💰 Золото походу: %d" % RunState.gold())
+	_title(v, "🔥 Табір")
+	_text(v, "Відпочинок перед наступним поверхом. 💰 Золото походу: %d" % RunState.gold())
 
 	var healed: bool = bool(RunState.data.get("camp_healed", false))
 	if RunState.weekly_rule() == "no_heal":
@@ -591,3 +711,126 @@ func _unhandled_input(event: InputEvent) -> void:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST and is_inside_tree():
 		_go_menu()
+
+
+# ───────────────────────── the hero on the map ─────────────────────────
+
+func _anim_enabled() -> bool:
+	return force_animations or not MatchState.is_automated_test_runner(get_tree())
+
+
+## The node where the hero stands: the last node visited, "" before the first one.
+func _current_anchor() -> String:
+	var hist: Array = RunState.data.get("history", []) as Array
+	for i in range(hist.size() - 1, -1, -1):
+		var nid: String = str((hist[i] as Dictionary).get("node", ""))
+		if _node_buttons.has(nid):
+			return nid
+	var cur: String = str(RunState.data.get("current_node", ""))
+	return cur if _node_buttons.has(cur) else ""
+
+
+func _ensure_hero_token() -> void:
+	if _hero_token != null:
+		return
+	var build: Dictionary = RunState.data.get("build", {})
+	var hero: Dictionary = loader.get_hero(str(build.get("heroId", "")))
+	var tex_path: String = "res://assets/heroes/sprites/%s_idle.png" % str(hero.get("faction", "humans"))
+	if not ResourceLoader.exists(tex_path):
+		tex_path = "res://assets/heroes/%s.png" % str(build.get("heroId", ""))
+	_hero_token = Control.new()
+	_hero_token.name = "HeroToken"
+	_hero_token.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hero_token.size = Vector2(96, 104)
+	add_child(_hero_token)
+	var shadow: Panel = Panel.new()
+	var ssb: StyleBoxFlat = StyleBoxFlat.new()
+	ssb.bg_color = Color(0, 0, 0, 0.45)
+	ssb.set_corner_radius_all(20)
+	shadow.add_theme_stylebox_override("panel", ssb)
+	shadow.position = Vector2(20, 92)
+	shadow.size = Vector2(56, 12)
+	shadow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hero_token.add_child(shadow)
+	_hero_sprite = TextureRect.new()
+	if ResourceLoader.exists(tex_path):
+		_hero_sprite.texture = load(tex_path)
+	_hero_sprite.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_hero_sprite.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_hero_sprite.size = Vector2(96, 96)
+	_hero_sprite.pivot_offset = Vector2(48, 96)
+	_hero_sprite.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hero_token.add_child(_hero_sprite)
+	_hero_dust = CPUParticles2D.new()
+	_hero_dust.position = Vector2(48, 98)
+	_hero_dust.emitting = false
+	_hero_dust.amount = 14
+	_hero_dust.lifetime = 0.5
+	_hero_dust.direction = Vector2(0, -1)
+	_hero_dust.spread = 70.0
+	_hero_dust.gravity = Vector2(0, 30)
+	_hero_dust.initial_velocity_min = 18.0
+	_hero_dust.initial_velocity_max = 40.0
+	_hero_dust.scale_amount_min = 2.0
+	_hero_dust.scale_amount_max = 4.0
+	_hero_dust.color = Color(0.75, 0.66, 0.50, 0.55)
+	_hero_token.add_child(_hero_dust)
+
+
+## Where the hero stands for a node: at the left edge of its card, feet on its bottom line.
+func _stand_pos(node_id: String) -> Vector2:
+	var b: Button = _node_buttons.get(node_id) as Button
+	if b != null and is_instance_valid(b):
+		var r: Rect2 = b.get_global_rect()
+		return r.position + Vector2(-58.0, r.size.y - 100.0)
+	# The entrance: under the bottom of the map.
+	var mr: Rect2 = _map_scroll.get_global_rect()
+	var first: Array = RunState.available_nodes()
+	var fx: float = mr.position.x + mr.size.x * 0.5
+	if not first.is_empty() and _node_buttons.has(str((first[0] as Dictionary).get("id", ""))):
+		fx = (_node_buttons[str((first[0] as Dictionary)["id"])] as Button).get_global_rect().position.x - 58.0
+	return Vector2(fx, mr.end.y - 104.0)
+
+
+func _process(delta: float) -> void:
+	if _hero_token == null or _map_scroll == null:
+		return
+	if _hero_running:
+		_run_t += delta
+		_hero_sprite.position.y = -absf(sin(_run_t * 16.0)) * 10.0
+		_hero_sprite.rotation = sin(_run_t * 16.0) * 0.07
+		return
+	_run_t += delta
+	_hero_sprite.position.y = sin(_run_t * 2.2) * 1.5
+	_hero_sprite.rotation = 0.0
+	_hero_token.global_position = _stand_pos(_hero_anchor_id)
+	var mr: Rect2 = _map_scroll.get_global_rect().grow(20.0)
+	_hero_token.visible = mr.has_point(_hero_token.global_position + Vector2(48, 96)) and not _camp_overlay.visible and not _result_overlay.visible
+
+
+func _place_hero() -> void:
+	_ensure_hero_token()
+	_hero_anchor_id = _current_anchor()
+	move_child(_hero_token, _camp_overlay.get_index())
+
+
+## Runs the hero from where he stands to the chosen node, with bouncing steps and dust.
+func _run_hero_to(node_id: String) -> void:
+	_hero_running = true
+	var b: Button = _node_buttons.get(node_id) as Button
+	if b != null:
+		_map_scroll.ensure_control_visible(b)
+		await get_tree().process_frame
+	var from: Vector2 = _hero_token.global_position
+	var to: Vector2 = _stand_pos(node_id)
+	_hero_sprite.flip_h = to.x < from.x - 4.0
+	_hero_dust.emitting = true
+	SoundFX.play(self, "step", -6.0)
+	var dur: float = clampf(from.distance_to(to) / 420.0, 0.45, 1.3)
+	var tw: Tween = create_tween()
+	tw.tween_property(_hero_token, "global_position", to, dur).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	await tw.finished
+	_hero_dust.emitting = false
+	_hero_anchor_id = node_id
+	_hero_running = false
+	_hero_sprite.flip_h = false
