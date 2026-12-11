@@ -40,6 +40,8 @@ func _ready() -> void:
 		UIFx.change_scene(get_tree(), "res://scenes/menus/MainMenu.tscn")
 	)
 	$Margin/VBox/TopBar/BtnAuto.pressed.connect(_on_auto_draft)
+	if MatchState.mode == "run":
+		$Margin/VBox/TopBar/BtnAuto.text = "🎲 Випадковий герой"
 	btn_reroll.pressed.connect(_on_reroll_hero)
 	btn_next.pressed.connect(_on_next_pressed)
 
@@ -156,6 +158,9 @@ func _render_step() -> void:
 	btn_reroll.text = "🎲 Переролити (%d)" % rerolls_left
 	btn_reroll.disabled = (rerolls_left <= 0)
 
+	# In a run the strip previews the hero's own army (there is no unit draft).
+	if MatchState.mode == "run" and step == 0 and not selected_hero.is_empty():
+		picked_army = (RunState.make_run_build(selected_hero, loader)["army"] as Array).duplicate(true)
 	# Update visual bottom army strip (Hero square + 7 T1-T7 unit squares + spell squares!)
 	_rebuild_army_strip()
 
@@ -168,11 +173,14 @@ func _render_step() -> void:
 				str(md.get("icon", "📅")), str(md.get("name", "")), str(md.get("desc", "")),
 				str(MatchState.daily_challenge.get("enemy_hero_name", "ШІ"))
 			]
+		elif MatchState.mode == "run":
+			title_label.text = "🗺️ Похід Лабіринтом — обери героя"
+			hint_label.text = "Армія — загони замку героя: вирушаєш з двома, решта приєднуються після перемог. Закляття, таланти й артефакти здобуваєш у дорозі."
 		else:
 			title_label.text = "%s — Крок 1: Обери Героя" % p_tag
 			hint_label.text = "Обери 1 із 3 героїв (кожний дає стартові стати та фірмове закляття)"
 		btn_next.visible = true
-		btn_next.text = "⚔️ Пік Армії T1–T7 →"
+		btn_next.text = "🗺️ У ПОХІД!" if MatchState.mode == "run" else "⚔️ Пік Армії T1–T7 →"
 		btn_next.disabled = selected_hero.is_empty()
 
 		for h in hero_options:
@@ -583,6 +591,9 @@ func _rebuild_army_strip() -> void:
 
 
 func _on_next_pressed() -> void:
+	if MatchState.mode == "run" and step == 0:
+		_start_run(_run_build_for(selected_hero)) # no draft in a run: hero only
+		return
 	if step < 10:
 		step += 1
 		_render_step()
@@ -591,10 +602,10 @@ func _on_next_pressed() -> void:
 
 
 func _on_auto_draft() -> void:
-	var build := MatchState.create_auto_build(loader)
 	if MatchState.mode == "run":
-		_start_run(build)
+		_start_run(_run_build_for(selected_hero if not selected_hero.is_empty() else hero_options[randi() % hero_options.size()]))
 		return
+	var build := MatchState.create_auto_build(loader)
 	if MatchState.mode != "hotseat":
 		MatchState.mode = "ai"
 	if current_player == 0:
@@ -645,7 +656,17 @@ func _finalize_player_build() -> void:
 		UIFx.change_scene(get_tree(), "res://scenes/battle/BattleScene.tscn")
 
 
-## «Похід Лабіринтом»: the drafted army starts a new run instead of a single battle.
+## The run build of a hero; a weekly challenge gives everyone the same one.
+func _run_build_for(hero: Dictionary) -> Dictionary:
+	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	if not MatchState.run_weekly.is_empty():
+		rng.seed = int(MatchState.run_weekly.get("seed", 1)) + hash(str(hero.get("id", "")))
+	else:
+		rng.randomize()
+	return RunState.make_run_build(hero, loader, rng)
+
+
+## «Похід Лабіринтом»: the hero's army starts a new run instead of a single battle.
 func _start_run(build: Dictionary) -> void:
 	RunState.clear()
 	if str((BattleSave.load_save().get("match", {}) as Dictionary).get("mode", "")) == "run":

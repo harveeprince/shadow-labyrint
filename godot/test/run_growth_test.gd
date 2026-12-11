@@ -126,3 +126,18 @@ func test_tactics_is_never_taken_into_a_run_but_can_be_won() -> void:
 	assert_bool(RunState.filter_run_talents(loader.raw_data["talents"]).any(func(t): return str(t["id"]) == "tactics")).is_false()
 	RunState.apply_option({ "type": "talent", "talentId": "tactics" })
 	assert_array((RunState.data["build"] as Dictionary)["talentIds"]).contains(["tactics"])
+
+
+func test_run_build_is_the_heros_own_faction_without_draft() -> void:
+	var hero: Dictionary = loader.raw_data["heroes"][0]
+	var rng := RandomNumberGenerator.new(); rng.seed = 9
+	var b: Dictionary = RunState.make_run_build(hero, loader, rng)
+	assert_int((b["army"] as Array).size()).is_equal(7)
+	for s_v in (b["army"] as Array):
+		var u: Dictionary = loader.get_unit(str(s_v["unitId"]))
+		assert_str(str(u["faction"])).is_equal(str(hero["faction"]))
+		assert_int(int(s_v["count"])).is_equal(int(u["baseStack"]))
+	assert_str(str(b["spellIds"][0])).is_equal(str(hero["signatureSpell"]))
+	assert_int((b["spellIds"] as Array).size()).is_equal(1 + RunState.RUN_START_SPELLS)
+	assert_array(b["talentIds"]).is_empty()
+	assert_str(str(b["artifactSetId"])).is_equal("")

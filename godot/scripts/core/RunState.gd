@@ -31,7 +31,7 @@ const JOIN_SHARE: float = 0.6
 ## ~40% at the Guardians, ~50% at the Boss. A human beats the AI, so this is the "fair" line.
 ## The real balance pass comes at the end, as agreed.
 const ENEMY_TIERS: Array[int] = [2, 3, 4, 5, 6, 7, 7]
-const ENEMY_POWER: Array[float] = [0.50, 0.46, 0.42, 0.46, 0.48, 0.50, 0.60]
+const ENEMY_POWER: Array[float] = [0.46, 0.40, 0.38, 0.44, 0.48, 0.48, 0.56]
 ## Talents nobody takes into a run: they can only be won on the way (fair for everyone).
 const RUN_REWARD_ONLY_TALENTS: Array[String] = ["tactics"]
 ## Gold left when the run ends turns into Glory: 1 Glory for every GOLD_PER_GLORY gold.
@@ -117,6 +117,52 @@ static func start_new_run(player_build: Dictionary, loader: DataLoader, run_seed
 	save()
 	ProgressionSystem.record_run_started()
 	return data
+
+
+## «Похід» has no draft: the player only picks a hero. The army is the hero's own faction,
+## one stack per tier at full baseStack (only the first start_stacks set out, the rest join
+## later); the spellbook is the hero's signature spell plus RUN_START_SPELLS unlocked spells.
+## Talents and artifact sets are won on the way.
+const RUN_START_SPELLS: int = 2
+
+static func make_run_build(hero: Dictionary, loader: DataLoader, rng: RandomNumberGenerator = null) -> Dictionary:
+	if rng == null:
+		rng = RandomNumberGenerator.new()
+		rng.randomize()
+	var faction: String = str(hero.get("faction", ""))
+	var army: Array = []
+	for tier in range(1, 8):
+		var options: Array = []
+		for u_v in (loader.raw_data.get("units", []) as Array):
+			var u: Dictionary = u_v as Dictionary
+			if int(u.get("tier", 0)) == tier and str(u.get("faction", "")) == faction:
+				options.append(u)
+		if options.is_empty():
+			continue
+		var chosen: Dictionary = options[rng.randi() % options.size()]
+		army.append({ "unitId": str(chosen.get("id", "")), "count": maxi(1, int(chosen.get("baseStack", 5))) })
+	var spell_ids: Array = []
+	var sig: String = str(hero.get("signatureSpell", ""))
+	if sig != "":
+		spell_ids.append(sig)
+	var prof: Dictionary = ProgressionSystem.load_profile()
+	var pool: Array = []
+	for sp_v in (loader.raw_data.get("spells", []) as Array):
+		var sid: String = str((sp_v as Dictionary).get("id", ""))
+		if sid != sig and ProgressionSystem.is_unlocked("spell", sid, prof):
+			pool.append(sid)
+	_shuffle(pool, rng)
+	for sid in pool.slice(0, RUN_START_SPELLS):
+		spell_ids.append(sid)
+	var hid: String = str(hero.get("id", ""))
+	return {
+		"heroId": hid,
+		"army": army,
+		"spellIds": spell_ids,
+		"artifactSetId": "",
+		"talentIds": [],
+		"useAltPassive": ProgressionSystem.get_hero_prefers_alt_passive(hid),
+	}
 
 
 static func is_active() -> bool:
