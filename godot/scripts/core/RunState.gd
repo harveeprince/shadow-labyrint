@@ -32,6 +32,8 @@ const JOIN_SHARE: float = 0.6
 ## The real balance pass comes at the end, as agreed.
 const ENEMY_TIERS: Array[int] = [2, 3, 4, 5, 6, 7, 7]
 const ENEMY_POWER: Array[float] = [0.50, 0.46, 0.42, 0.46, 0.48, 0.50, 0.60]
+## Talents nobody takes into a run: they can only be won on the way (fair for everyone).
+const RUN_REWARD_ONLY_TALENTS: Array[String] = ["tactics"]
 ## Gold left when the run ends turns into Glory: 1 Glory for every GOLD_PER_GLORY gold.
 const GOLD_PER_GLORY: int = 5
 ## Camp after a floor's Guardian: share of the fallen that comes back with "heal all".
@@ -84,6 +86,11 @@ static func start_new_run(player_build: Dictionary, loader: DataLoader, run_seed
 	var reserve: Array = planned.slice(start_stacks)
 	var build: Dictionary = player_build.duplicate(true)
 	build["army"] = army
+	var start_talents: Array = []
+	for tid_v in (build.get("talentIds", []) as Array):
+		if not RUN_REWARD_ONLY_TALENTS.has(str(tid_v)):
+			start_talents.append(str(tid_v))
+	build["talentIds"] = start_talents
 	data = {
 		"version": VERSION,
 		"seed": run_seed,
@@ -805,6 +812,15 @@ static func join_next_stack() -> Dictionary:
 	(data["start_army"] as Array).append({ "unitId": str(slot["unitId"]), "count": full })
 	add_units(str(slot["unitId"]), n)
 	return { "unitId": str(slot["unitId"]), "count": n, "full": full }
+
+
+## The draft of a run leaves out RUN_REWARD_ONLY_TALENTS.
+static func filter_run_talents(pool: Array) -> Array:
+	var out: Array = []
+	for t_v in pool:
+		if not RUN_REWARD_ONLY_TALENTS.has(str((t_v as Dictionary).get("id", ""))):
+			out.append(t_v)
+	return out
 
 
 static func reserve() -> Array:

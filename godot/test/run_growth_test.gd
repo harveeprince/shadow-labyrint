@@ -105,3 +105,24 @@ func test_gold_left_turns_into_glory_once() -> void:
 	assert_int(RunState.convert_gold_to_glory()).is_equal(24)
 	var after_g: int = int(ProgressionSystem.load_profile().get("glory_xp", 0))
 	assert_int(after_g - before).is_equal(24)
+
+
+func test_tactics_talent_widens_deployment_only() -> void:
+	var b: Dictionary = _build()
+	b["talentIds"] = []
+	var plain: Dictionary = MatchState.resolve_build_stats(b, loader)
+	b["talentIds"] = ["tactics"]
+	var tac: Dictionary = MatchState.resolve_build_stats(b, loader)
+	assert_int(int(plain["deploy_cols"])).is_equal(2)
+	assert_int(int(tac["deploy_cols"])).is_equal(4)
+	assert_int(int(tac["speed"])).is_equal(int(plain["speed"])) # no hidden speed bonus any more
+
+
+func test_tactics_is_never_taken_into_a_run_but_can_be_won() -> void:
+	var b: Dictionary = _build()
+	b["talentIds"] = ["tactics", "luck"]
+	RunState.start_new_run(b, loader, 505)
+	assert_array((RunState.data["build"] as Dictionary)["talentIds"]).is_equal(["luck"])
+	assert_bool(RunState.filter_run_talents(loader.raw_data["talents"]).any(func(t): return str(t["id"]) == "tactics")).is_false()
+	RunState.apply_option({ "type": "talent", "talentId": "tactics" })
+	assert_array((RunState.data["build"] as Dictionary)["talentIds"]).contains(["tactics"])

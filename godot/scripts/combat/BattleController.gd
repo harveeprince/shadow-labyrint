@@ -873,8 +873,10 @@ func _enter_deploy_phase(side: int) -> void:
 	board.deploy_cells.clear()
 	board.active_cell = Vector2i(-1, -1)
 
-	var min_col: int = 0 if side == 0 else HexMath.COLS - 2
-	var max_col: int = 1 if side == 0 else HexMath.COLS - 1
+	# Talent «Тактика» widens the zone from 2 to 4 columns.
+	var cols: int = clampi(int((side_stats[side] as Dictionary).get("deploy_cols", 2)), 2, 4)
+	var min_col: int = 0 if side == 0 else HexMath.COLS - cols
+	var max_col: int = cols - 1 if side == 0 else HexMath.COLS - 1
 	for r in range(HexMath.ROWS):
 		for c in range(min_col, max_col + 1):
 			board.deploy_cells[Vector2i(c, r)] = true
@@ -884,6 +886,8 @@ func _enter_deploy_phase(side: int) -> void:
 	deploy_bar.visible = true
 	var p_label: String = hero_names[side]
 	deploy_label.text = "🛡️ Розстановка (%s): клікни юніта і перестав у жовту зону" % p_label
+	if cols > 2:
+		deploy_label.text += "  ⚡ Тактика: зона ширша"
 	btn_start_battle.text = "✅ Готово → Г2" if (MatchState.mode == "hotseat" and side == 0) else "⚔️ Почати бій!"
 	status_label.text = "Арена 11×9 | ФАЗА РОЗСТАНОВКИ: %s (колонки %d–%d)" % [p_label, min_col + 1, max_col + 1]
 	_set_log("🛡️ Клікни по своєму стеку, потім по жовтому гексу (або іншому стеку, щоб поміняти місцями).")
