@@ -425,12 +425,9 @@ func _load_textures() -> void:
 	if ResourceLoader.exists(idle_path):
 		_is_full_body = true
 		_tex_idle = load(idle_path)
-		var atk_p := "res://assets/units/%s_attack.png" % art_id
-		var hit_p := "res://assets/units/%s_hit.png" % art_id
-		var death_p := "res://assets/units/%s_death.png" % art_id
-		_tex_attack = load(atk_p) if ResourceLoader.exists(atk_p) else _tex_idle
-		_tex_hit = load(hit_p) if ResourceLoader.exists(hit_p) else _tex_idle
-		_tex_death = load(death_p) if ResourceLoader.exists(death_p) else _tex_idle
+		_tex_attack = _frame_or_idle("attack")
+		_tex_hit = _frame_or_idle("hit")
+		_tex_death = _frame_or_idle("death")
 
 		_tex_walk.clear()
 		for i in range(4):
@@ -442,6 +439,20 @@ func _load_textures() -> void:
 		var p := "res://assets/units/%s.png" % art_id
 		if ResourceLoader.exists(p):
 			_tex_idle = load(p)
+
+
+## One animation frame of art_id; an elite with its own art but a missing frame borrows the
+## base unit's frame, and the idle frame is the last resort.
+func _frame_or_idle(frame: String) -> Texture2D:
+	var p := "res://assets/units/%s_%s.png" % [art_id, frame]
+	if ResourceLoader.exists(p):
+		return load(p)
+	var base_art: String = str(def.get("baseId", ""))
+	if base_art != "" and base_art != art_id:
+		var bp := "res://assets/units/%s_%s.png" % [base_art, frame]
+		if ResourceLoader.exists(bp):
+			return load(bp)
+	return _tex_idle
 
 
 func _build_visuals() -> void:

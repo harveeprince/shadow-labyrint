@@ -47,6 +47,16 @@ func test_elite_is_stronger_and_uses_base_art() -> void:
 	assert_bool(bool(base.get("noMeleePenalty", false))).is_false()
 
 
+func test_elite_with_own_art_uses_it() -> void:
+	for base_id in ["bearded_devil", "drow_shadowblade"]:
+		var e: Dictionary = loader.get_unit(EliteUnits.elite_id(base_id))
+		assert_str(str(e["artId"])).is_equal(base_id + "_elite")
+		for fr in ["", "_idle", "_attack", "_hit", "_death"]:
+			assert_bool(ResourceLoader.exists("res://assets/units/%s_elite%s.png" % [base_id, fr])).is_true()
+		# The base unit keeps its own pictures.
+		assert_str(str(loader.get_unit(base_id).get("artId", base_id))).is_equal(base_id)
+
+
 func test_elites_never_in_draft_pool() -> void:
 	for u in (loader.raw_data["units"] as Array):
 		assert_bool(EliteUnits.is_elite(str(u["id"]))).is_false()
