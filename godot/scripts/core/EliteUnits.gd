@@ -3,7 +3,8 @@ extends RefCounted
 
 ## Elite versions of existing units («Похід Лабіринтом», plan step 4): not new creatures, but a
 ## stronger take on one of the 28 units: +1 attack, +1 defense, +10% HP, and one new property.
-## They use the base unit's pictures (artId) with a ★ by the stack number.
+## They use their own pictures (assets/units/<id>_elite*.png) when those exist, otherwise the
+## base unit's pictures (artId), with a ★ by the stack number.
 ## They are added to DataLoader.units_by_id only, not to raw_data.units, so the draft and the
 ## random enemy armies never pick them: they are found in a run (Guardian rewards, the Boss).
 
@@ -42,6 +43,14 @@ static func base_of(unit_id: String) -> String:
 	return unit_id.trim_suffix(SUFFIX) if is_elite(unit_id) else unit_id
 
 
+## Pictures to use for the elite version of base_id: its own art once the idle frame exists.
+static func art_id_for(base_id: String) -> String:
+	var own: String = elite_id(base_id)
+	if ResourceLoader.exists("res://assets/units/%s_idle.png" % own):
+		return own
+	return base_id
+
+
 ## Builds the elite unit definitions from the loaded base units.
 static func build_defs(units_by_id: Dictionary) -> Dictionary:
 	var out: Dictionary = {}
@@ -52,7 +61,7 @@ static func build_defs(units_by_id: Dictionary) -> Dictionary:
 		var spec: Dictionary = ELITES[base_id] as Dictionary
 		var d: Dictionary = base.duplicate(true)
 		d["id"] = elite_id(str(base_id))
-		d["artId"] = str(base_id)
+		d["artId"] = art_id_for(str(base_id))
 		d["baseId"] = str(base_id)
 		d["isElite"] = true
 		d["name"] = "%s ★" % str(base.get("name", base_id))

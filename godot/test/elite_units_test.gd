@@ -33,18 +33,31 @@ func test_eight_elites_two_per_faction() -> void:
 		assert_int(int(per_faction.get(f, 0))).is_equal(2)
 
 
-func test_elite_is_stronger_and_uses_base_art() -> void:
+func test_elite_is_stronger_and_uses_own_art() -> void:
 	var base: Dictionary = loader.get_unit("storm_archer")
 	var e: Dictionary = loader.get_unit("storm_archer_elite")
 	assert_int(int(e["attack"])).is_equal(int(base["attack"]) + 1)
 	assert_int(int(e["defense"])).is_equal(int(base["defense"]) + 1)
 	assert_int(int(e["hp"])).is_greater_equal(int(base["hp"]) + 1)
 	assert_bool(bool(e["noMeleePenalty"])).is_true()
-	assert_str(str(e["artId"])).is_equal("storm_archer")
+	assert_str(str(e["artId"])).is_equal("storm_archer_elite")
 	assert_str(str(e["name"])).ends_with("★")
 	assert_int(int(e["tier"])).is_equal(int(base["tier"]))
 	# The base unit itself is untouched.
 	assert_bool(bool(base.get("noMeleePenalty", false))).is_false()
+
+
+func test_elite_with_own_art_uses_it() -> void:
+	for base_id in ["bearded_devil", "drow_shadowblade"]:
+		var e: Dictionary = loader.get_unit(EliteUnits.elite_id(base_id))
+		assert_str(str(e["artId"])).is_equal(base_id + "_elite")
+		for fr in ["", "_idle", "_attack", "_hit", "_death"]:
+			assert_bool(ResourceLoader.exists("res://assets/units/%s_elite%s.png" % [base_id, fr])).is_true()
+		# The base unit keeps its own pictures.
+		assert_str(str(loader.get_unit(base_id).get("artId", base_id))).is_equal(base_id)
+	# Every elite now has its own art (a missing frame would come from the base unit).
+	for base_id in EliteUnits.ELITES.keys():
+		assert_str(str(loader.get_unit(EliteUnits.elite_id(str(base_id)))["artId"])).is_equal(str(base_id) + "_elite")
 
 
 func test_elites_never_in_draft_pool() -> void:
