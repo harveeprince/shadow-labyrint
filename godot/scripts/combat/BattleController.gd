@@ -849,6 +849,10 @@ func _start_battle() -> void:
 		board.obstacles[obs_v as Vector2i] = true
 	board.rune_hexes = (scenario["runes"] as Dictionary).duplicate()
 	board.hazards = (scenario.get("hazards", {}) as Dictionary).duplicate()
+	# First meeting with bog / thorns: a short tip (once per player).
+	for hz_v in board.hazards.values():
+		if str(hz_v) == "bog" or str(hz_v) == "thorns":
+			Hints.show_once.call_deferred(self, str(hz_v))
 	# Living map effects (fog, leaves, snow, sparks...): visual only
 	ArenaAmbience.spawn(self, sc_id, board, units_layer)
 	var obs_idx: int = 0
@@ -987,6 +991,8 @@ func _enter_deploy_phase(side: int) -> void:
 	deploy_label.text = "🛡️ Розстановка (%s): %s юніта і перестав у жовту зону" % [p_label, "торкнись" if _is_touch_device() else "клікни"]
 	if cols > 2:
 		deploy_label.text += "  ⚡ Тактика: зона ширша"
+		if side == 0:
+			Hints.show_once(self, "tactics")
 	btn_start_battle.text = "✅ Готово → Г2" if (MatchState.mode == "hotseat" and side == 0) else "⚔️ Почати бій!"
 	status_label.text = "Арена 11×9 | ФАЗА РОЗСТАНОВКИ: %s (колонки %d–%d)" % [p_label, min_col + 1, max_col + 1]
 	_set_log("🛡️ Клікни по своєму стеку, потім по жовтому гексу (або іншому стеку, щоб поміняти місцями).")

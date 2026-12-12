@@ -83,3 +83,34 @@ func test_start_rows_spread_evenly() -> void:
 		for i in range(1, n):
 			assert_bool(r[i] > r[i - 1]).is_true()
 		assert_bool(r[0] >= 1 and r[n - 1] <= 7).is_true()
+
+
+func test_run_resumes_mid_way_after_closing_the_game() -> void:
+	seed(6)
+	RunState.start_new_run(RunState.make_run_build(loader.raw_data["heroes"][2], loader), loader, 603)
+	var node: Dictionary = RunState.available_nodes()[0]
+	assert_bool(RunState.begin_node(str(node["id"]))).is_true()
+	RunState.finish_battle(true, RunState.army().duplicate(true))
+	RunState.apply_option({ "type": "artifact", "pieceId": "iron_bastion_shield" })
+	RunState.save() # choose_reward saves right after apply_option
+	var gold_before: int = RunState.gold()
+	var army_before: String = var_to_str(RunState.army())
+	RunState.data = {} # the game was closed
+	assert_bool(RunState.ensure_loaded()).is_true()
+	assert_bool(RunState.has_pending_reward()).is_true()
+	assert_int(RunState.gold()).is_equal(gold_before)
+	assert_str(var_to_str(RunState.army())).is_equal(army_before)
+	assert_int(RunState.reserve().size()).is_equal(4)
+	assert_array(RunState.worn_artifacts()).contains(["iron_bastion_shield"])
+	MatchState.reset()
+
+
+func test_hints_show_once() -> void:
+	var p: Dictionary = ProgressionSystem.load_profile()
+	p.erase("hints_seen")
+	ProgressionSystem.save_profile(p)
+	assert_bool(Hints.seen("bog")).is_false()
+	Hints.mark("bog")
+	assert_bool(Hints.seen("bog")).is_true()
+	for id in ["tactics", "artifact_sets", "bog", "thorns"]:
+		assert_bool(Hints.TEXTS.has(id)).is_true()
