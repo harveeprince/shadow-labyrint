@@ -17,6 +17,8 @@ extends Control
 var loader := DataLoader.new()
 var current_player: int = 0 # 0 = P1, 1 = P2 (hotseat)
 var step: int = 0
+var run_difficulty: String = "normal"
+var _diff_row: HBoxContainer = null
 var rerolls_left: int = 1
 
 var hero_options: Array = []
@@ -45,6 +47,8 @@ func _ready() -> void:
 	btn_reroll.pressed.connect(_on_reroll_hero)
 	btn_next.pressed.connect(_on_next_pressed)
 
+	if MatchState.mode == "run" and MatchState.run_weekly.is_empty():
+		_build_difficulty_row()
 	# Weekly challenge: the same draft offers for everyone this week.
 	if MatchState.mode == "run" and not MatchState.run_weekly.is_empty():
 		seed(int(MatchState.run_weekly.get("seed", 1)))
@@ -176,6 +180,8 @@ func _render_step() -> void:
 		elif MatchState.mode == "run":
 			title_label.text = "🗺️ Похід Лабіринтом — обери героя"
 			hint_label.text = "Армія — загони замку героя: вирушаєш з двома, решта приєднуються після перемог. Закляття, таланти й артефакти здобуваєш у дорозі."
+			if MatchState.run_weekly.is_empty():
+				hint_label.text += "\n%s %s: %s" % [str(RunState.DIFFICULTIES[run_difficulty]["icon"]), str(RunState.DIFFICULTIES[run_difficulty]["name"]), str(RunState.DIFFICULTIES[run_difficulty]["desc"])]
 		else:
 			title_label.text = "%s — Крок 1: Обери Героя" % p_tag
 			hint_label.text = "Обери 1 із 3 героїв (кожний дає стартові стати та фірмове закляття)"
@@ -656,6 +662,49 @@ func _finalize_player_build() -> void:
 		UIFx.change_scene(get_tree(), "res://scenes/battle/BattleScene.tscn")
 
 
+## Run difficulty buttons under the hint (Normal / Nightmare / Heroic; locked ones show why).
+func _build_difficulty_row() -> void:
+	_diff_row = HBoxContainer.new()
+	_diff_row.name = "DifficultyRow"
+	_diff_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	_diff_row.add_theme_constant_override("separation", 10)
+	hint_label.get_parent().add_child(_diff_row)
+	hint_label.get_parent().move_child(_diff_row, hint_label.get_index() + 1)
+	_refresh_difficulty_row()
+
+
+func _refresh_difficulty_row() -> void:
+	if _diff_row == null:
+		return
+	for c in _diff_row.get_children():
+		_diff_row.remove_child(c)
+		c.queue_free()
+	var prof: Dictionary = ProgressionSystem.load_profile()
+	for i in range(RunState.DIFFICULTY_ORDER.size()):
+		var key: String = RunState.DIFFICULTY_ORDER[i]
+		var d: Dictionary = RunState.DIFFICULTIES[key]
+		var open: bool = RunState.is_difficulty_unlocked(key, prof)
+		var b: Button = Button.new()
+		b.name = "BtnDiff_" + key
+		b.custom_minimum_size = Vector2(250, 58)
+		b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		if open:
+			b.text = "%s %s" % [str(d["icon"]), str(d["name"])]
+			b.tooltip_text = str(d["desc"])
+		else:
+			var prev: Dictionary = RunState.DIFFICULTIES[RunState.DIFFICULTY_ORDER[i - 1]]
+			b.text = "🔒 %s\nпройди «%s»" % [str(d["name"]), str(prev["name"])]
+			b.disabled = true
+		MenuStyle.style_card(b, Color(0.95, 0.80, 0.40) if key == run_difficulty else Color(0.55, 0.47, 0.34), 16, 58)
+		b.pressed.connect(func() -> void:
+			SoundFX.play(self, "click")
+			run_difficulty = key
+			_refresh_difficulty_row()
+			_render_step()
+		)
+		_diff_row.add_child(b)
+
+
 ## The run build of a hero; a weekly challenge gives everyone the same one.
 func _run_build_for(hero: Dictionary) -> Dictionary:
 	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
@@ -672,6 +721,6 @@ func _start_run(build: Dictionary) -> void:
 	if str((BattleSave.load_save().get("match", {}) as Dictionary).get("mode", "")) == "run":
 		BattleSave.clear() # an unfinished battle of the old run must not come back
 	MatchState.p1_build = build
-	RunState.start_new_run(build, loader, 0, MatchState.run_weekly)
+	RunState.start_new_run(build, loader, 0, MatchState.run_weekly, run_difficulty)
 	MatchState.run_weekly = {}
 	UIFx.change_scene(get_tree(), "res://scenes/run/RunMapScene.tscn")
