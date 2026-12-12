@@ -331,6 +331,21 @@ static func resolve_build_stats(build: Dictionary, loader: DataLoader) -> Dictio
 	# Artifact Set bonuses
 	var art_id: String = str(build.get("artifactSetId", ""))
 	var art_name: String = ""
+	var worn: Array = build.get("artifacts", []) as Array if typeof(build.get("artifacts", [])) == TYPE_ARRAY else []
+	if not worn.is_empty():
+		# A run build wears single pieces (ArtifactItems); complete sets add their set bonus.
+		var wb: Dictionary = ArtifactItems.bonus_of(worn, loader)
+		var names: Array[String] = []
+		for sp_v in ArtifactItems.set_progress(worn, loader):
+			names.append("%s %d/%d" % [str(sp_v["name"]), int(sp_v["have"]), int(sp_v["total"])])
+		art_name = ", ".join(names)
+		total_atk += int(wb.get("attack", 0))
+		total_def += int(wb.get("defense", 0))
+		total_sp += int(wb.get("spellPower", 0))
+		total_kn += int(wb.get("knowledge", 0))
+		total_speed += int(wb.get("speed", 0))
+		total_luck += int(wb.get("luck", 0))
+		total_resist += int(wb.get("magicResist", 0))
 	if art_id != "":
 		var art: Dictionary = loader.get_artifact_set(art_id)
 		art_name = str(art.get("name", ""))

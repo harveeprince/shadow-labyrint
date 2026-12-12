@@ -58,7 +58,7 @@ func test_locked_rewards_are_not_offered_on_level_one() -> void:
 			assert_bool(ProgressionSystem.SPELL_UNLOCKS.has(str(sp["spellId"]))).is_false()
 		var ar: Dictionary = RunState._artifact_option(loader, rng)
 		if not ar.is_empty():
-			assert_bool(ProgressionSystem.ARTIFACT_UNLOCKS.has(str(ar["artifactSetId"]))).is_false()
+			assert_bool(ProgressionSystem.ARTIFACT_UNLOCKS.has(str(ArtifactItems.get_piece(str(ar["pieceId"]), loader)["set"]))).is_false()
 		var tl: Dictionary = RunState._talent_option(loader, rng)
 		if not tl.is_empty():
 			assert_bool(ProgressionSystem.TALENT_UNLOCKS.has(str(tl["talentId"]))).is_false()

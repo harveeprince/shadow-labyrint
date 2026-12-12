@@ -315,8 +315,8 @@ func test_reward_options_apply() -> void:
 	assert_int(int(RunState.army()[2]["count"])).is_equal(before + 3)
 	RunState.apply_option({ "type": "gold", "amount": 25 })
 	assert_int(RunState.gold()).is_equal(25)
-	RunState.apply_option({ "type": "artifact", "artifactSetId": "titan_warlord" })
-	assert_str(str(RunState.data["build"]["artifactSetId"])).is_equal("titan_warlord")
+	RunState.apply_option({ "type": "artifact", "pieceId": "titan_warlord_head" })
+	assert_array(RunState.worn_artifacts()).contains(["titan_warlord_head"])
 
 
 func test_camp_hire_and_hero_swap() -> void:

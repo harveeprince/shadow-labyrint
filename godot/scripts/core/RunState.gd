@@ -160,6 +160,7 @@ static func make_run_build(hero: Dictionary, loader: DataLoader, rng: RandomNumb
 		"army": army,
 		"spellIds": spell_ids,
 		"artifactSetId": "",
+		"artifacts": [],                # single artifact pieces won on the way (ArtifactItems)
 		"talentIds": [],
 		"useAltPassive": ProgressionSystem.get_hero_prefers_alt_passive(hid),
 	}
@@ -743,17 +744,45 @@ static func _talent_option(loader: DataLoader, rng: RandomNumberGenerator) -> Di
 	return { "type": "talent", "talentId": str(pool[rng.randi() % pool.size()]) }
 
 
+## One artifact piece the hero does not wear yet, from the unlocked sets. Half the time it
+## continues a set the hero has started, so sets can be completed during a run.
 static func _artifact_option(loader: DataLoader, rng: RandomNumberGenerator) -> Dictionary:
-	var cur: String = str((data["build"] as Dictionary).get("artifactSetId", ""))
+	var worn: Array = worn_artifacts()
 	var prof: Dictionary = ProgressionSystem.load_profile()
+	var started: Dictionary = {}
+	for sp_v in ArtifactItems.set_progress(worn, loader):
+		started[str(sp_v["set"])] = true
 	var pool: Array = []
+	var pool_started: Array = []
 	for a_v in (loader.raw_data.get("artifactSets", []) as Array):
 		var aid: String = str((a_v as Dictionary).get("id", ""))
-		if aid != cur and ProgressionSystem.is_unlocked("artifact", aid, prof):
-			pool.append(aid)
+		if not ProgressionSystem.is_unlocked("artifact", aid, prof):
+			continue
+		for pid in ArtifactItems.set_piece_ids(aid, loader):
+			if worn.has(pid):
+				continue
+			pool.append(pid)
+			if started.has(aid):
+				pool_started.append(pid)
 	if pool.is_empty():
 		return {}
-	return { "type": "artifact", "artifactSetId": str(pool[rng.randi() % pool.size()]) }
+	var from: Array = pool_started if (not pool_started.is_empty() and rng.randf() < 0.5) else pool
+	return { "type": "artifact", "pieceId": str(from[rng.randi() % from.size()]) }
+
+
+## The pieces the hero wears. An older run that holds a whole set gets it as its 3 pieces.
+static func worn_artifacts() -> Array:
+	var build: Dictionary = data.get("build", {}) as Dictionary
+	if typeof(build.get("artifacts")) != TYPE_ARRAY:
+		build["artifacts"] = []
+	var worn: Array = build["artifacts"] as Array
+	var old_set: String = str(build.get("artifactSetId", ""))
+	if old_set != "":
+		for pid in ArtifactItems.set_piece_ids(old_set, loader_ref()):
+			if not worn.has(pid):
+				worn.append(pid)
+		build["artifactSetId"] = ""
+	return worn
 
 
 ## Text for a reward button.
@@ -778,10 +807,25 @@ static func describe_option(opt: Dictionary, loader: DataLoader) -> String:
 				str(base_u.get("icon", "")), str(base_u.get("name", "")), str(el.get("name", "")), str(spec.get("text", ""))
 			]
 		"artifact":
-			var a: Dictionary = loader.get_artifact_set(str(opt.get("artifactSetId", "")))
-			var cur: Dictionary = loader.get_artifact_set(str((data["build"] as Dictionary).get("artifactSetId", "")))
-			var swap: String = (" (замість «%s»)" % str(cur.get("name", ""))) if not cur.is_empty() else ""
-			return "🗡️ Набір артефактів: %s%s" % [str(a.get("name", "")), swap]
+			var p: Dictionary = ArtifactItems.get_piece(str(opt.get("pieceId", "")), loader)
+			if p.is_empty():
+				return "?"
+			var worn: Array = worn_artifacts()
+			var swap: String = ""
+			for pid_v in worn:
+				var o: Dictionary = ArtifactItems.get_piece(str(pid_v), loader)
+				if str(o.get("slot", "")) == str(p["slot"]):
+					swap = " (замість «%s»)" % str(o.get("name", ""))
+			var after: Array = worn.duplicate()
+			ArtifactItems.equip(after, str(p["id"]), loader)
+			var set_line: String = ""
+			for sp_v in ArtifactItems.set_progress(after, loader):
+				if str(sp_v["set"]) == str(p["set"]):
+					var sb: Dictionary = loader.get_artifact_set(str(p["set"])).get("setBonus", {}) as Dictionary
+					set_line = "%s: %d/%d%s" % [str(sp_v["name"]), int(sp_v["have"]), int(sp_v["total"]),
+						(" — повний сет! " + ArtifactItems.describe_bonus(sb)) if bool(sp_v["complete"]) else (" (повний сет: " + ArtifactItems.describe_bonus(sb) + ")")]
+			return "%s %s · %s%s\n%s\n%s" % [str(p.get("icon", "🗡️")), str(p.get("name", "")), ArtifactItems.slot_name(str(p["slot"])), swap,
+				ArtifactItems.describe_bonus(p.get("bonus", {}) as Dictionary), set_line]
 	return "?"
 
 
@@ -820,8 +864,13 @@ static func apply_option(opt: Dictionary) -> void:
 				tl.append(tid)
 			build["talentIds"] = tl
 		"artifact":
-			build["artifactSetId"] = str(opt.get("artifactSetId", build.get("artifactSetId", "")))
-			ProgressionSystem.record_artifact_found(str(build["artifactSetId"]))
+			var worn: Array = worn_artifacts()
+			var pid: String = str(opt.get("pieceId", ""))
+			ArtifactItems.equip(worn, pid, loader_ref())
+			var piece: Dictionary = ArtifactItems.get_piece(pid, loader_ref())
+			for sp_v in ArtifactItems.set_progress(worn, loader_ref()):
+				if str(sp_v["set"]) == str(piece.get("set", "")) and bool(sp_v["complete"]):
+					ProgressionSystem.record_artifact_found(str(sp_v["set"])) # a whole set opens it in the draft
 
 
 ## Replaces a stack with its elite version everywhere in the run (army and start counts),

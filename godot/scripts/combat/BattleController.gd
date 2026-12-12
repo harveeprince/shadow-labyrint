@@ -499,6 +499,16 @@ func _show_hero_inspector(side: int) -> void:
 			if str((aset as Dictionary).get("id", "")) == art_id:
 				art_txt = str((aset as Dictionary).get("name", art_id))
 				break
+	var worn: Array = bld.get("artifacts", []) as Array if typeof(bld.get("artifacts")) == TYPE_ARRAY else []
+	if not worn.is_empty():
+		var parts: Array[String] = []
+		for pid_v in worn:
+			var p: Dictionary = ArtifactItems.get_piece(str(pid_v), loader)
+			parts.append("%s %s (%s)" % [str(p.get("icon", "")), str(p.get("name", "")), ArtifactItems.describe_bonus(p.get("bonus", {}) as Dictionary)])
+		for sp_v in ArtifactItems.set_progress(worn, loader):
+			if bool(sp_v["complete"]):
+				parts.append("%s: повний сет, %s" % [str(sp_v["name"]), ArtifactItems.describe_bonus(loader.get_artifact_set(str(sp_v["set"])).get("setBonus", {}) as Dictionary)])
+		art_txt = "; ".join(parts)
 
 	var tal_names: Array[String] = []
 	for tid_v in bld.get("talentIds", []):

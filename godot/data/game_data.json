@@ -1284,67 +1284,295 @@
       "id": "titan_warlord",
       "name": "Сет Воєводи Титанів",
       "icon": "⚔️",
-      "items": [
-        "Титанів Шолом (+3 Атака)",
-        "Броня Титана (+4 Захист)",
-        "Рукавиці Натиску (+1 Швидкість)"
+      "items": ["Титанів Шолом (+2 Атака)", "Броня Титана (+3 Захист)", "Рукавиці Натиску (+1 Швидкість)", "Повний сет: +1 Атака, +1 Захист"],
+      "bonuses": {
+        "attack": 3,
+        "defense": 4,
+        "spellPower": 0,
+        "knowledge": 0,
+        "speed": 1,
+        "luck": 0,
+        "magicResist": 0
+      },
+      "pieces": [
+        {
+          "id": "titan_warlord_head",
+          "slot": "head",
+          "name": "Титанів Шолом",
+          "icon": "⛑️",
+          "bonus": {
+            "attack": 2
+          }
+        },
+        {
+          "id": "titan_warlord_armor",
+          "slot": "armor",
+          "name": "Броня Титана",
+          "icon": "🦺",
+          "bonus": {
+            "defense": 3
+          }
+        },
+        {
+          "id": "titan_warlord_hands",
+          "slot": "hands",
+          "name": "Рукавиці Натиску",
+          "icon": "🧤",
+          "bonus": {
+            "speed": 1
+          }
+        }
       ],
-      "bonuses": { "attack": 3, "defense": 4, "spellPower": 0, "knowledge": 0, "speed": 1, "luck": 0, "magicResist": 0 }
+      "setBonus": {
+        "attack": 1,
+        "defense": 1
+      }
     },
     {
       "id": "archmage_conclave",
       "name": "Сет Конклаву Архімагів",
       "icon": "🔮",
-      "items": [
-        "Кільце Магів (+4 Сила магії)",
-        "Корона Знань (+4 Знання)",
-        "Плащ Королів (+15% Опір магії)"
+      "items": ["Кільце Магів (+3 Сила магії)", "Корона Знань (+3 Знання)", "Плащ Королів (+15% Опір магії)", "Повний сет: +1 Захист, +1 Сила магії, +1 Знання"],
+      "bonuses": {
+        "attack": 0,
+        "defense": 1,
+        "spellPower": 4,
+        "knowledge": 4,
+        "speed": 0,
+        "luck": 0,
+        "magicResist": 15
+      },
+      "pieces": [
+        {
+          "id": "archmage_conclave_ring",
+          "slot": "ring",
+          "name": "Кільце Магів",
+          "icon": "💍",
+          "bonus": {
+            "spellPower": 3
+          }
+        },
+        {
+          "id": "archmage_conclave_head",
+          "slot": "head",
+          "name": "Корона Знань",
+          "icon": "👑",
+          "bonus": {
+            "knowledge": 3
+          }
+        },
+        {
+          "id": "archmage_conclave_cloak",
+          "slot": "cloak",
+          "name": "Плащ Королів",
+          "icon": "🧥",
+          "bonus": {
+            "magicResist": 15
+          }
+        }
       ],
-      "bonuses": { "attack": 0, "defense": 1, "spellPower": 4, "knowledge": 4, "speed": 0, "luck": 0, "magicResist": 15 }
+      "setBonus": {
+        "spellPower": 1,
+        "knowledge": 1,
+        "defense": 1
+      }
     },
     {
       "id": "fortune_duelist",
       "name": "Сет Дуелянта Удачі",
       "icon": "🍀",
-      "items": [
-        "Чоботи Вітру (+1 Швидкість)",
-        "Конюшина Лабіринту (+20% Удача)",
-        "Клинок Дуелі (+2 Атака)"
+      "items": ["Чоботи Вітру (+1 Швидкість)", "Конюшина Лабіринту (+15% Удача)", "Клинок Дуелі (+2 Атака)", "Повний сет: +1 Захист, +5% Удача"],
+      "bonuses": {
+        "attack": 2,
+        "defense": 1,
+        "spellPower": 0,
+        "knowledge": 0,
+        "speed": 1,
+        "luck": 20,
+        "magicResist": 0
+      },
+      "pieces": [
+        {
+          "id": "fortune_duelist_boots",
+          "slot": "boots",
+          "name": "Чоботи Вітру",
+          "icon": "👢",
+          "bonus": {
+            "speed": 1
+          }
+        },
+        {
+          "id": "fortune_duelist_charm",
+          "slot": "charm",
+          "name": "Конюшина Лабіринту",
+          "icon": "🍀",
+          "bonus": {
+            "luck": 15
+          }
+        },
+        {
+          "id": "fortune_duelist_weapon",
+          "slot": "weapon",
+          "name": "Клинок Дуелі",
+          "icon": "🗡️",
+          "bonus": {
+            "attack": 2
+          }
+        }
       ],
-      "bonuses": { "attack": 2, "defense": 1, "spellPower": 0, "knowledge": 0, "speed": 1, "luck": 20, "magicResist": 0 }
+      "setBonus": {
+        "luck": 5,
+        "defense": 1
+      }
     },
     {
       "id": "iron_bastion",
       "name": "Сет Залізного Бастіону",
       "icon": "🛡️",
-      "items": [
-        "Щит Незламних (+6 Захист)",
-        "Амулет Опору (+20% Опір магії)",
-        "Пояс Витривалості (+2 Знання)"
+      "items": ["Щит Незламних (+5 Захист)", "Амулет Опору (+15% Опір магії)", "Пояс Витривалості (+2 Знання)", "Повний сет: +1 Захист, +5% Опір магії"],
+      "bonuses": {
+        "attack": 0,
+        "defense": 6,
+        "spellPower": 0,
+        "knowledge": 2,
+        "speed": 0,
+        "luck": 0,
+        "magicResist": 20
+      },
+      "pieces": [
+        {
+          "id": "iron_bastion_shield",
+          "slot": "shield",
+          "name": "Щит Незламних",
+          "icon": "🛡️",
+          "bonus": {
+            "defense": 5
+          }
+        },
+        {
+          "id": "iron_bastion_neck",
+          "slot": "neck",
+          "name": "Амулет Опору",
+          "icon": "📿",
+          "bonus": {
+            "magicResist": 15
+          }
+        },
+        {
+          "id": "iron_bastion_belt",
+          "slot": "belt",
+          "name": "Пояс Витривалості",
+          "icon": "🎗️",
+          "bonus": {
+            "knowledge": 2
+          }
+        }
       ],
-      "bonuses": { "attack": 0, "defense": 6, "spellPower": 0, "knowledge": 2, "speed": 0, "luck": 0, "magicResist": 20 }
+      "setBonus": {
+        "defense": 1,
+        "magicResist": 5
+      }
     },
     {
       "id": "hellfire_pact",
       "name": "Сет Пекельного Договору",
       "icon": "🔥",
-      "items": [
-        "Роги Безодні (+5 Атака)",
-        "Перстень Полум'я (+3 Сила магії)",
-        "Плащ Хаосу (+10% Удача)"
+      "items": ["Роги Безодні (+4 Атака)", "Перстень Полум'я (+3 Сила магії)", "Плащ Хаосу (+10% Удача)", "Повний сет: +1 Атака"],
+      "bonuses": {
+        "attack": 5,
+        "defense": 0,
+        "spellPower": 3,
+        "knowledge": 0,
+        "speed": 0,
+        "luck": 10,
+        "magicResist": 0
+      },
+      "pieces": [
+        {
+          "id": "hellfire_pact_head",
+          "slot": "head",
+          "name": "Роги Безодні",
+          "icon": "😈",
+          "bonus": {
+            "attack": 4
+          }
+        },
+        {
+          "id": "hellfire_pact_ring",
+          "slot": "ring",
+          "name": "Перстень Полум'я",
+          "icon": "💍",
+          "bonus": {
+            "spellPower": 3
+          }
+        },
+        {
+          "id": "hellfire_pact_cloak",
+          "slot": "cloak",
+          "name": "Плащ Хаосу",
+          "icon": "🧥",
+          "bonus": {
+            "luck": 10
+          }
+        }
       ],
-      "bonuses": { "attack": 5, "defense": 0, "spellPower": 3, "knowledge": 0, "speed": 0, "luck": 10, "magicResist": 0 }
+      "setBonus": {
+        "attack": 1
+      }
     },
     {
       "id": "gods_balance",
       "name": "Сет Рівноваги Богів",
       "icon": "👑",
-      "items": [
-        "Амулет Богів (+2 до всіх статів)",
-        "Кільце Швидкості (+1 Швидкість)",
-        "Оберіг Лабіринту (+10% Опір магії)"
+      "items": ["Амулет Богів (+1 Атака, +1 Захист, +1 Сила магії, +1 Знання)", "Кільце Швидкості (+1 Швидкість)", "Оберіг Лабіринту (+10% Опір магії)", "Повний сет: +1 Атака, +1 Захист, +1 Сила магії, +1 Знання, +5% Удача"],
+      "bonuses": {
+        "attack": 2,
+        "defense": 2,
+        "spellPower": 2,
+        "knowledge": 2,
+        "speed": 1,
+        "luck": 5,
+        "magicResist": 10
+      },
+      "pieces": [
+        {
+          "id": "gods_balance_neck",
+          "slot": "neck",
+          "name": "Амулет Богів",
+          "icon": "📿",
+          "bonus": {
+            "attack": 1,
+            "defense": 1,
+            "spellPower": 1,
+            "knowledge": 1
+          }
+        },
+        {
+          "id": "gods_balance_ring",
+          "slot": "ring",
+          "name": "Кільце Швидкості",
+          "icon": "💍",
+          "bonus": {
+            "speed": 1
+          }
+        },
+        {
+          "id": "gods_balance_charm",
+          "slot": "charm",
+          "name": "Оберіг Лабіринту",
+          "icon": "🧿",
+          "bonus": {
+            "magicResist": 10
+          }
+        }
       ],
-      "bonuses": { "attack": 2, "defense": 2, "spellPower": 2, "knowledge": 2, "speed": 1, "luck": 5, "magicResist": 10 }
+      "setBonus": {
+        "attack": 1,
+        "defense": 1,
+        "spellPower": 1,
+        "knowledge": 1,
+        "luck": 5
+      }
     }
   ],
   "talents": [
