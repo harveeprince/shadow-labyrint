@@ -669,6 +669,10 @@ func _button(v: VBoxContainer, name_s: String, text: String, cb: Callable, h: fl
 ## 1-of-3 reward after a battle or at an Altar (uses the camp overlay layer).
 func _show_reward() -> void:
 	_overlay_kind = "reward"
+	for o_v in (RunState.pending_reward().get("options", []) as Array):
+		if str((o_v as Dictionary).get("type", "")) == "artifact":
+			Hints.show_once.call_deferred(self, "artifact_sets")
+			break
 	var r: Dictionary = RunState.pending_reward()
 	var v: VBoxContainer = _overlay_card(_camp_overlay, 640)
 	_title(v, str(r.get("title", "🎁 Нагорода")))
@@ -709,99 +713,122 @@ func _on_riddle(risky: bool) -> void:
 ## Camp after a Guardian: one healing choice, hiring for run gold, one hero swap, then onward.
 func _show_camp() -> void:
 	_overlay_kind = "camp"
-	var v: VBoxContainer = _overlay_card(_camp_overlay, 660)
+	# Three columns side by side, so the whole Camp fits one screen without scrolling.
+	var v: VBoxContainer = _overlay_card(_camp_overlay, minf(1180.0, get_viewport_rect().size.x - 40.0))
+	v.add_theme_constant_override("separation", 8)
 	_title(v, "🔥 Табір")
 	_text(v, "Відпочинок перед наступним поверхом. 💰 Золото походу: %d" % RunState.gold())
+	var cols: HBoxContainer = HBoxContainer.new()
+	cols.add_theme_constant_override("separation", 14)
+	v.add_child(cols)
+	var col_w: float = (_overlay_w - 60.0 - 28.0) / 3.0
 
+	# 1. Healing (one choice per Camp)
+	var c1: VBoxContainer = _camp_column(cols, "💚 Поповнення", col_w)
 	var healed: bool = bool(RunState.data.get("camp_healed", false))
 	if RunState.weekly_rule() == "no_heal":
-		_text(v, "🩸 Тиждень без лікування: цього разу Табір не лікує.")
+		_col_text(c1, "🩸 Тиждень без лікування: Табір не лікує.", col_w)
 		healed = true
-	else:
-		_text(v, "Поповнення (одне на Табір):" if not healed else "✅ Поповнення вже зроблено")
+	elif healed:
+		_col_text(c1, "✅ Поповнення вже зроблено", col_w)
 	if not healed:
 		var gain_all: int = RunState.camp_heal_all_gain()
 		if gain_all > 0:
-			_button(v, "BtnCampAll", "💚 Поповнити всіх: половина того, чого бракує до повних загонів (+%d)" % gain_all, _on_camp_choice.bind("all", ""), 56)
+			_col_text(c1, "Одне на Табір: всім потроху або одному повністю.", col_w)
+			_col_button(c1, "BtnCampAll", "Усім: половина нестачі (+%d)" % gain_all, _on_camp_choice.bind("all", ""), col_w, 44)
 			for f_v in RunState.fallen_by_stack():
 				var f: Dictionary = f_v as Dictionary
 				if int(f["fallen"]) <= 0:
 					continue
 				var u: Dictionary = loader.get_unit(str(f["unitId"]))
-				_button(v, "BtnCampOne_" + str(f["unitId"]), "✨ Поповнити до повного %s %s: %d → %d (+%d)" % [
-					str(u.get("icon", "")), str(u.get("name", "")), int(f["now"]), int(f["start"]), int(f["fallen"])
-				], _on_camp_choice.bind("one", str(f["unitId"])), 46)
+				_col_button(c1, "BtnCampOne_" + str(f["unitId"]), "%s %s %d → %d" % [
+					str(u.get("icon", "")), str(u.get("name", "")), int(f["now"]), int(f["start"])
+				], _on_camp_choice.bind("one", str(f["unitId"])), col_w, 36)
 		else:
-			_text(v, "Усі загони повні.")
+			_col_text(c1, "Усі загони повні.", col_w)
 
-	_text(v, "Найняти підкріплення за золото:")
-	var hire_box: GridContainer = GridContainer.new()
-	hire_box.columns = 2
-	hire_box.add_theme_constant_override("h_separation", 8)
-	hire_box.add_theme_constant_override("v_separation", 8)
-	v.add_child(hire_box)
+	# 2. Hiring and elites for gold
+	var c2: VBoxContainer = _camp_column(cols, "➕ Найм за золото", col_w)
 	for s_v in (RunState.data.get("start_army", []) as Array):
 		var uid: String = str((s_v as Dictionary).get("unitId", ""))
 		var u: Dictionary = loader.get_unit(uid)
 		var cost: int = RunState.hire_cost(uid)
-		var hb: Button = Button.new()
-		hb.name = "BtnHire_" + uid
-		hb.text = "➕ %s %s +%d — 💰%d" % [str(u.get("icon", "")), str(u.get("name", "")), RunState.hire_count(uid), cost]
-		hb.custom_minimum_size = Vector2(300, 44)
-		hb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		hb.disabled = RunState.gold() < cost
-		hb.pressed.connect(func() -> void:
+		var hb: Button = _col_button(c2, "BtnHire_" + uid, "%s %s +%d — 💰%d" % [str(u.get("icon", "")), str(u.get("name", "")), RunState.hire_count(uid), cost], func() -> void:
 			if RunState.hire(uid):
 				SoundFX.play(self, "click")
 				_refresh()
-		)
-		hire_box.add_child(hb)
+		, col_w, 36)
+		hb.disabled = RunState.gold() < cost
+	for uid_v in RunState.elite_upgrade_offers():
+		var euid: String = str(uid_v)
+		var eu: Dictionary = loader.get_unit(euid)
+		var ecost: int = RunState.elite_upgrade_cost(euid)
+		var eb: Button = _col_button(c2, "BtnEliteUp_" + euid, "⭐ %s → еліта — 💰%d" % [str(eu.get("name", "")), ecost], func() -> void:
+			if RunState.buy_elite_upgrade(euid):
+				SoundFX.play(self, "click")
+				_toast("⭐ Стек став елітним")
+				_refresh()
+		, col_w, 36)
+		eb.disabled = RunState.gold() < ecost
 
-	var elite_offers: Array = RunState.elite_upgrade_offers()
-	if not elite_offers.is_empty():
-		_text(v, "⭐ Еліта з колекції (за золото):")
-		for uid_v in elite_offers:
-			var euid: String = str(uid_v)
-			var eu: Dictionary = loader.get_unit(euid)
-			var ecost: int = RunState.elite_upgrade_cost(euid)
-			var eb: Button = _button(v, "BtnEliteUp_" + euid, "⭐ %s %s → %s — 💰%d" % [
-				str(eu.get("icon", "")), str(eu.get("name", "")),
-				str(loader.get_unit(EliteUnits.elite_id(euid)).get("name", "еліта")), ecost
-			], func() -> void:
-				if RunState.buy_elite_upgrade(euid):
-					SoundFX.play(self, "click")
-					_toast("⭐ Стек став елітним")
-					_refresh()
-			, 46)
-			if eb != null:
-				eb.disabled = RunState.gold() < ecost
-
-	if not bool(RunState.data.get("camp_hero_swapped", false)):
-		_text(v, "Змінити героя (армія лишається):")
-		var hero_row: HBoxContainer = HBoxContainer.new()
-		hero_row.alignment = BoxContainer.ALIGNMENT_CENTER
-		hero_row.add_theme_constant_override("separation", 8)
-		v.add_child(hero_row)
+	# 3. Hero swap (once per Camp)
+	var c3: VBoxContainer = _camp_column(cols, "👑 Змінити героя", col_w)
+	if bool(RunState.data.get("camp_hero_swapped", false)):
+		_col_text(c3, "✅ Героя вже змінено", col_w)
+	else:
+		_col_text(c3, "Армія лишається з тобою.", col_w)
 		for hid_v in RunState.hero_swap_offers(loader):
 			var hid: String = str(hid_v)
 			var h: Dictionary = loader.get_hero(hid)
-			var b: Button = Button.new()
-			b.name = "BtnHero_" + hid
-			b.text = "👑 %s\n%s" % [str(h.get("name", hid)), _faction_short(str(h.get("faction", "")))]
-			b.custom_minimum_size = Vector2(190, 66)
-			b.pressed.connect(func() -> void:
+			_col_button(c3, "BtnHero_" + hid, "%s\n%s" % [str(h.get("name", hid)), _faction_short(str(h.get("faction", "")))], func() -> void:
 				if RunState.swap_hero(hid, loader):
 					SoundFX.play(self, "click")
 					_toast("👑 Новий герой: %s" % str(h.get("name", hid)))
 					_refresh()
-			)
-			hero_row.add_child(b)
+			, col_w, 52)
 
-	_button(v, "BtnCampLeave", "🗺️ Вирушити на наступний поверх", func() -> void:
+	var leave: Button = _button(v, "BtnCampLeave", "🗺️ Вирушити на наступний поверх", func() -> void:
 		SoundFX.play(self, "click")
 		RunState.leave_camp()
 		_refresh()
-	, 58)
+	, 50)
+	MenuStyle.style_primary(leave, 20)
+
+
+func _camp_column(parent: HBoxContainer, title: String, w: float) -> VBoxContainer:
+	var c: VBoxContainer = VBoxContainer.new()
+	c.custom_minimum_size.x = w
+	c.add_theme_constant_override("separation", 6)
+	parent.add_child(c)
+	var t: Label = Label.new()
+	t.text = title
+	t.add_theme_font_override("font", MenuStyle.item_font())
+	t.add_theme_font_size_override("font_size", 18)
+	t.add_theme_color_override("font_color", MenuStyle.GOLD)
+	c.add_child(t)
+	return c
+
+
+func _col_text(c: VBoxContainer, text: String, w: float) -> void:
+	var l: Label = Label.new()
+	l.text = text
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.custom_minimum_size.x = w
+	l.add_theme_font_size_override("font_size", 14)
+	l.add_theme_color_override("font_color", MenuStyle.INK_MUTED)
+	c.add_child(l)
+
+
+func _col_button(c: VBoxContainer, name_s: String, text: String, cb: Callable, w: float, h: float) -> Button:
+	var b: Button = Button.new()
+	b.name = name_s
+	b.text = text
+	b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	MenuStyle.style_card(b, Color(0.86, 0.66, 0.30), 14, h)
+	b.custom_minimum_size = Vector2(w, h)
+	b.pressed.connect(cb)
+	c.add_child(b)
+	return b
 
 
 func _toast_new_elite() -> void:

@@ -196,7 +196,7 @@ static func punch(c: CanvasItem, amount: float = 0.22, dur: float = 0.32) -> voi
 
 ## How long a message stays: long enough to read it calmly.
 static func toast_seconds(msg: String) -> float:
-	return clampf(2.8 + float(msg.length()) * 0.045, 3.6, 7.5)
+	return clampf(3.5 + float(msg.length()) * 0.06, 4.5, 10.0)
 
 
 ## A message card in the middle of the screen. It pops in, stays long enough to read
