@@ -79,6 +79,17 @@ func _build(parent: Node, scenario_id: String, board: IsoHexBoard, units_layer: 
 			_falling_leaves([Color(0.72, 0.16, 0.14), Color(0.55, 0.10, 0.12), Color(0.86, 0.42, 0.20)], 14)
 			_fireflies(Color(1.0, 0.55, 0.40, 0.50), 14)
 			_fog_bands(3, Color(0.42, 0.18, 0.16, 0.22), 260.0)
+		"river":
+			_fog_bands(3, Color(0.84, 0.94, 1.0, 0.22), 280.0)
+			_pollen(Color(0.90, 1.0, 0.86, 0.45))
+			_light_rays(Color(0.90, 1.0, 0.95, 0.10), 2)
+		"chasm":
+			_dust_gusts()
+			_fog_bands(3, Color(0.30, 0.22, 0.20, 0.26), 300.0)
+		"forest":
+			_falling_leaves([Color(0.30, 0.52, 0.18), Color(0.46, 0.62, 0.22), Color(0.62, 0.48, 0.16)], 18)
+			_fireflies(Color(0.86, 1.0, 0.62, 0.70), 22)
+			_fog_bands(3, Color(0.70, 0.86, 0.66, 0.18), 260.0)
 		_:
 			# ruins (forest)
 			_fireflies(Color(1.0, 0.92, 0.62, 0.85), 28)
@@ -375,6 +386,9 @@ func _hazard_effects() -> void:
 		p.emission_shape = CPUParticles2D.EMISSION_SHAPE_RECTANGLE
 		p.emission_rect_extents = Vector2(20.0 * d, 8.0 * d)
 		p.texture = soft_texture()
+		if str(_board.hazards[c_v]) == "forest":
+			p.free()
+			continue
 		if str(_board.hazards[c_v]) == "bog":
 			p.amount = GfxSettings.amount(4)
 			p.lifetime = 1.6

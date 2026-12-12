@@ -99,14 +99,12 @@ func test_bog_stops_ground_units_but_not_flyers() -> void:
 
 
 func test_every_map_is_valid_and_crossable_by_big_units() -> void:
-	assert_int(ArenaScenarios.ALL_IDS.size()).is_equal(7)
+	assert_int(ArenaScenarios.ALL_IDS.size()).is_equal(10)
 	for sc_id in ArenaScenarios.ALL_IDS:
 		var sc: Dictionary = ArenaScenarios.get_scenario(sc_id)
 		assert_str(str(sc["id"])).is_equal(sc_id)
-		var obs: Dictionary = {}
-		for o_v in sc.get("obstacles", []):
-			obs[o_v as Vector2i] = true
-		var hz: Dictionary = sc.get("hazards", {})
+		var obs: Dictionary = ArenaScenarios.solid_cells(sc)
+		var hz: Dictionary = ArenaScenarios.hazard_cells(sc)
 		for c_v in hz.keys():
 			var c: Vector2i = c_v as Vector2i
 			assert_bool(HexMath.in_bounds(c) and c.x >= 2 and c.x <= HexMath.COLS - 3).override_failure_message("%s hazard %s" % [sc_id, c]).is_true()
