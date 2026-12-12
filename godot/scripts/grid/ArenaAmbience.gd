@@ -156,7 +156,7 @@ static func flake_texture() -> Texture2D:
 
 func _particles(layer: Node2D, amount: int, lifetime: float) -> CPUParticles2D:
 	var p := CPUParticles2D.new()
-	p.amount = amount
+	p.amount = GfxSettings.amount(amount)
 	p.lifetime = lifetime
 	p.preprocess = lifetime
 	p.local_coords = false
@@ -271,6 +271,8 @@ func _arcane_motes() -> void:
 
 ## Will-o'-wisps: a few bigger green lights that slowly float around.
 func _wisps() -> void:
+	if GfxSettings.is_low():
+		return
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 4242
 	for i in range(5):
@@ -296,6 +298,8 @@ func _wisps() -> void:
 
 ## Soft fog bands that drift slowly from side to side over the ground.
 func _fog_bands(count: int, col: Color, width: float) -> void:
+	if GfxSettings.is_low():
+		count = maxi(1, int(ceil(count / 2.0)))
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 777 + count
 	for i in range(count):
@@ -332,6 +336,9 @@ func _cloud_shadows() -> void:
 
 ## Slanted light shafts that slowly breathe.
 func _light_rays(col: Color, count: int) -> void:
+	# Big additive shapes over the whole field cost a lot of fill rate on weak phones.
+	if GfxSettings.is_low():
+		return
 	for i in range(count):
 		var poly := Polygon2D.new()
 		var x: float = -380.0 + i * (760.0 / maxf(1.0, float(count - 1))) if count > 1 else 0.0
@@ -369,7 +376,7 @@ func _hazard_effects() -> void:
 		p.emission_rect_extents = Vector2(20.0 * d, 8.0 * d)
 		p.texture = soft_texture()
 		if str(_board.hazards[c_v]) == "bog":
-			p.amount = 4
+			p.amount = GfxSettings.amount(4)
 			p.lifetime = 1.6
 			p.direction = Vector2(0, -1)
 			p.spread = 10.0
@@ -381,7 +388,7 @@ func _hazard_effects() -> void:
 			p.color_ramp = _alpha_ramp(Color(0.72, 0.84, 0.50, 0.65), 0.2, 0.8)
 			_ground.add_child(p)
 		else:
-			p.amount = 5
+			p.amount = GfxSettings.amount(5)
 			p.lifetime = 1.8
 			p.direction = Vector2(0, -1)
 			p.spread = 30.0
@@ -411,7 +418,7 @@ func _rune_effects() -> void:
 		var p := CPUParticles2D.new()
 		p.position = _board.position + HexMath.hex_to_iso(cell, _board.hex_radius)
 		p.local_coords = false
-		p.amount = 10
+		p.amount = GfxSettings.amount(10)
 		p.lifetime = 2.2
 		p.emission_shape = CPUParticles2D.EMISSION_SHAPE_RECTANGLE
 		p.emission_rect_extents = Vector2(16.0 * d, 6.0 * d)

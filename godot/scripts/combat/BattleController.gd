@@ -121,6 +121,9 @@ var _touch_dragged: bool = false
 
 # Attack Confirmation (tap 1 = preview, tap 2 or button = execute)
 var _pending_attack: Dictionary = {}
+## Touch melee aiming: tap an enemy -> yellow hexes show where you can strike from;
+## tap one to pick the angle, tap the enemy again (or ✅) to strike. On by default on phones.
+var touch_aim_mode: bool = false
 
 # Battle save (Android): a snapshot is written at the start of every turn.
 var _resumed_from_save: bool = false
@@ -206,10 +209,15 @@ func _ready() -> void:
 
 	btn_confirm_attack.visible = false
 	btn_cancel_attack.visible = false
-	btn_cancel_attack.pressed.connect(_cancel_pending_spell)
+	btn_cancel_attack.pressed.connect(_on_cancel_bar_pressed)
+	btn_confirm_attack.pressed.connect(_on_confirm_attack_pressed)
+	touch_aim_mode = _is_touch_device()
 	confirm_bar.mouse_filter = Control.MOUSE_FILTER_PASS
 	confirm_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
+	_setup_top_bar()
+	if _is_touch_device():
+		_enlarge_hud_for_phone()
 	_apply_mobile_safe_area()
 	get_viewport().size_changed.connect(_apply_mobile_safe_area)
 
@@ -236,10 +244,65 @@ func _apply_mobile_safe_area() -> void:
 	var bottom_bar: HBoxContainer = $HUD/BottomBar
 	bottom_bar.offset_left = left_pad
 	bottom_bar.offset_right = -right_pad
-	var status_lbl: Label = $HUD/TopBar/StatusLabel
-	status_lbl.offset_left = left_pad
-	var mana_lbl: Label = $HUD/TopBar/ManaLabel
-	mana_lbl.offset_right = -right_pad
+	if _top_row != null:
+		_top_row.offset_left = left_pad
+		_top_row.offset_right = -right_pad
+
+
+var _top_row: HBoxContainer = null
+
+
+## Top bar as one row: the round/unit text takes the free space and is shortened with "…",
+## the mana text on the right is always shown whole (it was cut off on narrow phones).
+func _setup_top_bar() -> void:
+	var bar: Control = $HUD/TopBar
+	_top_row = HBoxContainer.new()
+	_top_row.name = "TopRow"
+	_top_row.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_top_row.offset_left = 14.0
+	_top_row.offset_right = -14.0
+	_top_row.add_theme_constant_override("separation", 16)
+	_top_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bar.add_child(_top_row)
+	for lbl in [status_label, mana_label]:
+		bar.remove_child(lbl)
+		_top_row.add_child(lbl)
+		lbl.size_flags_vertical = Control.SIZE_FILL
+	status_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	status_label.clip_text = true
+	status_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	status_label.custom_minimum_size.x = 120.0
+	mana_label.size_flags_horizontal = Control.SIZE_SHRINK_END
+
+
+## Phones: bigger text in the top bar, hints, log and unit card (it was hard to read on a 6.5" screen).
+func _enlarge_hud_for_phone() -> void:
+	var bar: ColorRect = $HUD/TopBar
+	bar.offset_bottom = 58.0
+	status_label.add_theme_font_size_override("font_size", 20)
+	mana_label.add_theme_font_size_override("font_size", 19)
+	tut_label.add_theme_font_size_override("font_size", 18)
+	tutorial_bar.offset_top = 66.0
+	tutorial_bar.offset_left = -480.0
+	tutorial_bar.offset_right = 480.0
+	confirm_label.add_theme_font_size_override("font_size", 18)
+	confirm_bar.offset_left = -470.0
+	confirm_bar.offset_right = 470.0
+	confirm_bar.offset_top = -178.0
+	var mini_bg: ColorRect = $HUD/MiniLogBg
+	mini_bg.offset_top = 66.0
+	mini_bg.offset_right = 470.0
+	mini_bg.offset_bottom = 170.0
+	mini_log_label.add_theme_font_size_override("font_size", 16)
+	mini_log_label.max_lines_visible = 4
+	insp_title.add_theme_font_size_override("font_size", 23)
+	insp_body.add_theme_font_size_override("font_size", 17)
+	inspector_card.offset_left = -260.0
+	inspector_card.offset_right = 260.0
+	inspector_card.offset_top = -200.0
+	inspector_card.offset_bottom = 200.0
+	turn_order_bg.offset_top = 66.0
+	log_label.add_theme_font_size_override("font_size", 16)
 
 
 func _is_human_turn() -> bool:
@@ -248,6 +311,28 @@ func _is_human_turn() -> bool:
 
 func _zoom_step(factor: float) -> void:
 	camera.zoom = (camera.zoom * factor).clamp(Vector2(0.85, 0.85), Vector2(2.1, 2.1))
+	_clamp_camera()
+
+
+## Area the camera centre may move in: the hex field plus a margin (so the flank heroes stay reachable).
+func _camera_bounds() -> Rect2:
+	var r := Rect2(board.to_global(HexMath.hex_to_iso(Vector2i(0, 0), board.hex_radius)), Vector2.ZERO)
+	for c in [Vector2i(HexMath.COLS - 1, 0), Vector2i(0, HexMath.ROWS - 1), Vector2i(HexMath.COLS - 1, HexMath.ROWS - 1)]:
+		r = r.expand(board.to_global(HexMath.hex_to_iso(c, board.hex_radius)))
+	# Symmetric around x = 0 (the heroes stand on both flanks of the field)
+	var half_w: float = maxf(absf(r.position.x), absf(r.end.x))
+	r = Rect2(Vector2(-half_w, r.position.y), Vector2(half_w * 2.0, r.size.y)).expand(Vector2(0, 8)) # start position
+	return r.grow_individual(150.0, 110.0, 150.0, 60.0)
+
+
+## Keeps the camera over the battlefield: a finger drag can no longer fly off the map.
+func _clamp_camera() -> void:
+	var b: Rect2 = _camera_bounds()
+	# Zoomed in: the view stays inside the area. Zoomed out: the whole area stays inside the view.
+	var half_view: Vector2 = get_viewport_rect().size * 0.5 / camera.zoom
+	var a: Vector2 = b.position + half_view
+	var z: Vector2 = b.end - half_view
+	camera.position = camera.position.clamp(a.min(z), a.max(z))
 
 
 func _on_speed_toggled() -> void:
@@ -299,17 +384,20 @@ func _refresh_tutorial_banner() -> void:
 
 	var spell_key_hint: String = "" if is_mob else " (або клавішу 1)"
 	var cancel_hint: String = "" if is_mob else " (Esc — скасувати)"
+	var tap: String = "торкнись" if is_mob else "клікни"
 	if not _tutorial_done_steps.has("deploy"):
-		tut_label.text = "🎓 Крок 1/6 — Розстановка: клікни по юніту і перестав у жовту зону, потім натисни %s." % start_hint
+		tut_label.text = "🎓 Крок 1/6 — Розстановка: %s юніта і перестав у жовту зону, потім натисни %s." % [tap, start_hint]
 	elif not _tutorial_done_steps.has("inspect"):
 		tut_label.text = "🎓 Крок 2/6 — Інспектор: %s, щоб побачити стати й ефекти." % insp_hint
 	elif not _tutorial_done_steps.has("move"):
-		tut_label.text = "🎓 Крок 3/6 — Рух: клікни по будь-якому вільному підсвіченому гексу, щоб пересунути воїна."
+		tut_label.text = "🎓 Крок 3/6 — Рух: %s будь-який вільний підсвічений гекс, щоб пересунути воїна." % tap
 	elif not _tutorial_done_steps.has("ranged"):
-		tut_label.text = "🎓 Крок 4/6 — Постріл: на ході Штормового Стрільця клікни по ворогу здалеку (≤5 гексів = 100% урону!)."
+		tut_label.text = "🎓 Крок 4/6 — Постріл: на ході Штормового Стрільця %s ворога здалеку (≤5 гексів = 100%% урону!)." % tap
 	elif not _tutorial_done_steps.has("melee"):
 		if active_unit != null and active_unit.side == 0 and not _has_melee_attack_target():
-			tut_label.text = "🎓 Крок 5/6 — Ближня атака: підійди воїном ближче до ворога (клікни по підсвіченому гексу), щоб дістати мечем!"
+			tut_label.text = "🎓 Крок 5/6 — Ближня атака: підійди воїном ближче до ворога (%s підсвічений гекс), щоб дістати мечем!" % tap
+		elif touch_aim_mode:
+			tut_label.text = "🎓 Крок 5/6 — Ближня атака: торкнись ворога, обери жовтий гекс, звідки бити, і торкнись ворога ще раз!"
 		else:
 			tut_label.text = "🎓 Крок 5/6 — Ближня атака: наведи курсор на край гекса ворога (обери кут удару) і клікни!"
 	elif not _tutorial_done_steps.has("spell"):
@@ -330,8 +418,20 @@ func _clear_pending_attack() -> void:
 	_pending_attack.clear()
 	confirm_bar.visible = false
 	btn_cancel_attack.visible = false
+	btn_confirm_attack.visible = false
 	board.spell_targets.clear()
+	board.approach_cells.clear()
 	board.clear_hover_arrows()
+
+
+## ✕ on the confirm bar: cancels a spell being aimed or a touch attack being aimed.
+func _on_cancel_bar_pressed() -> void:
+	if pending_spell != "":
+		_cancel_pending_spell()
+	elif not _pending_attack.is_empty():
+		_clear_pending_attack()
+		board.queue_redraw()
+		_set_log("Атаку скасовано.")
 
 
 func _cancel_pending_spell() -> void:
@@ -874,7 +974,7 @@ func _enter_deploy_phase(side: int) -> void:
 	spell_bar.visible = false
 	deploy_bar.visible = true
 	var p_label: String = hero_names[side]
-	deploy_label.text = "🛡️ Розстановка (%s): клікни юніта і перестав у жовту зону" % p_label
+	deploy_label.text = "🛡️ Розстановка (%s): %s юніта і перестав у жовту зону" % [p_label, "торкнись" if _is_touch_device() else "клікни"]
 	if cols > 2:
 		deploy_label.text += "  ⚡ Тактика: зона ширша"
 	btn_start_battle.text = "✅ Готово → Г2" if (MatchState.mode == "hotseat" and side == 0) else "⚔️ Почати бій!"
@@ -1261,6 +1361,7 @@ func _start_new_round(is_first: bool) -> void:
 		u.acted = false
 		u.waited = false
 		u.defending = false
+		u.sync_defend_badge()
 		u.retaliated_this_round = false
 		u.morale_used_this_round = false
 		u.hit_this_round = false
@@ -2081,11 +2182,13 @@ func _unhandled_input(event: InputEvent) -> void:
 			var cur_dist: float = p0.distance_to(p1)
 			if _pinch_start_dist > 10.0:
 				camera.zoom = (_pinch_start_zoom * (cur_dist / _pinch_start_dist)).clamp(Vector2(0.85, 0.85), Vector2(2.1, 2.1))
+				_clamp_camera()
 			_touch_dragged = true
 		elif _touch_points.size() == 1 and de.relative.length() > 3.5:
 			_long_press_active = false
 			_hide_inspector()
 			camera.position -= de.relative / camera.zoom
+			_clamp_camera()
 			_touch_dragged = true
 		return
 
@@ -2116,9 +2219,12 @@ func _unhandled_input(event: InputEvent) -> void:
 
 	if event is InputEventMouseMotion:
 		var mm: InputEventMouseMotion = event as InputEventMouseMotion
+		if touch_aim_mode and not _pending_attack.is_empty():
+			return # touch aiming owns the arrows and the confirm bar
 		if _panning:
 			var delta_m: Vector2 = (mm.position - _pan_start_mouse) / camera.zoom
 			camera.position = _pan_start_cam - delta_m
+			_clamp_camera()
 		else:
 			var local_pos: Vector2 = board.to_local(get_global_mouse_position())
 			var h: Vector2i = HexMath.iso_to_hex(local_pos, board.hex_radius)
@@ -2282,12 +2388,20 @@ func _handle_board_click_at_world(world_pos: Vector2) -> void:
 		return
 
 	var clicked_enemy: UnitNode = _get_unit_at(cell)
+	if touch_aim_mode and not _pending_attack.is_empty():
+		if await _handle_touch_aim_tap(cell, clicked_enemy):
+			return
 	if clicked_enemy != null and clicked_enemy.side != active_unit.side and board.attackable.has(cell):
 		var atk_mode: String = str(board.attackable[cell])
 		var is_ranged: bool = (atk_mode == "ranged")
 		if not _is_tutorial_action_allowed("ranged" if is_ranged else "melee"):
 			return
 		var move_cell: Vector2i = _find_melee_approach_cell(active_unit.cell, cell, is_ranged, local_pos)
+		if touch_aim_mode and not is_ranged:
+			var slots: Array[Vector2i] = HexMath.melee_slots(active_unit.cell, active_unit.size, active_unit.side, clicked_enemy.occupied_cells(), board.reachable)
+			if slots.size() > 1:
+				_begin_touch_aim(clicked_enemy, slots, move_cell)
+				return
 		_clear_pending_attack()
 		board.queue_redraw()
 		await _execute_attack(active_unit, clicked_enemy, move_cell, is_ranged)
@@ -2303,6 +2417,63 @@ func _handle_board_click_at_world(world_pos: Vector2) -> void:
 		_clear_pending_attack()
 		board.queue_redraw()
 		await _execute_move(active_unit, cell)
+
+
+## Touch melee: shows every hex the active unit can strike `target` from.
+func _begin_touch_aim(target: UnitNode, slots: Array[Vector2i], move_cell: Vector2i) -> void:
+	_clear_pending_attack()
+	_pending_attack = { "target": target, "move_cell": move_cell, "is_ranged": false, "slots": slots }
+	for c in slots:
+		board.approach_cells[c] = true
+	_refresh_touch_aim_preview()
+	SoundFX.play(self, "click", -8.0, 0.05)
+
+
+func _refresh_touch_aim_preview() -> void:
+	var target: UnitNode = _pending_attack["target"] as UnitNode
+	var move_cell: Vector2i = _pending_attack["move_cell"] as Vector2i
+	board.clear_hover_arrows()
+	if move_cell != active_unit.cell:
+		board.path_preview = HexMath.reconstruct_path(active_unit.cell, move_cell, board.reachable)
+	board.attack_arrow_from = move_cell
+	board.attack_arrow_to = target.cell
+	board.attack_arrow_ranged = false
+	var est: Dictionary = CombatRules.estimate_attack(active_unit.to_rule_state(), target.to_rule_state(), false)
+	var ret_s: String = " • ↩️ відповідь" if bool(est.get("retaliates", false)) else " • ✅ без відповіді"
+	confirm_label.text = "⚔️ %s: %d–%d ур.%s\nТоркнись жовтого гекса — звідки бити. Ще раз по ворогу — удар." % [
+		str(target.def.get("name", "")), int(est["min_dmg"]), int(est["max_dmg"]), ret_s
+	]
+	confirm_bar.visible = true
+	btn_confirm_attack.visible = true
+	btn_cancel_attack.visible = true
+	board.queue_redraw()
+
+
+## Second tap while aiming. Returns true when the tap was used here.
+func _handle_touch_aim_tap(cell: Vector2i, clicked_unit: UnitNode) -> bool:
+	var target: UnitNode = _pending_attack["target"] as UnitNode
+	if clicked_unit != null and clicked_unit == target:
+		await _on_confirm_attack_pressed()
+		return true
+	var slots: Array = _pending_attack.get("slots", [])
+	for slot in slots:
+		var head: Vector2i = slot
+		if head == cell or HexMath.footprint(head, active_unit.size, active_unit.side).has(cell):
+			if head == (_pending_attack["move_cell"] as Vector2i):
+				await _on_confirm_attack_pressed()
+			else:
+				_pending_attack["move_cell"] = head
+				_refresh_touch_aim_preview()
+				SoundFX.play(self, "click", -10.0, 0.05)
+			return true
+	# Another enemy: start aiming at it instead (normal handling below)
+	if clicked_unit != null and clicked_unit.side != active_unit.side and board.attackable.has(cell):
+		_clear_pending_attack()
+		return false
+	# Anywhere else: just cancel the aim
+	_clear_pending_attack()
+	board.queue_redraw()
+	return true
 
 
 func _handle_deploy_click_at_world(world_pos: Vector2) -> void:
@@ -2326,7 +2497,7 @@ func _handle_deploy_click_at_world(world_pos: Vector2) -> void:
 			board.active_cell = clicked_u.cell
 			board.active_tail = clicked_u.cell + HexMath.tail_offset(clicked_u.size, clicked_u.side) if clicked_u.is_big() else Vector2i(-1, -1)
 			board.queue_redraw()
-			_set_log("🛡️ Обрано %s — клікни на вільний жовтий гекс або інший стек для обміну." % str(clicked_u.def.get("name", "")))
+			_set_log("🛡️ Обрано %s — %s вільний жовтий гекс або інший стек для обміну." % [str(clicked_u.def.get("name", "")), "торкнись" if _is_touch_device() else "клікни"])
 		return
 
 	if clicked_u == deploy_selected_unit:
@@ -3151,6 +3322,7 @@ func _run_ai_turn() -> void:
 			active_unit.defending = true
 			active_unit.acted = true
 			_set_log("🛡️ %s зайняв оборону." % str(active_unit.def.get("name", "")))
+			await _play_stance_anim(active_unit, "defend")
 			is_busy = false
 			_advance_turn()
 
@@ -3162,6 +3334,9 @@ func _on_wait_pressed() -> void:
 	_record_replay_action("wait", { "side": active_unit.side, "unit": active_unit.unit_id })
 	active_unit.waited = true
 	_set_log("⏳ %s очікує." % str(active_unit.def.get("name", "")))
+	is_busy = true
+	await _play_stance_anim(active_unit, "wait")
+	is_busy = false
 	_advance_turn()
 
 
@@ -3173,7 +3348,24 @@ func _on_defend_pressed() -> void:
 	active_unit.defending = true
 	active_unit.acted = true
 	_set_log("🛡️ %s зайняв оборону (+25%% захисту)." % str(active_unit.def.get("name", "")))
+	is_busy = true
+	await _play_stance_anim(active_unit, "defend")
+	is_busy = false
 	_advance_turn()
+
+
+## Short Wait / Defend animation (skipped in automated test runs, where the badge is set at once).
+func _play_stance_anim(u: UnitNode, kind: String) -> void:
+	if u == null or u.count <= 0:
+		return
+	SoundFX.play(self, "click", -9.0 if kind == "wait" else -4.0, 0.0)
+	if MatchState.is_automated_test_runner(get_tree()):
+		u.sync_defend_badge()
+		return
+	if kind == "defend":
+		await u.animate_defend()
+	else:
+		await u.animate_wait()
 
 
 func _record_replay_action(kind: String, payload: Dictionary) -> void:

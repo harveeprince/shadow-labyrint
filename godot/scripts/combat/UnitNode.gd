@@ -143,6 +143,7 @@ func apply_save_dict(d: Dictionary, hex_radius: float) -> void:
 		count = 0
 		_was_alive = false
 		refresh_badges()
+	sync_defend_badge()
 
 
 func clear_all_effects() -> void:
@@ -818,6 +819,8 @@ func _process(delta: float) -> void:
 
 
 func refresh_badges() -> void:
+	if _defend_badge != null and count <= 0:
+		_defend_badge.visible = false
 	if _count_label:
 		_count_label.text = ("★" if bool(def.get("isElite", false)) else "") + str(count)
 	if _status_label:
@@ -1275,3 +1278,151 @@ func animate_hit_flash(dmg_text: String, text_color: Color = Color(1.0, 0.35, 0.
 		if _death_tween != null and _death_tween.is_valid() and _death_tween.is_running():
 			await _death_tween.finished
 		refresh_badges()
+
+
+# --- Wait / Defend -------------------------------------------------------------
+
+var _defend_badge: Node2D = null
+
+
+static func _shield_points(w: float, h: float) -> PackedVector2Array:
+	# Heater shield: flat top, curved sides, pointed bottom.
+	var pts := PackedVector2Array()
+	pts.append(Vector2(-w, -h))
+	pts.append(Vector2(w, -h))
+	for i in range(1, 9):
+		var t: float = float(i) / 8.0
+		pts.append(Vector2(w * (1.0 - t * t), -h + t * h * 2.0))
+	for i in range(7, 0, -1):
+		var t: float = float(i) / 8.0
+		pts.append(Vector2(-w * (1.0 - t * t), -h + t * h * 2.0))
+	return pts
+
+
+static func _make_shield(w: float, h: float) -> Node2D:
+	var root := Node2D.new()
+	var body := Polygon2D.new()
+	body.polygon = _shield_points(w, h)
+	body.color = Color(0.20, 0.36, 0.62, 0.92)
+	root.add_child(body)
+	var rim := Line2D.new()
+	var rp := _shield_points(w, h)
+	rp.append(rp[0])
+	rim.points = rp
+	rim.width = maxf(1.5, w * 0.16)
+	rim.default_color = Color(0.95, 0.80, 0.38, 1.0)
+	rim.joint_mode = Line2D.LINE_JOINT_ROUND
+	root.add_child(rim)
+	var cross := Line2D.new()
+	cross.points = PackedVector2Array([Vector2(0, -h * 0.65), Vector2(0, h * 0.55)])
+	cross.width = maxf(1.2, w * 0.14)
+	cross.default_color = Color(0.95, 0.80, 0.38, 0.95)
+	root.add_child(cross)
+	var cross2 := Line2D.new()
+	cross2.points = PackedVector2Array([Vector2(-w * 0.55, -h * 0.25), Vector2(w * 0.55, -h * 0.25)])
+	cross2.width = cross.width
+	cross2.default_color = cross.default_color
+	root.add_child(cross2)
+	return root
+
+
+## Small shield next to the unit while it is in defence (until the next round).
+func sync_defend_badge() -> void:
+	var show_it: bool = defending and count > 0
+	if show_it and _defend_badge == null:
+		_defend_badge = _make_shield(8.0, 10.0)
+		_defend_badge.name = "DefendBadge"
+		_defend_badge.z_index = 30
+		_defend_badge.position = Vector2(-26.0 if side == 0 else 26.0, -62.0 if _is_full_body else -48.0)
+		add_child(_defend_badge)
+	if _defend_badge != null:
+		_defend_badge.visible = show_it
+
+
+## Defend: the unit crouches behind a big shield that flashes, then shrinks into the badge.
+func animate_defend() -> void:
+	var top_y: float = -70.0 if _is_full_body else -56.0
+	var shield := _make_shield(22.0, 27.0)
+	shield.z_index = 44
+	var front: float = 22.0 if side == 0 else -22.0
+	shield.position = Vector2(front, top_y + 18.0)
+	shield.scale = Vector2(0.2, 0.2)
+	shield.modulate = Color(1.6, 1.6, 1.8, 0.0)
+	add_child(shield)
+	var ring := Line2D.new()
+	var rpts := PackedVector2Array()
+	for i in range(25):
+		var a: float = float(i) / 24.0 * TAU
+		rpts.append(Vector2(cos(a) * 26.0, sin(a) * 12.0))
+	ring.points = rpts
+	ring.width = 3.0
+	ring.default_color = Color(0.55, 0.80, 1.0, 0.9)
+	ring.z_index = 3
+	add_child(ring)
+
+	var tw := create_tween().set_parallel(true)
+	tw.tween_property(self, "_squash", 0.10, 0.14 / anim_speed).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_property(shield, "scale", Vector2.ONE, 0.22 / anim_speed).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_property(shield, "modulate", Color(1, 1, 1, 1), 0.18 / anim_speed)
+	tw.tween_property(ring, "scale", Vector2(1.9, 1.9), 0.42 / anim_speed).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
+	tw.tween_property(ring, "modulate:a", 0.0, 0.42 / anim_speed)
+	await tw.finished
+	ring.queue_free()
+	# Hold the pose a moment, then shrink the shield into the small badge.
+	var badge_pos := Vector2(-26.0 if side == 0 else 26.0, -62.0 if _is_full_body else -48.0)
+	var tw2 := create_tween().set_parallel(true)
+	tw2.tween_property(shield, "position", badge_pos, 0.24 / anim_speed).set_delay(0.14 / anim_speed).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
+	tw2.tween_property(shield, "scale", Vector2(0.37, 0.37), 0.24 / anim_speed).set_delay(0.14 / anim_speed).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
+	tw2.tween_property(self, "_squash", 0.0, 0.34 / anim_speed).set_delay(0.10 / anim_speed).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
+	await tw2.finished
+	shield.queue_free()
+	sync_defend_badge()
+
+
+## Wait: an hourglass turns over above the unit, which steps back and fades a bit.
+func animate_wait() -> void:
+	var top_y: float = -104.0 if _is_full_body else -82.0
+	var glass := Node2D.new()
+	glass.z_index = 44
+	glass.position = Vector2(0, top_y)
+	glass.scale = Vector2(0.3, 0.3)
+	glass.modulate.a = 0.0
+	add_child(glass)
+	var frame := Line2D.new()
+	frame.points = PackedVector2Array([Vector2(-10, -14), Vector2(10, -14), Vector2(2, 0), Vector2(10, 14), Vector2(-10, 14), Vector2(-2, 0), Vector2(-10, -14)])
+	frame.width = 2.6
+	frame.default_color = Color(0.95, 0.82, 0.45, 1.0)
+	frame.joint_mode = Line2D.LINE_JOINT_ROUND
+	glass.add_child(frame)
+	var sand_top := Polygon2D.new()
+	sand_top.polygon = PackedVector2Array([Vector2(-7, -11), Vector2(7, -11), Vector2(1, -1), Vector2(-1, -1)])
+	sand_top.color = Color(1.0, 0.84, 0.42, 0.95)
+	glass.add_child(sand_top)
+	var sand_bot := Polygon2D.new()
+	sand_bot.polygon = PackedVector2Array([Vector2(-1, 11), Vector2(1, 11), Vector2(7, 11), Vector2(-7, 11)])
+	sand_bot.color = sand_top.color
+	glass.add_child(sand_bot)
+	var orig_mod: Color = modulate
+	var origin_x: float = _visual_root.position.x
+	var back: float = -8.0 if side == 0 else 8.0
+	var tw := create_tween().set_parallel(true)
+	tw.tween_property(glass, "scale", Vector2(1.45, 1.45), 0.18 / anim_speed).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_property(glass, "modulate:a", 1.0, 0.14 / anim_speed)
+	tw.tween_property(_visual_root, "position:x", origin_x + back, 0.20 / anim_speed).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_property(self, "modulate", orig_mod * Color(0.78, 0.80, 0.92, 1.0), 0.20 / anim_speed)
+	await tw.finished
+	# Sand runs down, then the glass flips over.
+	var tw2 := create_tween().set_parallel(true)
+	tw2.tween_property(sand_top, "scale", Vector2(0.15, 0.15), 0.30 / anim_speed)
+	tw2.tween_method(func(v: float) -> void:
+		sand_bot.polygon = PackedVector2Array([Vector2(-1.0 * v, 11.0 - 9.0 * v), Vector2(1.0 * v, 11.0 - 9.0 * v), Vector2(7, 11), Vector2(-7, 11)])
+	, 0.0, 1.0, 0.30 / anim_speed)
+	tw2.chain().tween_property(glass, "rotation", PI, 0.22 / anim_speed).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_IN_OUT)
+	await tw2.finished
+	var tw3 := create_tween().set_parallel(true)
+	tw3.tween_property(glass, "position:y", top_y - 22.0, 0.30 / anim_speed)
+	tw3.tween_property(glass, "modulate:a", 0.0, 0.30 / anim_speed)
+	tw3.tween_property(_visual_root, "position:x", origin_x, 0.26 / anim_speed).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw3.tween_property(self, "modulate", orig_mod, 0.30 / anim_speed)
+	await tw3.finished
+	glass.queue_free()
