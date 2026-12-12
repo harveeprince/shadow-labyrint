@@ -55,11 +55,9 @@ func test_elite_with_own_art_uses_it() -> void:
 			assert_bool(ResourceLoader.exists("res://assets/units/%s_elite%s.png" % [base_id, fr])).is_true()
 		# The base unit keeps its own pictures.
 		assert_str(str(loader.get_unit(base_id).get("artId", base_id))).is_equal(base_id)
-	# Elites with only some frames still use their own art (missing frames come from the base unit).
-	for base_id in ["rune_guard", "rock_gnome_tinker", "storm_archer", "moon_elf_archer", "hell_hound"]:
-		assert_str(str(loader.get_unit(EliteUnits.elite_id(base_id))["artId"])).is_equal(base_id + "_elite")
-	# The one without art yet keeps the base pictures.
-	assert_str(str(loader.get_unit("duergar_guard_elite")["artId"])).is_equal("duergar_guard")
+	# Every elite now has its own art (a missing frame would come from the base unit).
+	for base_id in EliteUnits.ELITES.keys():
+		assert_str(str(loader.get_unit(EliteUnits.elite_id(str(base_id)))["artId"])).is_equal(str(base_id) + "_elite")
 
 
 func test_elites_never_in_draft_pool() -> void:
