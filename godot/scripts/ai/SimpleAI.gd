@@ -74,7 +74,11 @@ static func choose_action(active: UnitNode, units: Array[UnitNode], obstacles: D
 		var best_target: UnitNode = enemies[0]
 		var best_score: float = -1e9
 		for e in enemies:
-			var sc: float = score_attack(atk_state, e.to_rule_state(), true, difficulty)
+			var e_cov: Dictionary = e.to_rule_state()
+			for ec in e.occupied_cells():
+				if str(hazards.get(ec, "")) == "forest":
+					e_cov["in_cover"] = true
+			var sc: float = score_attack(atk_state, e_cov, true, difficulty)
 			if sc > best_score:
 				best_score = sc
 				best_target = e

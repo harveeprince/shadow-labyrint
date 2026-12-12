@@ -7,7 +7,8 @@ extends Node2D
 
 var obstacles: Dictionary = {}       # Vector2i -> true
 var rune_hexes: Dictionary = {}      # Vector2i -> "fury" | "bastion" | "mana"
-var hazards: Dictionary = {}         # Vector2i -> "bog" | "thorns" (passable hexes with an effect)
+var hazards: Dictionary = {}         # Vector2i -> "bog" | "thorns" | "forest" (passable hexes with an effect)
+var terrain: Dictionary = {}         # Vector2i -> "river" | "ford" | "chasm" | "ridge" | "forest" (big multi-hex terrain)
 var reachable: Dictionary = {}       # Vector2i -> { dist, parent }
 var attackable: Dictionary = {}      # Vector2i -> "melee" | "ranged"
 var aoe_preview: Dictionary = {}     # Vector2i -> true (AoE radius preview)
@@ -49,6 +50,7 @@ func clear_hover_arrows() -> void:
 
 
 func _draw() -> void:
+	_draw_terrain()
 	for r in range(HexMath.ROWS):
 		for c in range(HexMath.COLS):
 			var cell: Vector2i = Vector2i(c, r)
@@ -82,8 +84,13 @@ func _draw() -> void:
 				line_col = Color(1.0, 0.92, 0.42, 0.96)
 				line_w = 3.0 if cell == hover_cell else 2.2
 			elif obstacles.has(cell):
-				fill_col = Color(0.05, 0.05, 0.04, 0.28)
-				line_col = Color(0.42, 0.38, 0.32, 0.28)
+				if str(terrain.get(cell, "")) in ["river", "chasm"]:
+					# The river / chasm itself is drawn under the grid; keep it clear
+					fill_col = Color(0, 0, 0, 0)
+					line_col = Color(0.42, 0.38, 0.32, 0.12)
+				else:
+					fill_col = Color(0.05, 0.05, 0.04, 0.28)
+					line_col = Color(0.42, 0.38, 0.32, 0.28)
 			elif attackable.has(cell):
 				fill_col = Color(0.84, 0.14, 0.12, 0.46 if cell == hover_cell else 0.26)
 				line_col = Color(1.0, 0.40, 0.32, 0.96)
@@ -188,6 +195,93 @@ func _draw_rune_sigil(cell: Vector2i, rune_type: String, pulse: float) -> void:
 	draw_polyline(d_pts, Color(1.0, 0.96, 0.85, 0.52 + pulse * 0.18), 1.4, true)
 
 
+## Big terrain under the grid: rivers and chasms as one continuous band.
+## Each water / chasm hex first gets a slightly larger "bank" shape, then all of them get their
+## fill on top, so the seams between neighbouring hexes disappear.
+func _draw_terrain() -> void:
+	if terrain.is_empty():
+		return
+	var water: Array[Vector2i] = []
+	var chasm: Array[Vector2i] = []
+	for c_v in terrain.keys():
+		var t: String = str(terrain[c_v])
+		if t == "river" or t == "ford":
+			water.append(c_v as Vector2i)
+		elif t == "chasm":
+			chasm.append(c_v as Vector2i)
+	var flow: float = _pulse_t * 0.35
+	for c_v in terrain.keys():
+		if str(terrain[c_v]) == "forest":
+			draw_colored_polygon(_scaled_hex(c_v as Vector2i, 1.1), Color(0.06, 0.16, 0.04, 0.50))
+	# banks / rims
+	for c in water:
+		draw_colored_polygon(_scaled_hex(c, 1.16), Color(0.30, 0.26, 0.14, 0.55))
+	for c in chasm:
+		draw_colored_polygon(_scaled_hex(c, 1.18), Color(0.52, 0.44, 0.34, 0.70))
+	# fills
+	for c in water:
+		var shallow: bool = str(terrain[c]) == "ford"
+		draw_colored_polygon(_scaled_hex(c, 1.04), Color(0.30, 0.52, 0.62, 0.80) if shallow else Color(0.12, 0.30, 0.46, 0.86))
+	for c in chasm:
+		draw_colored_polygon(_scaled_hex(c, 1.05), Color(0.10, 0.07, 0.06, 0.92))
+	# the flowing middle of the river and the deep crack of the chasm
+	_draw_links(water, Color(0.36, 0.62, 0.78, 0.55), 15.0)
+	_draw_links(chasm, Color(0.02, 0.01, 0.01, 0.95), 16.0)
+	for c in chasm:
+		var cc: Vector2 = HexMath.hex_to_iso(c, hex_radius)
+		var d: float = HexMath.get_row_depth_scale(float(c.y))
+		draw_colored_polygon(_scaled_hex(c, 0.62), Color(0.02, 0.01, 0.01, 0.95))
+		# a few jagged rock edges on the rim
+		for k in range(4):
+			var a: float = float(k) / 4.0 * TAU + float(c.x + c.y)
+			var rp: Vector2 = cc + Vector2(cos(a) * 30.0, sin(a) * 15.0) * d
+			draw_colored_polygon(PackedVector2Array([rp + Vector2(-5, 2) * d, rp + Vector2(0, -6) * d, rp + Vector2(6, 1) * d]), Color(0.62, 0.54, 0.44, 0.85))
+	# glints moving along the water + ford stepping stones
+	for c in water:
+		var cc: Vector2 = HexMath.hex_to_iso(c, hex_radius)
+		var d: float = HexMath.get_row_depth_scale(float(c.y))
+		if str(terrain[c]) == "ford":
+			for st in [Vector2(-18, 3), Vector2(-4, -4), Vector2(10, 4), Vector2(22, -3)]:
+				_draw_ellipse(cc + (st as Vector2) * d, 7.0 * d, 3.6 * d, Color(0.62, 0.60, 0.54, 0.95))
+				_draw_ellipse(cc + ((st as Vector2) + Vector2(-1, -1.5)) * d, 4.0 * d, 1.8 * d, Color(0.80, 0.78, 0.72, 0.9))
+		else:
+			for k in range(3):
+				var ph: float = fposmod(flow + float(k) / 3.0 + float(c.x * 7 + c.y * 3) * 0.13, 1.0)
+				var gp: Vector2 = cc + Vector2((ph - 0.5) * 22.0, (ph - 0.5) * 30.0 + float(k - 1) * 6.0) * d
+				draw_line(gp, gp + Vector2(7.0, 2.0) * d, Color(0.80, 0.92, 1.0, 0.55 * sin(ph * PI)), 1.6, true)
+
+
+## Thick line + round joints between every two neighbouring cells of the list.
+func _draw_links(cells: Array[Vector2i], col: Color, width: float) -> void:
+	var setc: Dictionary = {}
+	for c in cells:
+		setc[c] = true
+	for c in cells:
+		var cc: Vector2 = HexMath.hex_to_iso(c, hex_radius)
+		var d: float = HexMath.get_row_depth_scale(float(c.y))
+		draw_circle(cc, width * 0.5 * d, col)
+		for n in HexMath.get_neighbors(c):
+			if setc.has(n) and (n.y > c.y or (n.y == c.y and n.x > c.x)):
+				draw_line(cc, HexMath.hex_to_iso(n, hex_radius), col, width * d, true)
+
+
+func _scaled_hex(cell: Vector2i, k: float) -> PackedVector2Array:
+	var poly: PackedVector2Array = HexMath.get_iso_hex_polygon(cell, hex_radius)
+	var cc: Vector2 = HexMath.hex_to_iso(cell, hex_radius)
+	var out: PackedVector2Array = PackedVector2Array()
+	for pt in poly:
+		out.append(cc + (pt - cc) * k)
+	return out
+
+
+func _draw_ellipse(center: Vector2, rx: float, ry: float, col: Color) -> void:
+	var pts: PackedVector2Array = PackedVector2Array()
+	for k in range(14):
+		var a: float = float(k) / 14.0 * TAU
+		pts.append(center + Vector2(cos(a) * rx, sin(a) * ry))
+	draw_colored_polygon(pts, col)
+
+
 ## Bog = murky puddle with ripples; thorns = a cluster of dark-red spikes.
 func _draw_hazard(cell: Vector2i, hazard_type: String) -> void:
 	var center: Vector2 = HexMath.hex_to_iso(cell, hex_radius)
@@ -204,6 +298,23 @@ func _draw_hazard(cell: Vector2i, hazard_type: String) -> void:
 				var a: float = float(k) / 18.0 * TAU
 				pts.append(center + off + Vector2(cos(a) * rx, sin(a) * ry))
 			draw_polyline(pts, Color(0.56, 0.66, 0.34, 0.55 - i * 0.12), 1.4, true)
+	elif hazard_type == "forest":
+		# Trees at the back of the hex, so a stack standing in front stays visible
+		var trees: Array[Vector2] = [Vector2(-20, -8), Vector2(2, -14), Vector2(22, -6)]
+		for i in range(trees.size()):
+			var tb: Vector2 = center + trees[i] * d
+			var th: float = (36.0 + float((cell.x * 2 + cell.y + i) % 3) * 6.0) * d
+			draw_line(tb, tb + Vector2(0, -th * 0.3), Color(0.28, 0.18, 0.09, 0.98), 3.0 * d, true)
+			for layer in range(3):
+				var ly: float = th * (0.22 + 0.22 * float(layer))
+				var lw: float = (15.0 - 3.6 * float(layer)) * d
+				var shade: float = 0.06 + 0.05 * float(layer)
+				var tri: PackedVector2Array = PackedVector2Array([
+					tb + Vector2(-lw, -ly), tb + Vector2(0, -ly - th * 0.36), tb + Vector2(lw, -ly)
+				])
+				draw_colored_polygon(tri, Color(shade, 0.26 + shade * 1.4, 0.10, 0.97))
+				# lit edge on the right side of each layer
+				draw_line(tb + Vector2(0, -ly - th * 0.36), tb + Vector2(lw, -ly), Color(0.36, 0.56, 0.22, 0.75), 1.3 * d, true)
 	elif hazard_type == "thorns":
 		draw_colored_polygon(poly, Color(0.30, 0.10, 0.06, 0.34))
 		var spikes: Array[Vector2] = [Vector2(-16, 4), Vector2(-7, -3), Vector2(3, 5), Vector2(12, -2), Vector2(-2, -9), Vector2(17, 6)]

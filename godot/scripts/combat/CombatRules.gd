@@ -96,6 +96,10 @@ static func compute_damage_multiplier(
 	if taken_pct != 0:
 		mod *= maxf(0.25, 1.0 + float(taken_pct) / 100.0)
 
+	# Forest cover: shots at a stack standing in the forest do less damage
+	if is_ranged and bool(defender.get("in_cover", false)):
+		mod *= 1.0 - ArenaScenarios.FOREST_COVER_PCT
+
 	# Ranged > 5 hexes -> 50% broken arrow penalty
 	if is_ranged and unit_distance(attacker, defender) > FULL_RANGED_DIST:
 		mod *= 0.5

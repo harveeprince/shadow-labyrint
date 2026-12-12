@@ -844,20 +844,26 @@ func _start_battle() -> void:
 				var bg_s: float = 1382.4 / maxf(1.0, float(bg_tex.get_width()))
 				arena_bg.scale = Vector2(bg_s, bg_s)
 		arena_bg.modulate = scenario["bg_tint"] as Color
-	board.obstacles.clear()
-	for obs_v in scenario["obstacles"]:
-		board.obstacles[obs_v as Vector2i] = true
+	board.obstacles = ArenaScenarios.solid_cells(scenario)
+	board.terrain = (scenario.get("terrain", {}) as Dictionary).duplicate()
 	board.rune_hexes = (scenario["runes"] as Dictionary).duplicate()
-	board.hazards = (scenario.get("hazards", {}) as Dictionary).duplicate()
-	# First meeting with bog / thorns: a short tip (once per player).
+	board.hazards = ArenaScenarios.hazard_cells(scenario)
+	# First meeting with bog / thorns / forest / river: a short tip (once per player).
 	for hz_v in board.hazards.values():
-		if str(hz_v) == "bog" or str(hz_v) == "thorns":
+		if str(hz_v) in ["bog", "thorns", "forest"]:
 			Hints.show_once.call_deferred(self, str(hz_v))
+	for t_v in board.terrain.values():
+		if str(t_v) == "river" or str(t_v) == "chasm":
+			Hints.show_once.call_deferred(self, "river")
+			break
 	# Living map effects (fog, leaves, snow, sparks...): visual only
 	ArenaAmbience.spawn(self, sc_id, board, units_layer)
 	var obs_idx: int = 0
 	for obs_cell in board.obstacles.keys():
-		_spawn_ruin_prop(obs_cell as Vector2i, obs_idx)
+		var t_kind: String = str(board.terrain.get(obs_cell, ""))
+		if t_kind == "river" or t_kind == "chasm":
+			continue # drawn flat by the board
+		_spawn_ruin_prop(obs_cell as Vector2i, obs_idx, t_kind)
 		obs_idx += 1
 
 	var use_draft: bool = (MatchState.mode != "quick3v3" and MatchState.mode != "tutorial") and (not MatchState.p1_build.is_empty()) and (not MatchState.p2_build.is_empty())
@@ -982,7 +988,8 @@ func _enter_deploy_phase(side: int) -> void:
 	var max_col: int = cols - 1 if side == 0 else HexMath.COLS - 1
 	for r in range(HexMath.ROWS):
 		for c in range(min_col, max_col + 1):
-			board.deploy_cells[Vector2i(c, r)] = true
+			if not board.obstacles.has(Vector2i(c, r)):
+				board.deploy_cells[Vector2i(c, r)] = true
 	board.queue_redraw()
 
 	spell_bar.visible = false
@@ -1291,7 +1298,7 @@ func _animate_hero_cast(hero_node: Node2D, aura_color: Color) -> void:
 		spr.texture = hero_node.get_meta("idle_tex") as Texture2D
 
 
-func _spawn_ruin_prop(cell: Vector2i, prop_idx: int = 0) -> void:
+func _spawn_ruin_prop(cell: Vector2i, prop_idx: int = 0, kind: String = "") -> void:
 	var prop: Node2D = Node2D.new()
 	prop.position = HexMath.hex_to_iso(cell, board.hex_radius)
 	prop.z_index = 5
@@ -1307,13 +1314,18 @@ func _spawn_ruin_prop(cell: Vector2i, prop_idx: int = 0) -> void:
 	sh.color = Color(0.0, 0.0, 0.0, 0.54)
 	prop.add_child(sh)
 
-	var tex_path: String = "res://assets/environments/prop_%d.png" % (prop_idx % 4)
+	# A rocky ridge is a row of boulders of slightly different size and facing.
+	var is_ridge: bool = (kind == "ridge")
+	var tex_path: String = "res://assets/environments/prop_%d.png" % (1 if is_ridge else prop_idx % 4)
 	if ResourceLoader.exists(tex_path):
 		var tex: Texture2D = load(tex_path)
 		if tex:
 			var spr: Sprite2D = Sprite2D.new()
 			spr.texture = tex
 			var s: float = 70.0 / maxf(1.0, float(tex.get_height()))
+			if is_ridge:
+				s *= 0.92 + 0.10 * float((cell.x * 3 + cell.y) % 3)
+				spr.flip_h = ((cell.x + cell.y) % 2) == 1
 			spr.scale = Vector2(s, s)
 			spr.offset = Vector2(0, -float(tex.get_height()) * 0.42)
 			prop.add_child(spr)
@@ -2289,9 +2301,11 @@ func _unhandled_input(event: InputEvent) -> void:
 						board.attack_arrow_from = move_cell
 						board.attack_arrow_to = h
 						board.attack_arrow_ranged = is_ranged
-						var est: Dictionary = CombatRules.estimate_attack(active_unit.to_rule_state(), hovered_enemy.to_rule_state(), is_ranged)
+						var est: Dictionary = CombatRules.estimate_attack(active_unit.to_rule_state(), _cover_state(hovered_enemy), is_ranged)
 						var mode_lbl: String = ("🏹 Постріл (50% дальн.)" if bool(est.get("is_half_range", false)) else "🏹 Постріл (100%)") if is_ranged else ("⚔️ Удар впритул" if move_cell == active_unit.cell else "⚔️ Ближня атака")
 						var ret_s: String = " • ↩️ Буде відповідь!" if bool(est.get("retaliates", false)) else " • ✅ Без відповіді"
+						if is_ranged and _in_forest(hovered_enemy):
+							ret_s += " • 🌲 ліс: -%d%%" % int(round(ArenaScenarios.FOREST_COVER_PCT * 100.0))
 						confirm_label.text = "%s → %s: %d–%d ур. (☠ %d–%d)%s" % [
 							mode_lbl, str(hovered_enemy.def.get("name", "")),
 							int(est["min_dmg"]), int(est["max_dmg"]),
@@ -2321,6 +2335,11 @@ func _unhandled_input(event: InputEvent) -> void:
 										confirm_label.text = "%s: %s" % [str(hz_inf["name"]), str(hz_inf["desc"])]
 										confirm_bar.visible = true
 									break
+					elif hovered_enemy == null and board.terrain.has(h):
+						var t_inf: Dictionary = ArenaScenarios.get_terrain_info(str(board.terrain[h]))
+						if not t_inf.is_empty():
+							confirm_label.text = "%s: %s" % [str(t_inf["name"]), str(t_inf["desc"])]
+							confirm_bar.visible = true
 
 				board.queue_redraw()
 
@@ -3135,6 +3154,23 @@ func _execute_move(unit: UnitNode, dest: Vector2i) -> void:
 	_advance_turn()
 
 
+## Rule state of a defender, with forest cover marked.
+func _cover_state(u: UnitNode) -> Dictionary:
+	var st: Dictionary = u.to_rule_state()
+	st["in_cover"] = _in_forest(u)
+	return st
+
+
+## A stack with any of its hexes in the forest is covered from shots.
+func _in_forest(u: UnitNode) -> bool:
+	if u == null:
+		return false
+	for oc in u.occupied_cells():
+		if str(board.hazards.get(oc, "")) == "forest":
+			return true
+	return false
+
+
 ## Thorns: a stack that ends its move with a hex on thorns loses 10% of its health,
 ## but never its last creature.
 func _apply_thorns(u: UnitNode) -> void:
@@ -3165,7 +3201,8 @@ func _compute_damage(attacker: UnitNode, defender: UnitNode, is_ranged: bool, is
 	var base: float = 0.0
 	for _i in range(attacker.count):
 		base += float(randi_range(min_d, max_d))
-	var mod: float = CombatRules.compute_damage_multiplier(attacker.to_rule_state(), defender.to_rule_state(), is_ranged)
+	var def_state: Dictionary = _cover_state(defender)
+	var mod: float = CombatRules.compute_damage_multiplier(attacker.to_rule_state(), def_state, is_ranged)
 	var lucky: bool = (not is_retaliation) and (randf() * 100.0 < float(attacker.get_effective_luck()))
 	if lucky:
 		mod *= 1.75
