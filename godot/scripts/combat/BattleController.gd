@@ -1113,10 +1113,12 @@ func _setup_drafted_battle() -> void:
 	hero_left = _spawn_hero_node(h1_id, hero_names[0], 0, Vector2(-490, -55), fb1)
 	hero_right = _spawn_hero_node(h2_id, hero_names[1], 1, Vector2(490, -55), fb2)
 
-	var rows: Array[int] = [1, 2, 3, 4, 5, 6, 7]
+	# Small armies spread along their edge instead of lining up from the top.
+	var rows: Array[int] = HexMath.spread_rows(army1.size())
 	for i in range(mini(army1.size(), rows.size())):
 		var slot: Dictionary = army1[i]
 		_spawn_unit(str(slot.get("unitId", "")), 0, Vector2i(0, rows[i]), int(slot.get("count", 1)))
+	rows = HexMath.spread_rows(army2.size())
 	for i in range(mini(army2.size(), rows.size())):
 		var slot: Dictionary = army2[i]
 		_spawn_unit(str(slot.get("unitId", "")), 1, Vector2i(10, rows[i]), int(slot.get("count", 1)))

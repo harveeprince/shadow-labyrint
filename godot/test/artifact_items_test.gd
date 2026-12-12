@@ -70,3 +70,16 @@ func test_old_run_with_whole_set_becomes_pieces() -> void:
 	(RunState.data["build"] as Dictionary).erase("artifacts")
 	assert_int(RunState.worn_artifacts().size()).is_equal(3)
 	assert_str(str(RunState.data["build"]["artifactSetId"])).is_equal("")
+
+
+func test_start_rows_spread_evenly() -> void:
+	assert_array(HexMath.spread_rows(7)).is_equal([1, 2, 3, 4, 5, 6, 7])
+	assert_array(HexMath.spread_rows(2)).is_equal([2, 6])
+	assert_array(HexMath.spread_rows(3)).is_equal([2, 4, 6])
+	assert_array(HexMath.spread_rows(1)).is_equal([4])
+	for n in range(1, 8):
+		var r: Array[int] = HexMath.spread_rows(n)
+		assert_int(r.size()).is_equal(n)
+		for i in range(1, n):
+			assert_bool(r[i] > r[i - 1]).is_true()
+		assert_bool(r[0] >= 1 and r[n - 1] <= 7).is_true()

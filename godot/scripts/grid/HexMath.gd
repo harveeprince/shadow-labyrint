@@ -255,3 +255,16 @@ static func get_iso_hex_polygon(cell: Vector2i, hex_radius: float) -> PackedVect
 		var angle := deg_to_rad(60.0 * i - 30.0)
 		pts.append(Vector2(center.x + rx * cos(angle), center.y + ry * sin(angle)))
 	return pts
+
+
+## Start rows for n stacks on a side: spread evenly over rows 1..7 and centred (like HoMM),
+## instead of filling from the top. 7 stacks keep rows 1..7.
+static func spread_rows(n: int) -> Array[int]:
+	var out: Array[int] = []
+	var slots: int = 7
+	for i in range(mini(n, slots)):
+		var r: int = 1 + int(round((float(i) + 0.5) * float(slots) / float(n) - 0.5))
+		if not out.is_empty() and r <= out[out.size() - 1]:
+			r = out[out.size() - 1] + 1
+		out.append(r)
+	return out
