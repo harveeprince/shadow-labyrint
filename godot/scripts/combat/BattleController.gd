@@ -499,6 +499,16 @@ func _show_hero_inspector(side: int) -> void:
 			if str((aset as Dictionary).get("id", "")) == art_id:
 				art_txt = str((aset as Dictionary).get("name", art_id))
 				break
+	var worn: Array = bld.get("artifacts", []) as Array if typeof(bld.get("artifacts")) == TYPE_ARRAY else []
+	if not worn.is_empty():
+		var parts: Array[String] = []
+		for pid_v in worn:
+			var p: Dictionary = ArtifactItems.get_piece(str(pid_v), loader)
+			parts.append("%s %s (%s)" % [str(p.get("icon", "")), str(p.get("name", "")), ArtifactItems.describe_bonus(p.get("bonus", {}) as Dictionary)])
+		for sp_v in ArtifactItems.set_progress(worn, loader):
+			if bool(sp_v["complete"]):
+				parts.append("%s: повний сет, %s" % [str(sp_v["name"]), ArtifactItems.describe_bonus(loader.get_artifact_set(str(sp_v["set"])).get("setBonus", {}) as Dictionary)])
+		art_txt = "; ".join(parts)
 
 	var tal_names: Array[String] = []
 	for tid_v in bld.get("talentIds", []):
@@ -1103,10 +1113,12 @@ func _setup_drafted_battle() -> void:
 	hero_left = _spawn_hero_node(h1_id, hero_names[0], 0, Vector2(-490, -55), fb1)
 	hero_right = _spawn_hero_node(h2_id, hero_names[1], 1, Vector2(490, -55), fb2)
 
-	var rows: Array[int] = [1, 2, 3, 4, 5, 6, 7]
+	# Small armies spread along their edge instead of lining up from the top.
+	var rows: Array[int] = HexMath.spread_rows(army1.size())
 	for i in range(mini(army1.size(), rows.size())):
 		var slot: Dictionary = army1[i]
 		_spawn_unit(str(slot.get("unitId", "")), 0, Vector2i(0, rows[i]), int(slot.get("count", 1)))
+	rows = HexMath.spread_rows(army2.size())
 	for i in range(mini(army2.size(), rows.size())):
 		var slot: Dictionary = army2[i]
 		_spawn_unit(str(slot.get("unitId", "")), 1, Vector2i(10, rows[i]), int(slot.get("count", 1)))

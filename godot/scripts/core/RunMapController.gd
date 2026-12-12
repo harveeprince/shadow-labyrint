@@ -14,6 +14,7 @@ var _army_name: Label
 var _title_label: Label
 var _result_overlay: ColorRect
 var _camp_overlay: ColorRect
+var _hero_overlay: ColorRect
 var _node_buttons: Dictionary = {} # node id -> Button
 var _hero_token: Control = null
 var _hero_sprite: TextureRect = null
@@ -120,6 +121,20 @@ func _build_ui() -> void:
 	_army_name.add_theme_font_size_override("font_size", 22)
 	_army_name.add_theme_color_override("font_color", Color(0.97, 0.82, 0.48))
 	army_v.add_child(_army_name)
+	# Tap the portrait or this button: the hero card with stats, spells, talents and artifacts.
+	_army_portrait.mouse_filter = Control.MOUSE_FILTER_STOP
+	_army_portrait.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	_army_portrait.gui_input.connect(func(ev: InputEvent) -> void:
+		if ev is InputEventMouseButton and (ev as InputEventMouseButton).pressed and (ev as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT:
+			_show_hero_card()
+	)
+	var hero_btn: Button = Button.new()
+	hero_btn.name = "BtnHeroCard"
+	hero_btn.text = "👑 Герой і артефакти"
+	MenuStyle.style_quiet(hero_btn, 15, true)
+	hero_btn.custom_minimum_size = Vector2(0, 36)
+	hero_btn.pressed.connect(_show_hero_card)
+	army_v.add_child(hero_btn)
 	army_v.add_child(MenuStyle.fade_line(260.0, 0.6))
 	_army_label = Label.new()
 	_army_label.name = "ArmyLabel"
@@ -145,6 +160,17 @@ func _build_ui() -> void:
 	_camp_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_camp_overlay.visible = false
 	add_child(_camp_overlay)
+
+	_hero_overlay = ColorRect.new()
+	_hero_overlay.name = "HeroOverlay"
+	_hero_overlay.color = Color(0, 0, 0, 0.72)
+	_hero_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_hero_overlay.visible = false
+	_hero_overlay.gui_input.connect(func(ev: InputEvent) -> void:
+		if ev is InputEventMouseButton and (ev as InputEventMouseButton).pressed:
+			_hero_overlay.visible = false # a tap outside the card closes it
+	)
+	add_child(_hero_overlay)
 
 	_result_overlay = ColorRect.new()
 	_result_overlay.name = "ResultOverlay"
@@ -201,6 +227,12 @@ func _refresh_army() -> void:
 	var art: Dictionary = loader.get_artifact_set(str(build.get("artifactSetId", "")))
 	if not art.is_empty():
 		lines.append("🗡️ %s" % str(art.get("name", "")))
+	var worn: Array = build.get("artifacts", []) as Array if typeof(build.get("artifacts")) == TYPE_ARRAY else []
+	if not worn.is_empty():
+		var icons: Array[String] = []
+		for pid_v in worn:
+			icons.append(str(ArtifactItems.get_piece(str(pid_v), loader).get("icon", "🗡️")))
+		lines.append("🧰 Артефакти: %s" % " ".join(icons))
 	var sp_names: Array[String] = []
 	for sid_v in (build.get("spellIds", []) as Array):
 		sp_names.append(str(loader.get_spell(str(sid_v)).get("icon", "🔮")))
@@ -468,14 +500,93 @@ func _show_result() -> void:
 var _overlay_w: float = 600.0
 
 
+## The hero card: stats with everything worn, spells, talents, artifacts by slot and set progress.
+func _show_hero_card() -> void:
+	var build: Dictionary = RunState.data.get("build", {}) as Dictionary
+	if build.is_empty():
+		return
+	var hero: Dictionary = loader.get_hero(str(build.get("heroId", "")))
+	var st: Dictionary = MatchState.resolve_build_stats(build, loader)
+	var v: VBoxContainer = _overlay_card(_hero_overlay, 700)
+	var spec: Dictionary = {
+		"name": str(hero.get("name", "Герой")),
+		"subtitle": str(hero.get("title", "")),
+		"stats": [["Атака", "+%d" % int(st.get("attack", 0))], ["Захист", "+%d" % int(st.get("defense", 0))],
+			["Сила магії", str(int(st.get("spell_power", 0)))], ["Мана", str(int(st.get("max_mana", 0)))],
+			["Швидкість", "+%d" % int(st.get("speed", 0))], ["Удача", "+%d%%" % int(st.get("luck", 0))],
+			["Опір магії", "+%d%%" % int(st.get("magic_resist", 0))]],
+		"ability_title": "Пасивка",
+		"ability": str(hero.get("passiveDesc", "")),
+	}
+	v.add_child(StatSheet.build(spec, 16, _overlay_w - 60.0))
+
+	_section(v, "🧰 Артефакти")
+	var worn: Array = RunState.worn_artifacts()
+	if worn.is_empty():
+		_left_text(v, "Поки що жодного. Артефакти випадають у нагородах Стражів і на Вівтарях: по одній речі, а зібраний сет дає ще й бонус.")
+	else:
+		var grid: GridContainer = GridContainer.new()
+		grid.columns = 2
+		grid.add_theme_constant_override("h_separation", 10)
+		grid.add_theme_constant_override("v_separation", 8)
+		v.add_child(grid)
+		for pid_v in worn:
+			var p: Dictionary = ArtifactItems.get_piece(str(pid_v), loader)
+			var cell: Label = Label.new()
+			cell.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			cell.custom_minimum_size.x = (_overlay_w - 80.0) / 2.0
+			cell.add_theme_font_override("font", MenuStyle.body_font())
+			cell.text = "%s %s  ·  %s\n%s" % [str(p.get("icon", "")), str(p.get("name", "")), ArtifactItems.slot_name(str(p.get("slot", ""))),
+				ArtifactItems.describe_bonus(p.get("bonus", {}) as Dictionary)]
+			grid.add_child(cell)
+		for sp_v in ArtifactItems.set_progress(worn, loader):
+			var sb: Dictionary = loader.get_artifact_set(str(sp_v["set"])).get("setBonus", {}) as Dictionary
+			var l: Label = _left_text(v, "%s  %d/%d  —  повний сет: %s%s" % [str(sp_v["name"]), int(sp_v["have"]), int(sp_v["total"]),
+				ArtifactItems.describe_bonus(sb), "  ✅ діє" if bool(sp_v["complete"]) else ""])
+			l.add_theme_color_override("font_color", MenuStyle.GOLD if bool(sp_v["complete"]) else MenuStyle.INK_MUTED)
+
+	_section(v, "📜 Закляття")
+	for sid_v in (build.get("spellIds", []) as Array):
+		var sp: Dictionary = loader.get_spell(str(sid_v))
+		_left_text(v, "%s %s — %s" % [str(sp.get("icon", "🔮")), str(sp.get("name", "")), str(sp.get("desc", ""))])
+	_section(v, "⭐ Таланти")
+	var tal: Array = build.get("talentIds", []) as Array
+	if tal.is_empty():
+		_left_text(v, "Поки що жодного: таланти дають Вівтарі та Стражі.")
+	for tid_v in tal:
+		var t: Dictionary = loader.get_talent(str(tid_v))
+		_left_text(v, "%s %s — %s" % [str(t.get("icon", "⭐")), str(t.get("name", "")), str(t.get("desc", ""))])
+	_button(v, "BtnHeroClose", "Закрити", func() -> void: _hero_overlay.visible = false, 46)
+	move_child(_hero_overlay, get_child_count() - 1)
+	UIFx.show_overlay(_hero_overlay)
+
+
+func _section(v: VBoxContainer, text: String) -> void:
+	var l: Label = Label.new()
+	l.text = text
+	l.add_theme_font_override("font", MenuStyle.item_font())
+	l.add_theme_font_size_override("font_size", 19)
+	l.add_theme_color_override("font_color", MenuStyle.GOLD)
+	v.add_child(l)
+
+
+func _left_text(v: VBoxContainer, text: String) -> Label:
+	var l: Label = _text(v, text)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	l.add_theme_font_override("font", MenuStyle.body_font())
+	return l
+
+
 func _overlay_card(overlay: ColorRect, width: float) -> VBoxContainer:
 	_overlay_w = width
 	for c in overlay.get_children():
 		c.queue_free()
 	var center: CenterContainer = CenterContainer.new()
 	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE # taps beside the card reach the overlay
 	overlay.add_child(center)
 	var card: PanelContainer = PanelContainer.new()
+	card.mouse_filter = Control.MOUSE_FILTER_STOP
 	card.custom_minimum_size = Vector2(width, 0)
 	card.add_theme_stylebox_override("panel", _card_style())
 	center.add_child(card)
@@ -815,7 +926,7 @@ func _process(delta: float) -> void:
 	_hero_sprite.rotation = 0.0
 	_hero_token.global_position = _stand_pos(_hero_anchor_id)
 	var mr: Rect2 = _map_scroll.get_global_rect().grow(20.0)
-	_hero_token.visible = mr.has_point(_hero_token.global_position + Vector2(48, 96)) and not _camp_overlay.visible and not _result_overlay.visible
+	_hero_token.visible = mr.has_point(_hero_token.global_position + Vector2(48, 96)) and not _camp_overlay.visible and not _result_overlay.visible and not _hero_overlay.visible
 
 
 func _place_hero() -> void:

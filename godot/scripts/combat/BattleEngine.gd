@@ -31,12 +31,13 @@ func setup_match(p1_build: Dictionary, p2_build: Dictionary, loader: DataLoader,
 	side_morale[0] = compute_army_morale(p1_build.get("army", []), loader)
 	side_morale[1] = compute_army_morale(p2_build.get("army", []), loader)
 
-	var rows: Array[int] = [1, 2, 3, 4, 5, 6, 7]
 	var a1: Array = p1_build.get("army", [])
 	var a2: Array = p2_build.get("army", [])
+	var rows: Array[int] = HexMath.spread_rows(a1.size())
 	for i in range(mini(a1.size(), rows.size())):
 		var s: Dictionary = a1[i]
 		_add_unit(str(s.get("unitId", "")), 0, Vector2i(0, rows[i]), int(s.get("count", 1)), loader)
+	rows = HexMath.spread_rows(a2.size())
 	for i in range(mini(a2.size(), rows.size())):
 		var s: Dictionary = a2[i]
 		_add_unit(str(s.get("unitId", "")), 1, Vector2i(10, rows[i]), int(s.get("count", 1)), loader)
