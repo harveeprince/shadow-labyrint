@@ -14,7 +14,9 @@ func _init() -> void:
 	var fights: Array = [0,0,0,0,0,0,0]
 	for r in range(N):
 		seed(1000 + r)
-		var b: Dictionary = MatchState.create_auto_build(loader)
+		var heroes: Array = loader.raw_data["heroes"]
+		var hrng := RandomNumberGenerator.new(); hrng.seed = 5000 + r
+		var b: Dictionary = RunState.make_run_build(heroes[r % heroes.size()], loader, hrng)
 		RunState.start_new_run(b, loader, 2000 + r)
 		var bi: int = 0
 		while RunState.is_active():
