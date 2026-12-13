@@ -31,7 +31,7 @@ const JOIN_SHARE: float = 0.6
 ## ~40% at the Guardians, ~50% at the Boss. A human beats the AI, so this is the "fair" line.
 ## The real balance pass comes at the end, as agreed.
 const ENEMY_TIERS: Array[int] = [2, 3, 4, 5, 6, 7, 7]
-const ENEMY_POWER: Array[float] = [0.46, 0.40, 0.38, 0.44, 0.48, 0.48, 0.56]
+const ENEMY_POWER: Array[float] = [0.48, 0.42, 0.40, 0.46, 0.50, 0.50, 0.58]
 ## Talents nobody takes into a run: they can only be won on the way (fair for everyone).
 const RUN_REWARD_ONLY_TALENTS: Array[String] = ["tactics"]
 ## Enemy heroes on the first floors never bring these spells (key -> replacement signature).
@@ -45,13 +45,13 @@ const CAMP_HEAL_SHARE: float = 0.5
 ## Run difficulty. Nightmare opens after a won Normal run, Heroic after a won Nightmare run.
 ##   enemy: every enemy army ×; elite_from_floor: from this floor (0-based) enemy stacks are elite;
 ##   heal: Camp "heal all" share; glory: × Glory for floors and leftover gold.
-## Tuned with RunBalanceSim (DIFF=...): AI player wins ~84% / ~46% / ~22% of runs.
+## Tuned with RunBalanceSim (DIFF=...): AI player wins ~82% / ~46% / ~25% of runs (2026-12-13 unit pass).
 const DIFFICULTIES: Dictionary = {
 	"normal":    { "name": "Звичайний", "icon": "🗺️", "enemy": 1.0,  "elite_from_floor": 99, "heal": 0.5,  "glory": 1.0,
 		"desc": "Перший похід: вороги ростуть разом з тобою." },
-	"nightmare": { "name": "Нічний жах", "icon": "🌑", "enemy": 1.12, "elite_from_floor": 2,  "heal": 0.35, "glory": 1.5,
+	"nightmare": { "name": "Нічний жах", "icon": "🌑", "enemy": 1.08, "elite_from_floor": 2,  "heal": 0.35, "glory": 1.5,
 		"desc": "Вороги сильніші, на 3-му поверсі еліта, Табір лікує менше. Слава ×1,5." },
-	"heroic":    { "name": "Героїчний", "icon": "🔥", "enemy": 1.22, "elite_from_floor": 1,  "heal": 0.25, "glory": 2.0,
+	"heroic":    { "name": "Героїчний", "icon": "🔥", "enemy": 1.12, "elite_from_floor": 1,  "heal": 0.25, "glory": 2.0,
 		"desc": "Еліта вже з 2-го поверху, вороги ще сильніші, Табір лікує чверть. Слава ×2." },
 }
 const DIFFICULTY_ORDER: Array[String] = ["normal", "nightmare", "heroic"]
