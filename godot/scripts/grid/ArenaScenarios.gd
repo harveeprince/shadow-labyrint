@@ -9,16 +9,76 @@ extends RefCounted
 ## - swamp:  Bog Marsh (bog hexes stop ground units)
 ## - canyon: Twisted Canyon (two offset walls + thorns in the lanes)
 ## - bramble: Bramble Grove (thorn ring around a central stone)
+## - river:  River Fords (a river splits the field; ground units cross only at 2 fords)
+## - chasm:  The Rift (a broken chasm with two crossings, rock ridges)
+## - forest: Old Forest (groves give cover from arrows, rock ridges)
+##
+## Big terrain ("terrain": cell -> type) covers several hexes, HoMM-style:
+## - river / chasm: nobody can stand there; ground units go around (flyers fly over)
+## - ford:   a shallow crossing in a river, walkable
+## - ridge:  a rocky ridge, solid like a stone
+## - forest: walkable; a stack standing in the forest takes less damage from shooters
 ##
 ## Besides solid obstacles a map can have "hazards" (passable hexes with an effect):
 ## - bog:    a ground unit that steps in must stop there (flyers ignore it)
 ## - thorns: a stack that ends its move on it loses 10% of its health (never the last creature)
 
-const SCENARIO_ORDER: Array[String] = ["random", "ruins", "pass", "plains", "altar", "swamp", "canyon", "bramble"]
+const SCENARIO_ORDER: Array[String] = ["random", "ruins", "pass", "plains", "altar", "swamp", "canyon", "bramble", "river", "chasm", "forest"]
 ## Every real map (what "random" picks from)
-const ALL_IDS: Array[String] = ["ruins", "pass", "plains", "altar", "swamp", "canyon", "bramble"]
+const ALL_IDS: Array[String] = ["ruins", "pass", "plains", "altar", "swamp", "canyon", "bramble", "river", "chasm", "forest"]
 
 const THORNS_DMG_PCT: float = 0.10
+## Forest cover: a stack in the forest takes this much less damage from shots.
+const FOREST_COVER_PCT: float = 0.25
+## Terrain types nobody can stand on (they join the obstacles).
+const SOLID_TERRAIN: Array[String] = ["river", "chasm", "ridge"]
+
+
+## Solid hexes of a scenario: its stones plus river, chasm and ridge terrain.
+static func solid_cells(scenario: Dictionary) -> Dictionary:
+	var out: Dictionary = {}
+	for c in (scenario.get("obstacles", []) as Array):
+		out[c as Vector2i] = true
+	var terr: Dictionary = scenario.get("terrain", {}) as Dictionary
+	for c in terr.keys():
+		if str(terr[c]) in SOLID_TERRAIN:
+			out[c as Vector2i] = true
+	return out
+
+
+## Passable hexes with an effect: bog / thorns plus forest terrain.
+static func hazard_cells(scenario: Dictionary) -> Dictionary:
+	var out: Dictionary = (scenario.get("hazards", {}) as Dictionary).duplicate()
+	var terr: Dictionary = scenario.get("terrain", {}) as Dictionary
+	for c in terr.keys():
+		if str(terr[c]) == "forest":
+			out[c as Vector2i] = "forest"
+	return out
+
+
+static func get_terrain_info(terrain_type: String) -> Dictionary:
+	match terrain_type:
+		"river":
+			return { "name": "🌊 Річка", "desc": "Тут не можна стояти. Наземні загони переходять лише вбрід, літуни перелітають." }
+		"ford":
+			return { "name": "🪨 Брід", "desc": "Мілке місце: тут річку можна перейти пішки." }
+		"chasm":
+			return { "name": "🕳️ Розлом", "desc": "Прірва: наземні загони обходять її, літуни перелітають." }
+		"ridge":
+			return { "name": "⛰️ Скелі", "desc": "Скелястий кряж: пройти не можна, лише перелетіти." }
+		"forest":
+			return get_hazard_info("forest")
+		_:
+			return {}
+
+
+## Builds a terrain dictionary from {type: [cells]}.
+static func _terrain(groups: Dictionary) -> Dictionary:
+	var out: Dictionary = {}
+	for t in groups.keys():
+		for c in (groups[t] as Array):
+			out[c as Vector2i] = str(t)
+	return out
 
 
 static func resolve_id(selected_id: String) -> String:
@@ -46,6 +106,12 @@ static func get_hazard_info(hazard_type: String) -> Dictionary:
 				"desc": "Наземний загін, що зайшов у болото, зупиняється. Літуни пролітають.",
 				"color": Color(0.36, 0.44, 0.20, 1.0)
 			}
+		"forest":
+			return {
+				"name": "🌲 Ліс",
+				"desc": "Загін у лісі отримує на %d%% менше шкоди від пострілів." % int(round(FOREST_COVER_PCT * 100.0)),
+				"color": Color(0.16, 0.34, 0.14, 1.0)
+			}
 		"thorns":
 			return {
 				"name": "🌵 Терни",
@@ -66,6 +132,9 @@ static func get_display_label(scenario_id: String) -> String:
 		"swamp":  return "🟫 Багнисті топи"
 		"canyon": return "🏜️ Звивиста ущелина"
 		"bramble": return "🌵 Терновий гай"
+		"river":  return "🌊 Річкові броди"
+		"chasm":  return "🕳️ Розлом"
+		"forest": return "🌲 Старий ліс"
 		_:        return "🏛️ Лісові руїни"
 
 
@@ -98,11 +167,8 @@ static func get_scenario(scenario_id: String) -> Dictionary:
 				],
 				"runes": {},
 				"hazards": {
-					Vector2i(4, 3): "bog", Vector2i(6, 3): "bog",
-					Vector2i(4, 5): "bog", Vector2i(6, 5): "bog",
-					Vector2i(5, 0): "bog", Vector2i(5, 8): "bog",
-					Vector2i(3, 1): "bog", Vector2i(7, 1): "bog",
-					Vector2i(3, 7): "bog", Vector2i(7, 7): "bog"
+					Vector2i(4, 3): "bog", Vector2i(6, 5): "bog",
+					Vector2i(5, 1): "bog", Vector2i(5, 7): "bog"
 				}
 			}
 		"canyon":
@@ -141,6 +207,53 @@ static func get_scenario(scenario_id: String) -> Dictionary:
 					Vector2i(4, 4): "thorns", Vector2i(6, 4): "thorns",
 					Vector2i(5, 1): "bog", Vector2i(5, 7): "bog"
 				}
+			}
+		"river":
+			return {
+				"id": "river",
+				"name": "Річкові броди",
+				"icon": "🌊",
+				"desc": "Річка ділить поле навпіл: пішки її переходять лише двома бродами. Ліс на берегах ховає від стріл.",
+				"bg_path": "res://assets/environments/open_plains_arena.png",
+				"bg_tint": Color(0.86, 0.95, 0.88, 1.0),
+				"obstacles": [],
+				"runes": {},
+				"terrain": _terrain({
+					"river": [Vector2i(5, 0), Vector2i(5, 1), Vector2i(5, 3), Vector2i(5, 4), Vector2i(5, 5), Vector2i(5, 7), Vector2i(5, 8)],
+					"ford": [Vector2i(5, 2), Vector2i(5, 6)],
+					"forest": [Vector2i(3, 3), Vector2i(3, 4), Vector2i(2, 4), Vector2i(7, 4), Vector2i(7, 5), Vector2i(8, 4)]
+				})
+			}
+		"chasm":
+			return {
+				"id": "chasm",
+				"name": "Розлом",
+				"icon": "🕳️",
+				"desc": "Земля тріснула: розлом пропускає лише в центрі та знизу. Скелі й гайки ламають прямі шляхи.",
+				"bg_path": "res://assets/environments/mountain_pass_arena.png",
+				"bg_tint": Color(0.96, 0.90, 0.86, 1.0),
+				"obstacles": [],
+				"runes": {},
+				"terrain": _terrain({
+					"chasm": [Vector2i(6, 0), Vector2i(6, 1), Vector2i(5, 2), Vector2i(5, 3), Vector2i(5, 5), Vector2i(4, 6), Vector2i(4, 7)],
+					"ridge": [Vector2i(3, 2), Vector2i(7, 6), Vector2i(8, 6)],
+					"forest": [Vector2i(7, 3), Vector2i(3, 5)]
+				})
+			}
+		"forest":
+			return {
+				"id": "forest",
+				"name": "Старий ліс",
+				"icon": "🌲",
+				"desc": "Гаї ховають від стріл: стрільцям важче, піхоті легше підійти. Скелі перекривають стежки.",
+				"bg_path": "res://assets/environments/forest_ruins_arena.png",
+				"bg_tint": Color(0.82, 0.92, 0.80, 1.0),
+				"obstacles": [],
+				"runes": {},
+				"terrain": _terrain({
+					"forest": [Vector2i(3, 1), Vector2i(4, 1), Vector2i(4, 2), Vector2i(6, 6), Vector2i(6, 7), Vector2i(7, 7), Vector2i(4, 4), Vector2i(5, 4), Vector2i(6, 4)],
+					"ridge": [Vector2i(3, 6), Vector2i(4, 7), Vector2i(6, 1), Vector2i(7, 2)]
+				})
 			}
 		"plains":
 			return {
