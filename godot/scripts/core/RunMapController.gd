@@ -185,6 +185,8 @@ func _refresh() -> void:
 	var total: int = RunState.total_battles()
 	var won: int = int(d.get("battles_won", 0))
 	_title_label.text = "🗺️ Похід Лабіринтом — пройдено боїв: %d / %d" % [won, total]
+	if RunState.difficulty() != "normal":
+		_title_label.text = "%s %s — пройдено боїв: %d / %d" % [str(RunState.diff()["icon"]), str(RunState.diff()["name"]), won, total]
 	if RunState.is_weekly():
 		var wk: Dictionary = d["weekly"] as Dictionary
 		_title_label.text = "🗓️ Тижневий виклик • %s %s — боїв: %d / %d" % [str(wk.get("rule_icon", "")), str(wk.get("rule_name", "")), won, total]

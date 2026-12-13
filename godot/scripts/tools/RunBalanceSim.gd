@@ -1,7 +1,7 @@
 extends SceneTree
 ## Balance simulation of «Похід»: the AI plays the player side too (prefers reinforcements,
 ## heals all and hires in the Camp). Run:
-##   K=1.0 godot --headless --path godot --script res://scripts/tools/RunBalanceSim.gd
+##   K=1.0 DIFF=normal|nightmare|heroic godot --headless --path godot --script res://scripts/tools/RunBalanceSim.gd
 ## K scales every enemy army (RunState.enemy_scale).
 func _init() -> void:
 	ProgressionSystem.save_path_override = "user://sim_prog.json"
@@ -17,7 +17,7 @@ func _init() -> void:
 		var heroes: Array = loader.raw_data["heroes"]
 		var hrng := RandomNumberGenerator.new(); hrng.seed = 5000 + r
 		var b: Dictionary = RunState.make_run_build(heroes[r % heroes.size()], loader, hrng)
-		RunState.start_new_run(b, loader, 2000 + r)
+		RunState.start_new_run(b, loader, 2000 + r, {}, OS.get_environment("DIFF") if OS.get_environment("DIFF") != "" else "normal")
 		var bi: int = 0
 		while RunState.is_active():
 			# answer pending stuff: prefer reinforce, then elite, then gold

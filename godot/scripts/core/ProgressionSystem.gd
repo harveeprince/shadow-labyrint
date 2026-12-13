@@ -479,7 +479,7 @@ const SPELL_UNLOCKS: Dictionary = {
 	"fortune": 4, "mass_haste": 4,
 	"weakness": 5, "precision": 5,
 	"meteor_shower": 6, "thunder_storm": 6,
-	"death_ripple": 7, "implosion": 7,
+	"death_ripple": 7, "implosion": 7, "summon_earth": 7,
 	"inferno": 8, "slayer": 8,
 	"armageddon": 9, "mass_cure": 9
 }
@@ -533,7 +533,8 @@ static func get_collection(profile: Dictionary = {}) -> Dictionary:
 		"medals": { "bronze": 0, "silver": 0, "gold": 0 },
 		"runs_started": 0,
 		"runs_won": 0,
-		"best_battles": 0
+		"best_battles": 0,
+		"difficulties_won": []
 	}
 	for k in defaults.keys():
 		if not c.has(k):
@@ -553,6 +554,14 @@ static func add_glory(amount: int) -> Dictionary:
 static func _store_collection(p: Dictionary, c: Dictionary) -> void:
 	p["collection"] = c
 	save_profile(p)
+
+
+## A run on this difficulty was won at least once (opens the next difficulty).
+static func has_won_run_difficulty(difficulty: String, profile: Dictionary = {}) -> bool:
+	var c: Dictionary = get_collection(profile)
+	if difficulty == "normal" and int(c.get("runs_won", 0)) > 0:
+		return true # runs won before difficulties existed were Normal ones
+	return (c.get("difficulties_won", []) as Array).has(difficulty)
 
 
 static func has_elite(elite_id: String, profile: Dictionary = {}) -> bool:
@@ -594,24 +603,28 @@ static func record_run_started() -> void:
 
 
 ## A cleared floor: counts the medal and gives its Glory. Returns { glory, prev_lvl, new_lvl }.
-static func record_run_floor(medal: String) -> Dictionary:
+static func record_run_floor(medal: String, glory_mult: float = 1.0) -> Dictionary:
 	var p: Dictionary = load_profile()
 	var c: Dictionary = get_collection(p)
 	var medals: Dictionary = c["medals"] as Dictionary
 	medals[medal] = int(medals.get(medal, 0)) + 1
 	c["medals"] = medals
 	var prev: int = int(p.get("glory_xp", 0))
-	var gain: int = int(FLOOR_GLORY.get(medal, 0))
+	var gain: int = int(round(float(FLOOR_GLORY.get(medal, 0)) * glory_mult))
 	p["glory_xp"] = prev + gain
 	_store_collection(p, c)
 	return { "glory": gain, "prev_lvl": get_glory_level(prev), "new_lvl": get_glory_level(prev + gain) }
 
 
-static func record_run_end(won: bool, battles_won: int) -> void:
+static func record_run_end(won: bool, battles_won: int, difficulty: String = "normal") -> void:
 	var p: Dictionary = load_profile()
 	var c: Dictionary = get_collection(p)
 	if won:
 		c["runs_won"] = int(c["runs_won"]) + 1
+		var dw: Array = c.get("difficulties_won", []) as Array
+		if not dw.has(difficulty):
+			dw.append(difficulty)
+		c["difficulties_won"] = dw
 	c["best_battles"] = maxi(int(c["best_battles"]), battles_won)
 	_store_collection(p, c)
 

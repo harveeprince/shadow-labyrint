@@ -2787,7 +2787,8 @@ func _cast_pending_spell(cell: Vector2i) -> void:
 			var next_u: UnitNode = null
 			var best_d: int = 999
 			for u in units:
-				if u.count > 0 and u.side != caster_side and not hit_list.has(u):
+				# The lightning jumps to the nearest stack of either side: it can hit your own troops too.
+				if u.count > 0 and not hit_list.has(u):
 					var d: int = _unit_gap(cur_target, u)
 					if d < best_d:
 						best_d = d
@@ -2881,6 +2882,10 @@ func _cast_pending_spell(cell: Vector2i) -> void:
 			summoned.acted = true # Newly summoned stack acts starting next round
 			summoned.spawn_impact_sparks(col)
 		_set_log("%s %s прикликав Елементалів Землі (×%d)!" % [sp_icon, caster_name, cnt])
+		# A summon works once per battle for each side (no army of summoned golems).
+		var left: Array = (side_spell_ids[caster_side] as Array).duplicate()
+		left.erase(spell_id)
+		side_spell_ids[caster_side] = left
 
 	is_busy = false
 	if not _check_winner():

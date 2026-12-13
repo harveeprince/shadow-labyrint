@@ -141,3 +141,41 @@ func test_run_build_is_the_heros_own_faction_without_draft() -> void:
 	assert_int((b["spellIds"] as Array).size()).is_equal(1 + RunState.RUN_START_SPELLS)
 	assert_array(b["talentIds"]).is_empty()
 	assert_str(str(b["artifactSetId"])).is_equal("")
+
+
+func test_no_summoned_golems_from_enemies_on_early_floors() -> void:
+	for sd in [701, 702, 703, 704, 705]:
+		RunState.start_new_run(_build(), loader, sd)
+		for fl_v in (RunState.data["floors"] as Array):
+			for step_v in ((fl_v as Dictionary)["steps"] as Array):
+				for n_v in (step_v as Array):
+					var n: Dictionary = n_v as Dictionary
+					if RunState.is_battle_kind(str(n["kind"])) and int(n["floor"]) < RunState.SUMMON_FROM_FLOOR:
+						assert_bool(((n["enemy_build"] as Dictionary)["spellIds"] as Array).has("summon_earth")).is_false()
+
+
+func test_difficulties_scale_enemies_and_unlock_in_order() -> void:
+	var b: Dictionary = _build()
+	RunState.start_new_run(b, loader, 710, {}, "normal")
+	var normal_n: int = 0
+	for s_v in (RunState.find_node(str(RunState.available_nodes()[0]["id"]))["enemy_build"]["army"] as Array):
+		normal_n += int(s_v["count"])
+	RunState.start_new_run(b, loader, 710, {}, "heroic")
+	assert_str(RunState.difficulty()).is_equal("heroic")
+	var heroic_n: int = 0
+	for s_v in (RunState.find_node(str(RunState.available_nodes()[0]["id"]))["enemy_build"]["army"] as Array):
+		heroic_n += int(s_v["count"])
+	assert_int(heroic_n).is_greater(normal_n)
+	assert_float(RunState.heal_share()).is_less(RunState.CAMP_HEAL_SHARE)
+	# The weekly challenge is always Normal.
+	RunState.start_new_run(b, loader, 710, { "week": 1, "seed": 5, "rule": "double_gold" }, "heroic")
+	assert_str(RunState.difficulty()).is_equal("normal")
+	# Unlock order: Nightmare needs a won Normal run.
+	var p: Dictionary = ProgressionSystem.load_profile()
+	p["collection"] = {}
+	ProgressionSystem.save_profile(p)
+	assert_bool(RunState.is_difficulty_unlocked("normal")).is_true()
+	assert_bool(RunState.is_difficulty_unlocked("nightmare")).is_false()
+	ProgressionSystem.record_run_end(true, 7, "normal")
+	assert_bool(RunState.is_difficulty_unlocked("nightmare")).is_true()
+	assert_bool(RunState.is_difficulty_unlocked("heroic")).is_false()

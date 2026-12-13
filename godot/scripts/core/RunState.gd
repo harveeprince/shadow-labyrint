@@ -34,10 +34,27 @@ const ENEMY_TIERS: Array[int] = [2, 3, 4, 5, 6, 7, 7]
 const ENEMY_POWER: Array[float] = [0.46, 0.40, 0.38, 0.44, 0.48, 0.48, 0.56]
 ## Talents nobody takes into a run: they can only be won on the way (fair for everyone).
 const RUN_REWARD_ONLY_TALENTS: Array[String] = ["tactics"]
+## Enemy heroes on the first floors never bring these spells (key -> replacement signature).
+## Summoned Earth Elementals early on are an unbeatable wall for a 2-stack army.
+const NO_EARLY_SPELLS: Dictionary = { "summon_earth": "mass_stone_skin" }
+const SUMMON_FROM_FLOOR: int = 2
 ## Gold left when the run ends turns into Glory: 1 Glory for every GOLD_PER_GLORY gold.
 const GOLD_PER_GLORY: int = 5
 ## Camp after a floor's Guardian: share of the fallen that comes back with "heal all".
 const CAMP_HEAL_SHARE: float = 0.5
+## Run difficulty. Nightmare opens after a won Normal run, Heroic after a won Nightmare run.
+##   enemy: every enemy army ×; elite_from_floor: from this floor (0-based) enemy stacks are elite;
+##   heal: Camp "heal all" share; glory: × Glory for floors and leftover gold.
+## Tuned with RunBalanceSim (DIFF=...): AI player wins ~84% / ~46% / ~22% of runs.
+const DIFFICULTIES: Dictionary = {
+	"normal":    { "name": "Звичайний", "icon": "🗺️", "enemy": 1.0,  "elite_from_floor": 99, "heal": 0.5,  "glory": 1.0,
+		"desc": "Перший похід: вороги ростуть разом з тобою." },
+	"nightmare": { "name": "Нічний жах", "icon": "🌑", "enemy": 1.12, "elite_from_floor": 2,  "heal": 0.35, "glory": 1.5,
+		"desc": "Вороги сильніші, на 3-му поверсі еліта, Табір лікує менше. Слава ×1,5." },
+	"heroic":    { "name": "Героїчний", "icon": "🔥", "enemy": 1.22, "elite_from_floor": 1,  "heal": 0.25, "glory": 2.0,
+		"desc": "Еліта вже з 2-го поверху, вороги ще сильніші, Табір лікує чверть. Слава ×2." },
+}
+const DIFFICULTY_ORDER: Array[String] = ["normal", "nightmare", "heroic"]
 ## Non-combat nodes offered on the event step after every ordinary battle step.
 const EVENT_KINDS: Array[String] = ["altar", "treasury", "riddle"]
 ## Reward strength by floor medal: bronze, silver, gold.
@@ -67,7 +84,9 @@ static func total_battles() -> int:
 
 
 ## Starts a new run with the player's drafted build and saves it. run_seed 0 = random seed.
-static func start_new_run(player_build: Dictionary, loader: DataLoader, run_seed: int = 0, weekly: Dictionary = {}) -> Dictionary:
+static func start_new_run(player_build: Dictionary, loader: DataLoader, run_seed: int = 0, weekly: Dictionary = {}, difficulty: String = "normal") -> Dictionary:
+	if not DIFFICULTIES.has(difficulty) or not weekly.is_empty():
+		difficulty = "normal" # the weekly challenge is the same for everyone
 	if not weekly.is_empty():
 		run_seed = int(weekly.get("seed", run_seed))
 	if run_seed <= 0:
@@ -100,6 +119,7 @@ static func start_new_run(player_build: Dictionary, loader: DataLoader, run_seed
 		"reserve": reserve,          # drafted stacks still to join, lowest tier first (full sizes)
 		"floors": [],                # filled below, once the weekly rule is known
 		"weekly": weekly.duplicate(true), # {} = ordinary run; else { week, seed, rule, ... }
+		"difficulty": difficulty,    # key of DIFFICULTIES
 		"rounds_total": 0,           # battle rounds over the whole run (weekly score)
 		"floor": 0,                  # current floor index
 		"step": 0,                   # current step index on that floor (the end fight is the last step)
@@ -164,6 +184,27 @@ static func make_run_build(hero: Dictionary, loader: DataLoader, rng: RandomNumb
 		"talentIds": [],
 		"useAltPassive": ProgressionSystem.get_hero_prefers_alt_passive(hid),
 	}
+
+
+static func difficulty() -> String:
+	var d: String = str(data.get("difficulty", "normal"))
+	return d if DIFFICULTIES.has(d) else "normal"
+
+
+static func diff() -> Dictionary:
+	return DIFFICULTIES[difficulty()] as Dictionary
+
+
+static func heal_share() -> float:
+	return float(diff().get("heal", CAMP_HEAL_SHARE))
+
+
+## A difficulty is open when the one before it was won at least once.
+static func is_difficulty_unlocked(key: String, profile: Dictionary = {}) -> bool:
+	var i: int = DIFFICULTY_ORDER.find(key)
+	if i <= 0:
+		return i == 0
+	return ProgressionSystem.has_won_run_difficulty(DIFFICULTY_ORDER[i - 1], profile)
 
 
 static func is_active() -> bool:
@@ -271,7 +312,7 @@ static func _shuffle(arr: Array, rng: RandomNumberGenerator) -> void:
 
 
 static func _make_node(id: String, kind: String, floor_i: int, step_i: int, battle_idx: int, faction: String, loader: DataLoader, rng: RandomNumberGenerator) -> Dictionary:
-	var power: float = ENEMY_POWER[mini(battle_idx, ENEMY_POWER.size() - 1)] * enemy_scale
+	var power: float = ENEMY_POWER[mini(battle_idx, ENEMY_POWER.size() - 1)] * enemy_scale * float(diff().get("enemy", 1.0))
 	var tiers: int = ENEMY_TIERS[mini(battle_idx, ENEMY_TIERS.size() - 1)]
 	return {
 		"id": id,
@@ -281,13 +322,13 @@ static func _make_node(id: String, kind: String, floor_i: int, step_i: int, batt
 		"battle_index": battle_idx,   # 0..6
 		"faction": faction,
 		"arena": ARENAS[rng.randi() % ARENAS.size()],
-		"enemy_build": make_enemy_build(loader, rng, faction, power, kind, tiers),
+		"enemy_build": make_enemy_build(loader, rng, faction, power, kind, tiers, floor_i >= int(diff().get("elite_from_floor", 99)), floor_i >= SUMMON_FROM_FLOOR),
 	}
 
 
 ## An AI army of one faction: its hero, one stack for each tier 1..max_tier, sizes = baseStack * power.
 ## max_tier follows the player's growing army (ENEMY_TIERS).
-static func make_enemy_build(loader: DataLoader, rng: RandomNumberGenerator, faction: String, power: float, kind: String, max_tier: int = 7) -> Dictionary:
+static func make_enemy_build(loader: DataLoader, rng: RandomNumberGenerator, faction: String, power: float, kind: String, max_tier: int = 7, elite_all: bool = false, allow_summon: bool = true) -> Dictionary:
 	var heroes: Array = []
 	for h_v in (loader.raw_data.get("heroes", []) as Array):
 		if str((h_v as Dictionary).get("faction", "")) == faction:
@@ -309,12 +350,14 @@ static func make_enemy_build(loader: DataLoader, rng: RandomNumberGenerator, fac
 		var cnt: int = maxi(1, int(round(float(int(chosen.get("baseStack", 5))) * power * rng.randf_range(0.9, 1.1))))
 		var uid: String = str(chosen.get("id", ""))
 		# The Boss leads elite troops wherever an elite version exists.
-		if (kind == "boss" or weekly_rule() == "elite_enemies") and EliteUnits.has_elite(uid):
+		if (kind == "boss" or elite_all or weekly_rule() == "elite_enemies") and EliteUnits.has_elite(uid):
 			uid = EliteUnits.elite_id(uid)
 		army.append({ "unitId": uid, "count": cnt })
 
 	var spell_ids: Array = []
 	var sig: String = str(hero.get("signatureSpell", ""))
+	if not allow_summon and NO_EARLY_SPELLS.has(sig):
+		sig = str(NO_EARLY_SPELLS[sig]) # early floors: no summoned golems
 	if sig != "":
 		spell_ids.append(sig)
 	var spells: Array = (loader.raw_data.get("spells", []) as Array).duplicate()
@@ -323,6 +366,8 @@ static func make_enemy_build(loader: DataLoader, rng: RandomNumberGenerator, fac
 		if spell_ids.size() >= MatchState.DRAFT_SPELL_PICKS + 1:
 			break
 		var sid: String = str((sp_v as Dictionary).get("id", ""))
+		if not allow_summon and NO_EARLY_SPELLS.has(sid):
+			continue
 		if not spell_ids.has(sid):
 			spell_ids.append(sid)
 	var art_sets: Array = loader.raw_data.get("artifactSets", []) as Array
@@ -477,7 +522,7 @@ static func finish_battle(won: bool, survivors: Array, rounds: int = 0) -> Dicti
 		var steps: Array = steps_on_floor(int(node.get("floor", 0)))
 		if int(node.get("step", 0)) >= steps.size() - 1:
 			result["floor_cleared"] = str((FLOOR_LAYOUT[int(node.get("floor", 0))] as Dictionary)["medal"])
-			var fr: Dictionary = ProgressionSystem.record_run_floor(floor_tier(int(node.get("floor", 0))))
+			var fr: Dictionary = ProgressionSystem.record_run_floor(floor_tier(int(node.get("floor", 0))), float(diff().get("glory", 1.0)))
 			result["floor_glory"] = int(fr["glory"])
 			result["floor_lvl_up"] = int(fr["new_lvl"]) if int(fr["new_lvl"]) > int(fr["prev_lvl"]) else 0
 			data["floor"] = int(data.get("floor", 0)) + 1
@@ -492,7 +537,7 @@ static func finish_battle(won: bool, survivors: Array, rounds: int = 0) -> Dicti
 			data["step"] = int(data.get("step", 0)) + 1
 	result["status"] = str(data["status"])
 	if result["status"] != "active":
-		ProgressionSystem.record_run_end(result["status"] == "won", int(data.get("battles_won", 0)))
+		ProgressionSystem.record_run_end(result["status"] == "won", int(data.get("battles_won", 0)), difficulty())
 		result["gold_glory"] = convert_gold_to_glory()
 		if is_weekly():
 			data["weekly_score"] = weekly_score()
@@ -562,7 +607,7 @@ static func fallen_by_stack() -> Array:
 static func camp_heal_all_gain() -> int:
 	var n: int = 0
 	for f_v in fallen_by_stack():
-		n += int(ceil(float(int((f_v as Dictionary)["fallen"])) * CAMP_HEAL_SHARE))
+		n += int(ceil(float(int((f_v as Dictionary)["fallen"])) * heal_share()))
 	return n
 
 
@@ -577,7 +622,7 @@ static func apply_camp(choice: String, unit_id: String = "") -> int:
 		var f: Dictionary = f_v as Dictionary
 		var back: int = 0
 		if choice == "all":
-			back = int(ceil(float(int(f["fallen"])) * CAMP_HEAL_SHARE))
+			back = int(ceil(float(int(f["fallen"])) * heal_share()))
 		elif choice == "one" and str(f["unitId"]) == unit_id:
 			back = int(f["fallen"])
 		var cnt: int = int(f["now"]) + back
@@ -926,7 +971,7 @@ static func reserve() -> Array:
 static func convert_gold_to_glory() -> int:
 	if bool(data.get("gold_converted", false)):
 		return int(data.get("gold_glory", 0))
-	var g: int = gold() / GOLD_PER_GLORY
+	var g: int = int(round(float(gold() / GOLD_PER_GLORY) * float(diff().get("glory", 1.0))))
 	data["gold_converted"] = true
 	data["gold_glory"] = g
 	if g > 0:
