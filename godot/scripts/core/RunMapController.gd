@@ -39,6 +39,7 @@ func _ready() -> void:
 		RunState.data["current_node"] = ""
 		RunState.save()
 	_build_ui()
+	SoundFX.play_music_theme(self, "menu")
 	_refresh()
 	# The floors appear one by one, from the entrance up to the Boss.
 	var floors: Array = _floors_box.get_children()
@@ -88,7 +89,7 @@ func _build_ui() -> void:
 	top.add_child(_title_label)
 	var btn_home: Button = Button.new()
 	btn_home.name = "BtnHome"
-	btn_home.text = "В меню  ·  похід збережено"
+	btn_home.text = Loc.tr_pair("В меню  ·  похід збережено", "Menu  ·  run saved")
 	MenuStyle.style_quiet(btn_home, 16, true)
 	btn_home.custom_minimum_size = Vector2(240, 48)
 	btn_home.pressed.connect(_go_menu)
@@ -130,7 +131,7 @@ func _build_ui() -> void:
 	)
 	var hero_btn: Button = Button.new()
 	hero_btn.name = "BtnHeroCard"
-	hero_btn.text = "👑 Герой і артефакти"
+	hero_btn.text = Loc.tr_pair("👑 Герой і артефакти", "👑 Hero & Artifacts")
 	MenuStyle.style_quiet(hero_btn, 15, true)
 	hero_btn.custom_minimum_size = Vector2(0, 36)
 	hero_btn.pressed.connect(_show_hero_card)
@@ -184,13 +185,12 @@ func _refresh() -> void:
 	var d: Dictionary = RunState.data
 	var total: int = RunState.total_battles()
 	var won: int = int(d.get("battles_won", 0))
-	_title_label.text = "🗺️ Похід Лабіринтом — пройдено боїв: %d / %d" % [won, total]
+	_title_label.text = Loc.tr_pair("🗺️ Похід Лабіринтом — пройдено боїв: %d / %d", "🗺️ Labyrinth Run — battles won: %d / %d") % [won, total]
 	if RunState.difficulty() != "normal":
-		_title_label.text = "%s %s — пройдено боїв: %d / %d" % [str(RunState.diff()["icon"]), str(RunState.diff()["name"]), won, total]
+		_title_label.text = Loc.tr_pair("%s %s — пройдено боїв: %d / %d", "%s %s — battles won: %d / %d") % [str(RunState.diff()["icon"]), str(RunState.diff()["name"]), won, total]
 	if RunState.is_weekly():
 		var wk: Dictionary = d["weekly"] as Dictionary
-		_title_label.text = "🗓️ Тижневий виклик • %s %s — боїв: %d / %d" % [str(wk.get("rule_icon", "")), str(wk.get("rule_name", "")), won, total]
-		_title_label.tooltip_text = str(wk.get("rule_desc", ""))
+		_title_label.text = Loc.tr_pair("🗓️ Тижневий виклик • %s %s — боїв: %d / %d", "🗓️ Weekly Challenge • %s %s — battles: %d / %d") % [str(wk.get("rule_icon", "")), str(wk.get("rule_name", "")), won, total]
 	_refresh_army()
 	_rebuild_floors()
 	_place_hero.call_deferred()
@@ -204,6 +204,8 @@ func _refresh() -> void:
 		_show_reward()
 	elif RunState.has_pending_riddle():
 		_show_riddle()
+	elif RunState.has_pending_ambush():
+		_show_ambush()
 	elif RunState.has_pending_camp():
 		_show_camp()
 	else:
@@ -224,8 +226,8 @@ func _refresh_army() -> void:
 	var lines: Array[String] = []
 	var hp: String = "res://assets/heroes/%s.png" % str(build.get("heroId", ""))
 	_army_portrait.texture = load(hp) if ResourceLoader.exists(hp) else null
-	_army_name.text = str(hero.get("name", "Герой"))
-	lines.append("💰 Золото походу: %d" % RunState.gold())
+	_army_name.text = str(hero.get("name", Loc.tr_pair("Герой", "Hero")))
+	lines.append(Loc.tr_pair("💰 Золото походу: %d", "💰 Run Gold: %d") % RunState.gold())
 	var art: Dictionary = loader.get_artifact_set(str(build.get("artifactSetId", "")))
 	if not art.is_empty():
 		lines.append("🗡️ %s" % str(art.get("name", "")))
@@ -234,18 +236,18 @@ func _refresh_army() -> void:
 		var icons: Array[String] = []
 		for pid_v in worn:
 			icons.append(str(ArtifactItems.get_piece(str(pid_v), loader).get("icon", "🗡️")))
-		lines.append("🧰 Артефакти: %s" % " ".join(icons))
+		lines.append(Loc.tr_pair("🧰 Артефакти: %s", "🧰 Artifacts: %s") % " ".join(icons))
 	var sp_names: Array[String] = []
 	for sid_v in (build.get("spellIds", []) as Array):
 		sp_names.append(str(loader.get_spell(str(sid_v)).get("icon", "🔮")))
-	lines.append("📜 Закляття: %s" % " ".join(sp_names))
+	lines.append(Loc.tr_pair("📜 Закляття: %s", "📜 Spells: %s") % " ".join(sp_names))
 	var t_names: Array[String] = []
 	for tid_v in (build.get("talentIds", []) as Array):
 		t_names.append(str(loader.get_talent(str(tid_v)).get("name", "")))
 	if not t_names.is_empty():
 		lines.append("⭐ %s" % ", ".join(t_names))
 	lines.append("")
-	lines.append("⚔️ Армія (%d бійців):" % RunState.army_unit_total())
+	lines.append(Loc.tr_pair("⚔️ Армія (%d бійців):", "⚔️ Army (%d troops):") % RunState.army_unit_total())
 	var now: Dictionary = {}
 	for slot_v in RunState.army():
 		now[str((slot_v as Dictionary).get("unitId", ""))] = int((slot_v as Dictionary).get("count", 0))
@@ -257,7 +259,7 @@ func _refresh_army() -> void:
 		var cur: int = int(now.get(uid, 0))
 		var nm: String = "%s %s" % [str(u.get("icon", "")), str(u.get("name", uid))]
 		if cur <= 0:
-			lines.append("☠️ %s — загинули" % nm)
+			lines.append(Loc.tr_pair("☠️ %s — загинули", "☠️ %s — fallen") % nm)
 		elif cur < start_cnt:
 			lines.append("%s ×%d / %d" % [nm, cur, start_cnt])
 		else:
@@ -265,17 +267,18 @@ func _refresh_army() -> void:
 	var res_list: Array = RunState.reserve()
 	if not res_list.is_empty():
 		lines.append("")
-		lines.append("⏳ Резерв (по одному після кожної перемоги):")
+		lines.append(Loc.tr_pair("⏳ Резерв (по одному після кожної перемоги):", "⏳ Reserves (1 joins after each victory):"))
 		for r_v in res_list:
 			var ru: Dictionary = loader.get_unit(str((r_v as Dictionary).get("unitId", "")))
 			lines.append("   %s %s" % [str(ru.get("icon", "")), str(ru.get("name", ""))])
 	lines.append("")
-	lines.append("Загиблі не повертаються самі. Після кожного Стража чекає Табір.")
+	lines.append(Loc.tr_pair("Загиблі не повертаються самі. Після кожного Стража чекає Табір.", "Fallen troops don't auto-revive. A Camp awaits after each Guardian."))
 	_army_label.text = "\n".join(lines)
 
 
 func _rebuild_floors() -> void:
 	for c in _floors_box.get_children():
+		_floors_box.remove_child(c)
 		c.queue_free()
 	_node_buttons.clear()
 	for f in range(RunState.floor_count() - 1, -1, -1):
@@ -325,7 +328,7 @@ func _make_node_button(node: Dictionary) -> Button:
 			RunState.army_size_of(eb), arena_lbl
 		]
 	else:
-		b.text = "%s%s\n%s" % [mark, RunState.node_title(node), _event_hint(str(node.get("kind", "")))]
+		b.text = "%s%s" % [mark, RunState.node_title(node)]
 	MenuStyle.style_card(b, _kind_color(str(node.get("kind", "battle"))), 15, NODE_MIN_SIZE.y)
 	b.alignment = HORIZONTAL_ALIGNMENT_CENTER
 	b.disabled = not (st == "available" or st == "fighting") or RunState.is_map_blocked()
@@ -368,11 +371,7 @@ func _panel_style(highlight: bool = false) -> StyleBoxFlat:
 	return sb
 
 
-func _event_hint(kind: String) -> String:
-	match kind:
-		"altar": return "Безплатний дар: закляття,\nталант або артефакт"
-		"treasury": return "Золото походу без бою"
-		"riddle": return "Ризик або безпечна дорога"
+func _event_hint(_kind: String) -> String:
 	return ""
 
 
@@ -385,14 +384,20 @@ func _faction_short(fid: String) -> String:
 
 
 func _scroll_to_current() -> void:
-	if _map_scroll == null:
+	if _map_scroll == null or not is_inside_tree():
+		return
+	await get_tree().process_frame
+	if _map_scroll == null or not is_inside_tree():
 		return
 	var avail: Array = RunState.available_nodes()
 	if avail.is_empty():
 		return
 	var b: Button = _node_buttons.get(str((avail[0] as Dictionary).get("id", ""))) as Button
-	if b != null:
-		_map_scroll.ensure_control_visible(b)
+	if b == null or not is_instance_valid(b):
+		return
+	var content_y: float = b.global_position.y - _floors_box.global_position.y
+	var center_y: int = int(round(content_y + b.size.y * 0.5 - _map_scroll.size.y * 0.5))
+	_map_scroll.scroll_vertical = maxi(0, center_y)
 
 
 func _on_node_pressed(node_id: String) -> void:
@@ -445,7 +450,7 @@ func _show_result() -> void:
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.add_theme_font_size_override("font_size", 40)
 	title.add_theme_font_override("font", MenuStyle.display_font(2))
-	title.text = "Лабіринт пройдено" if won_run else "Похід завершено"
+	title.text = Loc.tr_pair("Лабіринт пройдено", "Labyrinth Conquered") if won_run else Loc.tr_pair("Похід завершено", "Run Ended")
 	title.add_theme_color_override("font_color", Color(1.0, 0.9, 0.45) if won_run else Color(1.0, 0.5, 0.45))
 	v.add_child(title)
 	var medals: Array[String] = []
@@ -487,7 +492,7 @@ func _show_result() -> void:
 		v.add_child(share)
 	var btn: Button = Button.new()
 	btn.name = "BtnFinishRun"
-	btn.text = "Завершити похід"
+	btn.text = Loc.tr_pair("Завершити похід", "Finish Run")
 	MenuStyle.style_primary(btn, 22)
 	btn.alignment = HORIZONTAL_ALIGNMENT_CENTER
 	btn.pressed.connect(func() -> void:
@@ -511,21 +516,29 @@ func _show_hero_card() -> void:
 	var st: Dictionary = MatchState.resolve_build_stats(build, loader)
 	var v: VBoxContainer = _overlay_card(_hero_overlay, 700)
 	var spec: Dictionary = {
-		"name": str(hero.get("name", "Герой")),
+		"name": str(hero.get("name", Loc.tr_pair("Герой", "Hero"))),
 		"subtitle": str(hero.get("title", "")),
-		"stats": [["Атака", "+%d" % int(st.get("attack", 0))], ["Захист", "+%d" % int(st.get("defense", 0))],
-			["Сила магії", str(int(st.get("spell_power", 0)))], ["Мана", str(int(st.get("max_mana", 0)))],
-			["Швидкість", "+%d" % int(st.get("speed", 0))], ["Удача", "+%d%%" % int(st.get("luck", 0))],
-			["Опір магії", "+%d%%" % int(st.get("magic_resist", 0))]],
-		"ability_title": "Пасивка",
+		"stats": [
+			[Loc.tr_pair("Атака", "Attack"), "+%d" % int(st.get("attack", 0))],
+			[Loc.tr_pair("Захист", "Defense"), "+%d" % int(st.get("defense", 0))],
+			[Loc.tr_pair("Сила магії", "Spell Power"), str(int(st.get("spell_power", 0)))],
+			[Loc.tr_pair("Мана", "Mana"), str(int(st.get("max_mana", 0)))],
+			[Loc.tr_pair("Швидкість", "Speed"), "+%d" % int(st.get("speed", 0))],
+			[Loc.tr_pair("Удача", "Luck"), "+%d%%" % int(st.get("luck", 0))],
+			[Loc.tr_pair("Опір магії", "Magic Resist"), "+%d%%" % int(st.get("magic_resist", 0))]
+		],
+		"ability_title": Loc.tr_pair("Пасивка", "Passive"),
 		"ability": str(hero.get("passiveDesc", "")),
 	}
 	v.add_child(StatSheet.build(spec, 16, _overlay_w - 60.0))
 
-	_section(v, "🧰 Артефакти")
+	_section(v, Loc.tr_pair("🧰 Артефакти", "🧰 Artifacts"))
 	var worn: Array = RunState.worn_artifacts()
 	if worn.is_empty():
-		_left_text(v, "Поки що жодного. Артефакти випадають у нагородах Стражів і на Вівтарях: по одній речі, а зібраний сет дає ще й бонус.")
+		_left_text(v, Loc.tr_pair(
+			"Поки що жодного. Артефакти випадають у нагородах Стражів і на Вівтарях: по одній речі, а зібраний сет дає ще й бонус.",
+			"None yet. Artifacts drop from Guardians and Altars — collect a full set for a bonus."
+		))
 	else:
 		var grid: GridContainer = GridContainer.new()
 		grid.columns = 2
@@ -547,18 +560,18 @@ func _show_hero_card() -> void:
 				ArtifactItems.describe_bonus(sb), "  ✅ діє" if bool(sp_v["complete"]) else ""])
 			l.add_theme_color_override("font_color", MenuStyle.GOLD if bool(sp_v["complete"]) else MenuStyle.INK_MUTED)
 
-	_section(v, "📜 Закляття")
+	_section(v, Loc.tr_pair("📜 Закляття", "📜 Spells"))
 	for sid_v in (build.get("spellIds", []) as Array):
 		var sp: Dictionary = loader.get_spell(str(sid_v))
 		_left_text(v, "%s %s — %s" % [str(sp.get("icon", "🔮")), str(sp.get("name", "")), str(sp.get("desc", ""))])
-	_section(v, "⭐ Таланти")
+	_section(v, Loc.tr_pair("⭐ Таланти", "⭐ Talents"))
 	var tal: Array = build.get("talentIds", []) as Array
 	if tal.is_empty():
-		_left_text(v, "Поки що жодного: таланти дають Вівтарі та Стражі.")
+		_left_text(v, Loc.tr_pair("Поки що жодного: таланти дають Вівтарі та Стражі.", "None yet: earned at Altars and from Guardians."))
 	for tid_v in tal:
 		var t: Dictionary = loader.get_talent(str(tid_v))
 		_left_text(v, "%s %s — %s" % [str(t.get("icon", "⭐")), str(t.get("name", "")), str(t.get("desc", ""))])
-	_button(v, "BtnHeroClose", "Закрити", func() -> void: _hero_overlay.visible = false, 46)
+	_button(v, "BtnHeroClose", Loc.tr_pair("Закрити", "Close"), func() -> void: _hero_overlay.visible = false, 46)
 	move_child(_hero_overlay, get_child_count() - 1)
 	UIFx.show_overlay(_hero_overlay)
 
@@ -694,14 +707,39 @@ func _show_reward() -> void:
 func _show_riddle() -> void:
 	_overlay_kind = "riddle"
 	var r: Dictionary = RunState.pending_riddle()
-	var v: VBoxContainer = _overlay_card(_camp_overlay, 600)
-	_title(v, "❓ Загадка")
+	var v: VBoxContainer = _overlay_card(_camp_overlay, 620)
+	_title(v, str(r.get("title", "❓ Загадка")))
 	_text(v, str(r.get("text", "")))
 	var u: Dictionary = loader.get_unit(str(r.get("risky_loss_unit", "")))
-	_button(v, "BtnRiddleRisky", "🗝️ Відкрити скриню: шанс на %d золота, або %s втратить до %d" % [
+	var risky_txt: String = str(r.get("risky_label", "🗝️ Відкрити скриню: шанс на %d золота, або %s втратить до %d" % [
 		int(r.get("risky_gold", 0)), str(u.get("name", "стек")), int(r.get("risky_loss", 0))
-	], _on_riddle.bind(true), 60)
-	_button(v, "BtnRiddleSafe", "🚶 Обійти обережно: +%d золота" % int(r.get("safe_gold", 0)), _on_riddle.bind(false))
+	]))
+	var safe_txt: String = str(r.get("safe_label", "🚶 Обійти обережно: +%d золота" % int(r.get("safe_gold", 0))))
+	_button(v, "BtnRiddleRisky", risky_txt, _on_riddle.bind(true), 60)
+	_button(v, "BtnRiddleSafe", safe_txt, _on_riddle.bind(false))
+
+
+func _show_ambush() -> void:
+	_overlay_kind = "ambush"
+	var a: Dictionary = RunState.pending_ambush()
+	var v: VBoxContainer = _overlay_card(_camp_overlay, 640)
+	_title(v, str(a.get("title", Loc.tr_pair("🗿 ЗАСІДКА! Древній Колос (1000 HP)", "🗿 AMBUSH! Ancient Colossus (1000 HP)"))))
+	_text(v, str(a.get("text", "")))
+	SoundFX.play(self, "colossus_ambush", -2.0, 0.02)
+	_button(v, "BtnAmbushFight", Loc.tr_pair("⚔️ Прийняти бій! (+180 золота, +80 Слави, легендарний трофей)", "⚔️ Fight! (+180 Gold, +80 Glory, legendary trophy)"), func() -> void:
+		SoundFX.play(self, "click")
+		MatchState.reset()
+		if RunState.begin_ambush():
+			UIFx.change_scene(get_tree(), "res://scenes/battle/BattleScene.tscn")
+	, 64)
+	var fee: int = mini(RunState.gold(), int(a.get("flee_fee", 0)))
+	_button(v, "BtnAmbushFlee", Loc.tr_pair("🏃 Втекти без бою (-%d золота)", "🏃 Flee without fighting (-%d Gold)") % fee, func() -> void:
+		SoundFX.play(self, "click")
+		var msg: String = RunState.flee_ambush()
+		if msg != "":
+			_toast(msg)
+		_refresh()
+	, 52)
 
 
 func _on_riddle(risky: bool) -> void:
@@ -718,15 +756,15 @@ func _show_camp() -> void:
 	# Three columns side by side, so the whole Camp fits one screen without scrolling.
 	var v: VBoxContainer = _overlay_card(_camp_overlay, minf(1180.0, get_viewport_rect().size.x - 40.0))
 	v.add_theme_constant_override("separation", 8)
-	_title(v, "🔥 Табір")
-	_text(v, "Відпочинок перед наступним поверхом. 💰 Золото походу: %d" % RunState.gold())
+	_title(v, Loc.tr_pair("🔥 Табір", "🔥 Camp"))
+	_text(v, Loc.tr_pair("Відпочинок перед наступним поверхом. 💰 Золото походу: %d", "Rest before the next floor. 💰 Run Gold: %d") % RunState.gold())
 	var cols: HBoxContainer = HBoxContainer.new()
 	cols.add_theme_constant_override("separation", 14)
 	v.add_child(cols)
 	var col_w: float = (_overlay_w - 60.0 - 28.0) / 3.0
 
 	# 1. Healing (one choice per Camp)
-	var c1: VBoxContainer = _camp_column(cols, "💚 Поповнення", col_w)
+	var c1: VBoxContainer = _camp_column(cols, Loc.tr_pair("💚 Поповнення", "💚 Replenish"), col_w)
 	var healed: bool = bool(RunState.data.get("camp_healed", false))
 	if RunState.weekly_rule() == "no_heal":
 		_col_text(c1, "🩸 Тиждень без лікування: Табір не лікує.", col_w)
@@ -750,7 +788,7 @@ func _show_camp() -> void:
 			_col_text(c1, "Усі загони повні.", col_w)
 
 	# 2. Hiring and elites for gold
-	var c2: VBoxContainer = _camp_column(cols, "➕ Найм за золото", col_w)
+	var c2: VBoxContainer = _camp_column(cols, Loc.tr_pair("➕ Найм за золото", "➕ Hire for Gold"), col_w)
 	for s_v in (RunState.data.get("start_army", []) as Array):
 		var uid: String = str((s_v as Dictionary).get("unitId", ""))
 		var u: Dictionary = loader.get_unit(uid)
@@ -774,7 +812,7 @@ func _show_camp() -> void:
 		eb.disabled = RunState.gold() < ecost
 
 	# 3. Hero swap (once per Camp)
-	var c3: VBoxContainer = _camp_column(cols, "👑 Змінити героя", col_w)
+	var c3: VBoxContainer = _camp_column(cols, Loc.tr_pair("👑 Змінити героя", "👑 Switch Hero"), col_w)
 	if bool(RunState.data.get("camp_hero_swapped", false)):
 		_col_text(c3, "✅ Героя вже змінено", col_w)
 	else:
@@ -789,7 +827,7 @@ func _show_camp() -> void:
 					_refresh()
 			, col_w, 52)
 
-	var leave: Button = _button(v, "BtnCampLeave", "🗺️ Вирушити на наступний поверх", func() -> void:
+	var leave: Button = _button(v, "BtnCampLeave", Loc.tr_pair("🗺️ Вирушити на наступний поверх", "🗺️ Proceed to Next Floor"), func() -> void:
 		SoundFX.play(self, "click")
 		RunState.leave_camp()
 		_refresh()

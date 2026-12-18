@@ -24,9 +24,6 @@ extends Control
 @onready var btn_draft_ai: Button = $CenterBox/Card/VBox/NewGameView/BtnDraftAI
 @onready var btn_daily_challenge: Button = $CenterBox/Card/VBox/NewGameView/BtnDailyChallenge
 @onready var btn_tutorial: Button = $CenterBox/Card/VBox/NewGameView/BtnTutorial
-@onready var btn_hotseat: Button = $CenterBox/Card/VBox/NewGameView/SecondaryRow/BtnHotSeat
-@onready var btn_quick_3v3: Button = $CenterBox/Card/VBox/NewGameView/SecondaryRow/BtnQuick3v3
-@onready var btn_friend_code: Button = $CenterBox/Card/VBox/NewGameView/SecondaryRow/BtnFriendCode
 @onready var arena_panel: PanelContainer = $CenterBox/Card/VBox/NewGameView/ArenaPanel
 @onready var btn_arena_prev: Button = $CenterBox/Card/VBox/NewGameView/ArenaPanel/ArenaRow/BtnArenaPrev
 @onready var btn_arena_cycle: Button = $CenterBox/Card/VBox/NewGameView/ArenaPanel/ArenaRow/BtnArenaCycle
@@ -45,6 +42,7 @@ extends Control
 @onready var btn_prog_mode: Button = $CenterBox/Card/VBox/SettingsView/BtnProgMode
 @onready var btn_replay_intro: Button = $CenterBox/Card/VBox/SettingsView/BtnReplayIntro
 var btn_gfx: Button = null
+var btn_lang: Button = null
 @onready var btn_settings_back: Button = $CenterBox/Card/VBox/SettingsView/BtnSettingsBack
 
 @onready var btn_tab_glory: Button = $CenterBox/Card/VBox/StatsView/StatsTabs/BtnTabGlory
@@ -53,13 +51,6 @@ var btn_gfx: Button = null
 @onready var stats_panel: PanelContainer = $CenterBox/Card/VBox/StatsView/StatsPanel
 @onready var stats_label: Label = $CenterBox/Card/VBox/StatsView/StatsPanel/StatsScroll/StatsLabel
 @onready var btn_stats_back: Button = $CenterBox/Card/VBox/StatsView/BtnStatsBack
-
-@onready var friend_overlay: ColorRect = $FriendCodeOverlay
-@onready var fc_input: LineEdit = $FriendCodeOverlay/Center/Card/VBox/FcInput
-@onready var fc_status: Label = $FriendCodeOverlay/Center/Card/VBox/FcStatus
-@onready var btn_fc_paste: Button = $FriendCodeOverlay/Center/Card/VBox/FcBtns/BtnFcPaste
-@onready var btn_fc_start: Button = $FriendCodeOverlay/Center/Card/VBox/FcBtns/BtnFcStart
-@onready var btn_fc_close: Button = $FriendCodeOverlay/Center/Card/VBox/FcBtns/BtnFcClose
 
 var _idle_t: float = 0.0
 var _active_glory_tab: String = "glory"
@@ -71,6 +62,7 @@ var btn_tab_collection: Button = null
 var btn_weekly: Button = null
 var _hero_base_y: Vector2 = Vector2.ZERO
 var _glory_chip: PanelContainer = null
+var _visual_stats_box: VBoxContainer = null
 var _start_weekly_next: bool = false
 
 
@@ -86,6 +78,7 @@ func _ready() -> void:
 	_load_flanking_champions()
 	_spawn_ember_particles()
 	SoundFX.ensure_ambient_music(self)
+	Telemetry.track_app_open(self)
 
 	_menu_loader = DataLoader.new()
 	_menu_loader.load_all("res://data/game_data.json")
@@ -131,13 +124,25 @@ func _ready() -> void:
 	btn_gfx = Button.new()
 	btn_gfx.name = "BtnGfx"
 	btn_gfx.text = GfxSettings.label()
-	btn_gfx.tooltip_text = "Економ: менше частинок і світлових ефектів на карті, щоб гра не підгальмовувала на слабкому телефоні."
 	btn_prog_mode.add_sibling(btn_gfx)
 	MenuStyle.style_card(btn_gfx, MenuStyle.GOLD_SOFT, 16, 44)
 	btn_gfx.pressed.connect(func() -> void:
 		SoundFX.play(self, "click", -5.0)
 		GfxSettings.toggle()
 		btn_gfx.text = GfxSettings.label()
+	)
+	btn_lang = Button.new()
+	btn_lang.name = "BtnLang"
+	btn_lang.text = Loc.mode_label()
+	btn_gfx.add_sibling(btn_lang)
+	MenuStyle.style_card(btn_lang, Color(0.45, 0.72, 0.96), 16, 44)
+	btn_lang.pressed.connect(func() -> void:
+		SoundFX.play(self, "click", -5.0)
+		Loc.cycle_mode()
+		if _menu_loader != null:
+			_menu_loader.refresh_locale()
+			_today_daily = ProgressionSystem.get_daily_challenge(_menu_loader)
+		_apply_menu_locale()
 	)
 
 	btn_tab_glory.pressed.connect(func() -> void:
@@ -173,15 +178,6 @@ func _ready() -> void:
 	btn_draft_ai.pressed.connect(_on_draft_ai_pressed)
 	btn_daily_challenge.pressed.connect(_on_daily_challenge_pressed)
 	btn_tutorial.pressed.connect(_on_tutorial_pressed)
-	btn_hotseat.pressed.connect(_on_hotseat_pressed)
-	btn_quick_3v3.pressed.connect(_on_quick_3v3_pressed)
-	btn_friend_code.pressed.connect(_on_friend_code_open)
-	btn_fc_paste.pressed.connect(func() -> void:
-		fc_input.text = DisplayServer.clipboard_get().strip_edges()
-		fc_status.text = ""
-	)
-	btn_fc_start.pressed.connect(_on_friend_code_start)
-	btn_fc_close.pressed.connect(func() -> void: friend_overlay.visible = false)
 
 	btn_arena_prev.pressed.connect(func() -> void: _step_arena(-1))
 	btn_arena_next.pressed.connect(func() -> void: _step_arena(1))
@@ -201,6 +197,7 @@ func _ready() -> void:
 	_update_music_label(music_slider.value)
 	music_slider.value_changed.connect(_on_music_changed)
 
+	_apply_menu_locale()
 	_show_view("main", false)
 	# Menu items slide in one after another when the menu opens.
 	var items: Array = []
@@ -229,8 +226,6 @@ func _handle_back() -> void:
 		_quit_dialog.hide()
 	elif _new_run_dialog != null and _new_run_dialog.visible:
 		_new_run_dialog.hide()
-	elif friend_overlay.visible:
-		friend_overlay.visible = false
 	elif not main_view.visible:
 		_show_view("main")
 	else:
@@ -241,12 +236,12 @@ func _ask_quit() -> void:
 	if _quit_dialog == null:
 		_quit_dialog = ConfirmationDialog.new()
 		_quit_dialog.title = "FATEHEX"
-		_quit_dialog.dialog_text = "Вийти з гри?"
-		_quit_dialog.ok_button_text = "Вийти"
-		_quit_dialog.cancel_button_text = "Ні"
 		_quit_dialog.theme = ThemeBuilder.get_theme()
 		_quit_dialog.confirmed.connect(func() -> void: get_tree().quit())
 		add_child(_quit_dialog)
+	_quit_dialog.dialog_text = Loc.tr_pair("Вийти з гри?", "Quit the game?")
+	_quit_dialog.ok_button_text = Loc.tr_pair("Вийти", "Quit")
+	_quit_dialog.cancel_button_text = Loc.tr_pair("Ні", "Cancel")
 	_quit_dialog.popup_centered()
 
 
@@ -258,16 +253,16 @@ func _refresh_continue_button() -> void:
 	var battle_is_run: bool = str((save.get("match", {}) as Dictionary).get("mode", "")) == "run"
 	btn_continue.visible = not save.is_empty() and not battle_is_run
 	if btn_continue.visible:
-		btn_continue.text = "Продовжити бій\n%s" % BattleSave.describe(save)
+		btn_continue.text = Loc.tr_pair("Продовжити бій\n%s", "Resume Battle\n%s") % BattleSave.describe(save)
 	btn_continue_run.visible = run_open
 	if run_open:
 		var st: String = str(run_save.get("status", "active"))
-		var sub: String = "бій %d з %d" % [int(run_save.get("battles_won", 0)) + 1, RunState.total_battles()]
+		var sub: String = Loc.tr_pair("бій %d з %d", "battle %d of %d") % [int(run_save.get("battles_won", 0)) + 1, RunState.total_battles()]
 		if st != "active":
-			sub = "підсумок походу"
+			sub = Loc.tr_pair("підсумок походу", "run summary")
 		elif battle_is_run:
-			sub += " • бій триває"
-		btn_continue_run.text = "Продовжити похід\n%s" % sub
+			sub += Loc.tr_pair(" • бій триває", " • battle in progress")
+		btn_continue_run.text = Loc.tr_pair("Продовжити похід\n%s", "Continue Run\n%s") % sub
 
 
 func _on_continue_run_pressed() -> void:
@@ -290,9 +285,8 @@ func _refresh_weekly_button() -> void:
 		return
 	var cfg: Dictionary = RunState.weekly_config()
 	var rec: Dictionary = ProgressionSystem.get_weekly_record(int(cfg["week"]))
-	var best: String = ("  •  рекорд %d" % int(rec.get("score", 0))) if not rec.is_empty() else ""
-	btn_weekly.text = "ТИЖНЕВИЙ ВИКЛИК\n%s %s: %s%s" % [str(cfg["rule_icon"]), str(cfg["rule_name"]), str(cfg["rule_desc"]).trim_suffix("."), best]
-	btn_weekly.tooltip_text = "%s–%s: однаковий Похід для всіх. %s" % [str(cfg["from"]), str(cfg["to"]), str(cfg["rule_desc"])]
+	var best: String = (Loc.tr_pair("  •  рекорд %d", "  •  best %d") % int(rec.get("score", 0))) if not rec.is_empty() else ""
+	btn_weekly.text = Loc.tr_pair("ТИЖНЕВИЙ ВИКЛИК\n%s %s: %s%s", "WEEKLY CHALLENGE\n%s %s: %s%s") % [str(cfg["rule_icon"]), str(cfg["rule_name"]), str(cfg["rule_desc"]).trim_suffix("."), best]
 
 
 func _on_new_run_pressed(weekly: bool = false) -> void:
@@ -300,13 +294,13 @@ func _on_new_run_pressed(weekly: bool = false) -> void:
 	if str(RunState.load_save().get("status", "")) == "active":
 		if _new_run_dialog == null:
 			_new_run_dialog = ConfirmationDialog.new()
-			_new_run_dialog.title = "Похід Лабіринтом"
-			_new_run_dialog.dialog_text = "Почати новий похід?\nПоточний похід буде втрачено."
-			_new_run_dialog.ok_button_text = "Новий похід"
-			_new_run_dialog.cancel_button_text = "Ні"
 			_new_run_dialog.theme = ThemeBuilder.get_theme()
 			_new_run_dialog.confirmed.connect(_start_new_run_draft)
 			add_child(_new_run_dialog)
+		_new_run_dialog.title = Loc.tr_pair("Похід Лабіринтом", "Labyrinth Run")
+		_new_run_dialog.dialog_text = Loc.tr_pair("Почати новий похід?\nПоточний похід буде втрачено.", "Start a new run?\nYour current run progress will be lost.")
+		_new_run_dialog.ok_button_text = Loc.tr_pair("Новий похід", "New Run")
+		_new_run_dialog.cancel_button_text = Loc.tr_pair("Ні", "Cancel")
 		_new_run_dialog.popup_centered()
 		return
 	_start_new_run_draft()
@@ -368,60 +362,24 @@ func _refresh_stats_view() -> void:
 		btn_tab_collection.modulate = Color(1.0, 0.92, 0.56) if _active_glory_tab == "collection" else Color(0.82, 0.82, 0.85)
 
 	var prof: Dictionary = ProgressionSystem.load_profile()
+	stats_panel.custom_minimum_size.y = 390
+	var scroll_box: ScrollContainer = stats_label.get_parent() as ScrollContainer
+	if scroll_box != null:
+		scroll_box.custom_minimum_size.y = 370
+	_clear_visual_stats()
+
 	if _active_glory_tab == "glory":
-		var gxp: int = int(prof.get("glory_xp", 0))
-		var glvl: int = ProgressionSystem.get_glory_level(gxp)
-		var gtitle: String = ProgressionSystem.get_glory_title(glvl)
-		var in_lvl: int = gxp % ProgressionSystem.GLORY_PER_LEVEL
-		var quests: Array = ProgressionSystem.ensure_daily_quests(prof)
-		var lines: PackedStringArray = PackedStringArray()
-		lines.append("🏅 %s  •  Рівень Слави %d / %d (%d/%d XP)" % [gtitle, glvl, ProgressionSystem.MAX_GLORY_LEVEL, in_lvl, ProgressionSystem.GLORY_PER_LEVEL])
-		lines.append("Перемога: +60 Слави  •  Поразка: +25 Слави")
-		lines.append("")
-		lines.append("📋 ДЕННІ ЗАВДАННЯ (%s):" % ProgressionSystem.get_today_str())
-		for q_v in quests:
-			if typeof(q_v) != TYPE_DICTIONARY:
-				continue
-			var q: Dictionary = q_v as Dictionary
-			var mark: String = "✅" if bool(q.get("completed", false)) else "▫️"
-			lines.append("%s %s %s — %d/%d (+%d Слави)" % [
-				mark, str(q.get("icon", "")), str(q.get("title", "")),
-				int(q.get("progress", 0)), int(q.get("target", 1)), int(q.get("reward", 50))
-			])
-		var ds: String = ProgressionSystem.get_today_str()
-		var drecs: Dictionary = prof.get("daily_records", {})
-		if drecs.has(ds) and typeof(drecs[ds]) == TYPE_DICTIONARY:
-			var dr: Dictionary = drecs[ds] as Dictionary
-			lines.append("\n📅 Денний виклик сьогодні: %s • %d очок" % ["🏆 Пройдено" if bool(dr.get("won", false)) else "Спроба", int(dr.get("score", 0))])
-		else:
-			var md: Dictionary = _today_daily.get("modifier", {})
-			lines.append("\n📅 Денний виклик: %s %s (ще не пройдено)" % [str(md.get("icon", "📅")), str(md.get("name", ""))])
-		stats_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-		stats_label.text = "\n".join(lines)
+		stats_label.visible = false
+		_build_glory_track_ui(prof)
+	elif _active_glory_tab == "mastery":
+		stats_label.visible = false
+		_build_hero_mastery_ui(prof)
 	elif _active_glory_tab == "collection":
+		stats_label.visible = true
 		stats_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		stats_label.text = "\n".join(_collection_lines(prof))
-	elif _active_glory_tab == "mastery":
-		var lines: PackedStringArray = PackedStringArray()
-		lines.append("👑 МАЙСТЕРНІСТЬ ГЕРОЇВ (Рв.3 — альт. пасивка, Рв.5 — Майстер):")
-		lines.append("")
-		var heroes: Array = _menu_loader.raw_data.get("heroes", []) if _menu_loader != null else []
-		for h_v in heroes:
-			var h: Dictionary = h_v as Dictionary
-			var hid: String = str(h.get("id", ""))
-			var hname: String = str(h.get("name", hid))
-			var mxp: int = ProgressionSystem.get_hero_mastery_xp(hid, prof)
-			var mlvl: int = ProgressionSystem.get_hero_mastery_level(hid, prof)
-			var unlocked: bool = ProgressionSystem.is_hero_unlocked(hid, prof)
-			var ap: Dictionary = ProgressionSystem.get_hero_alt_passive(hid)
-			if not unlocked:
-				lines.append("🔒 %s — відкриється на Рв. Слави %d" % [hname, ProgressionSystem.get_hero_unlock_level(hid)])
-			else:
-				var alt_tag: String = " | 🔄 Альт: %s" % str(ap.get("name", "")) if mlvl >= 3 else ""
-				lines.append("%s  %s (%d XP)%s" % [ProgressionSystem.get_hero_mastery_badge(mlvl), hname, mxp, alt_tag])
-		stats_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-		stats_label.text = "\n".join(lines)
 	else:
+		stats_label.visible = true
 		var st: Dictionary = PlayerStats.load_stats()
 		var w: int = int(st.get("wins", 0))
 		var l: int = int(st.get("losses", 0))
@@ -442,13 +400,246 @@ func _refresh_stats_view() -> void:
 			if not hd.is_empty():
 				top_h = "%s (%d)" % [str(hd.get("name", top_h)), top_cnt]
 		stats_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		stats_label.text = (
-			"⚔️  Зіграно боїв:  %d\n" +
-			"🏆  Перемог:  %d  (%d%%)\n" +
-			"💀  Поразок:  %d\n" +
-			"🔥  Поточна серія:  %d   •   Рекорд:  %d\n" +
-			"👑  Улюблений герой:  %s"
+		stats_label.text = Loc.tr_pair(
+			"⚔️  Зіграно боїв:  %d\n🏆  Перемог:  %d  (%d%%)\n💀  Поразок:  %d\n🔥  Поточна серія:  %d   •   Рекорд:  %d\n👑  Улюблений герой:  %s",
+			"⚔️  Battles Played:  %d\n🏆  Victories:  %d  (%d%%)\n💀  Defeats:  %d\n🔥  Current Streak:  %d   •   Best:  %d\n👑  Favorite Hero:  %s"
 		) % [total, w, wr, l, streak, best, top_h]
+
+
+func _clear_visual_stats() -> void:
+	if _visual_stats_box != null and is_instance_valid(_visual_stats_box):
+		_visual_stats_box.get_parent().remove_child(_visual_stats_box)
+		_visual_stats_box.queue_free()
+		_visual_stats_box = null
+
+
+func _ensure_visual_stats_box() -> VBoxContainer:
+	var scroll_box: ScrollContainer = stats_label.get_parent() as ScrollContainer
+	_visual_stats_box = VBoxContainer.new()
+	_visual_stats_box.name = "VisualStatsBox"
+	_visual_stats_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_visual_stats_box.add_theme_constant_override("separation", 10)
+	scroll_box.add_child(_visual_stats_box)
+	return _visual_stats_box
+
+
+func _make_xp_bar(pct: float, fill_col: Color, label_txt: String, h: float = 18.0) -> Control:
+	var wrap := Control.new()
+	wrap.custom_minimum_size = Vector2(0, h)
+	wrap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var pb := ProgressBar.new()
+	pb.set_anchors_preset(Control.PRESET_FULL_RECT)
+	pb.min_value = 0.0
+	pb.max_value = 100.0
+	pb.value = clampf(pct * 100.0, 0.0, 100.0)
+	pb.show_percentage = false
+	var bg := StyleBoxFlat.new()
+	bg.bg_color = Color(0.06, 0.055, 0.05, 0.95)
+	bg.border_color = Color(0.42, 0.35, 0.22, 0.7)
+	bg.set_border_width_all(1)
+	bg.set_corner_radius_all(4)
+	var fg := StyleBoxFlat.new()
+	fg.bg_color = fill_col
+	fg.set_corner_radius_all(3)
+	pb.add_theme_stylebox_override("background", bg)
+	pb.add_theme_stylebox_override("fill", fg)
+	wrap.add_child(pb)
+	var lbl := Label.new()
+	lbl.set_anchors_preset(Control.PRESET_FULL_RECT)
+	lbl.text = label_txt
+	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	lbl.add_theme_font_size_override("font_size", 11)
+	lbl.add_theme_color_override("font_color", Color(1.0, 0.97, 0.88))
+	lbl.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
+	lbl.add_theme_constant_override("outline_size", 3)
+	wrap.add_child(lbl)
+	return wrap
+
+
+func _card_box(border_col: Color, bg_col: Color = Color(0.09, 0.075, 0.06, 0.92)) -> PanelContainer:
+	var pnl := PanelContainer.new()
+	pnl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = bg_col
+	sb.border_color = border_col
+	sb.set_border_width_all(1)
+	sb.border_width_left = 3
+	sb.set_corner_radius_all(6)
+	sb.set_content_margin_all(8)
+	pnl.add_theme_stylebox_override("panel", sb)
+	return pnl
+
+
+func _build_glory_track_ui(prof: Dictionary) -> void:
+	var root := _ensure_visual_stats_box()
+	var gxp: int = int(prof.get("glory_xp", 0))
+	var glvl: int = ProgressionSystem.get_glory_level(gxp)
+	var gtitle: String = ProgressionSystem.get_glory_title(glvl)
+	var in_lvl: int = gxp % ProgressionSystem.GLORY_PER_LEVEL
+	var is_max: bool = glvl >= ProgressionSystem.MAX_GLORY_LEVEL
+
+	# 1. Heroic Glory Level Header + Golden XP Bar
+	var hdr_card := _card_box(Color(0.95, 0.78, 0.30, 0.95), Color(0.13, 0.10, 0.06, 0.96))
+	root.add_child(hdr_card)
+	var hv := VBoxContainer.new()
+	hv.add_theme_constant_override("separation", 5)
+	hdr_card.add_child(hv)
+	var h_lbl := Label.new()
+	h_lbl.text = Loc.tr_pair("🏅 %s  •  Рівень Слави %d / %d", "🏅 %s  •  Glory Level %d / %d") % [gtitle, glvl, ProgressionSystem.MAX_GLORY_LEVEL]
+	h_lbl.add_theme_font_size_override("font_size", 16)
+	h_lbl.add_theme_color_override("font_color", Color(1.0, 0.88, 0.44))
+	hv.add_child(h_lbl)
+	var bar_txt: String = Loc.tr_pair("👑 МАКСИМАЛЬНИЙ РІВЕНЬ (%d XP)", "👑 MAX LEVEL (%d XP)") % gxp if is_max else Loc.tr_pair("%d / %d Слави до Рв.%d", "%d / %d Glory to Lv.%d") % [in_lvl, ProgressionSystem.GLORY_PER_LEVEL, glvl + 1]
+	hv.add_child(_make_xp_bar(1.0 if is_max else float(in_lvl) / float(ProgressionSystem.GLORY_PER_LEVEL), Color(0.88, 0.65, 0.16, 0.95), bar_txt, 22.0))
+	var sub := Label.new()
+	sub.text = Loc.tr_pair(
+		"Слава відкриває нових героїв, закляття, юнітів і артефакти.  Перемога: +60  •  Поразка: +25",
+		"Glory unlocks new heroes, spells, units & artifacts.  Win: +60  •  Loss: +25"
+	)
+	sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	sub.add_theme_font_size_override("font_size", 12)
+	sub.add_theme_color_override("font_color", Color(0.82, 0.78, 0.68))
+	hv.add_child(sub)
+
+	# 2. Daily Quests with individual progress bars
+	var q_hdr := Label.new()
+	q_hdr.text = Loc.tr_pair("📋 ДЕННІ ЗАВДАННЯ", "📋 DAILY QUESTS")
+	q_hdr.add_theme_font_size_override("font_size", 13)
+	q_hdr.add_theme_color_override("font_color", Color(0.96, 0.84, 0.50))
+	root.add_child(q_hdr)
+	var quests: Array = ProgressionSystem.ensure_daily_quests(prof)
+	for q_v in quests:
+		if typeof(q_v) != TYPE_DICTIONARY:
+			continue
+		var q: Dictionary = q_v as Dictionary
+		var done: bool = bool(q.get("completed", false))
+		var prog: int = int(q.get("progress", 0))
+		var targ: int = maxi(1, int(q.get("target", 1)))
+		var qc := _card_box(Color(0.35, 0.82, 0.45, 0.9) if done else Color(0.55, 0.48, 0.34, 0.65))
+		root.add_child(qc)
+		var qv := VBoxContainer.new()
+		qv.add_theme_constant_override("separation", 4)
+		qc.add_child(qv)
+		var qt := Label.new()
+		qt.text = Loc.tr_pair("%s %s %s   (+%d Слави)", "%s %s %s   (+%d Glory)") % ["✅" if done else "🎯", str(q.get("icon", "")), str(q.get("title", "")), int(q.get("reward", 50))]
+		qt.add_theme_font_size_override("font_size", 13)
+		qt.add_theme_color_override("font_color", Color(0.62, 0.96, 0.68) if done else Color(0.95, 0.91, 0.80))
+		qv.add_child(qt)
+		qv.add_child(_make_xp_bar(float(prog) / float(targ), Color(0.28, 0.74, 0.42, 0.92) if done else Color(0.32, 0.62, 0.88, 0.92), "%d / %d" % [prog, targ], 15.0))
+
+	# 3. Level-by-Level Rewards Track (what Glory actually unlocks!)
+	var r_hdr := Label.new()
+	r_hdr.text = Loc.tr_pair("🎁 НАГОРОДИ ЗА РІВНЯМИ СЛАВИ", "🎁 GLORY LEVEL REWARDS")
+	r_hdr.add_theme_font_size_override("font_size", 13)
+	r_hdr.add_theme_color_override("font_color", Color(0.96, 0.84, 0.50))
+	root.add_child(r_hdr)
+	if _menu_loader != null:
+		for lv in range(2, ProgressionSystem.MAX_GLORY_LEVEL + 1):
+			var items: Array = ProgressionSystem.unlocks_at_level(lv, _menu_loader)
+			if items.is_empty():
+				continue
+			var reached: bool = glvl >= lv
+			var is_next: bool = (lv == glvl + 1)
+			var bcol: Color = Color(0.38, 0.82, 0.48, 0.85) if reached else (Color(1.0, 0.82, 0.28, 0.98) if is_next else Color(0.36, 0.32, 0.26, 0.55))
+			var bgc: Color = Color(0.08, 0.11, 0.08, 0.85) if reached else (Color(0.15, 0.11, 0.06, 0.95) if is_next else Color(0.07, 0.06, 0.055, 0.78))
+			var mc := _card_box(bcol, bgc)
+			root.add_child(mc)
+			var ml := Label.new()
+			var tag: String = Loc.tr_pair("✅ Рв.%d", "✅ Lv.%d") % lv if reached else (Loc.tr_pair("⭐ ДАЛІ · Рв.%d", "⭐ NEXT · Lv.%d") % lv if is_next else Loc.tr_pair("🔒 Рв.%d", "🔒 Lv.%d") % lv)
+			ml.text = "%s  →  %s" % [tag, "  •  ".join(items)]
+			ml.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			ml.add_theme_font_size_override("font_size", 12)
+			ml.add_theme_color_override("font_color", Color(0.74, 0.94, 0.76) if reached else (Color(1.0, 0.92, 0.56) if is_next else Color(0.68, 0.64, 0.58)))
+			mc.add_child(ml)
+
+
+func _build_hero_mastery_ui(prof: Dictionary) -> void:
+	var root := _ensure_visual_stats_box()
+	var info := Label.new()
+	info.text = Loc.tr_pair(
+		"👑 Грай героєм, щоб качати його рівень (1–5). На Рв.3 відкривається альтернативна пасивка!",
+		"👑 Play a hero to level up Mastery (1–5). Level 3 unlocks an alternate passive!"
+	)
+	info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	info.add_theme_font_size_override("font_size", 12)
+	info.add_theme_color_override("font_color", Color(0.86, 0.80, 0.66))
+	root.add_child(info)
+
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	grid.add_theme_constant_override("h_separation", 8)
+	grid.add_theme_constant_override("v_separation", 8)
+	root.add_child(grid)
+
+	var heroes: Array = _menu_loader.raw_data.get("heroes", []) if _menu_loader != null else []
+	for h_v in heroes:
+		var h: Dictionary = h_v as Dictionary
+		var hid: String = str(h.get("id", ""))
+		var hname: String = str(h.get("name", hid))
+		var unlocked: bool = ProgressionSystem.is_hero_unlocked(hid, prof)
+		var prog: Dictionary = ProgressionSystem.get_hero_mastery_progress(hid, prof)
+		var mlvl: int = int(prog["lvl"])
+		var bcol: Color = (Color(0.95, 0.78, 0.28, 0.95) if mlvl >= 3 else Color(0.58, 0.50, 0.34, 0.75)) if unlocked else Color(0.28, 0.25, 0.22, 0.55)
+		var card := _card_box(bcol, Color(0.10, 0.085, 0.065, 0.94) if unlocked else Color(0.06, 0.055, 0.05, 0.72))
+		grid.add_child(card)
+
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 8)
+		card.add_child(row)
+
+		var portrait := TextureRect.new()
+		portrait.custom_minimum_size = Vector2(54, 54)
+		portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		var p_path: String = "res://assets/heroes/%s.png" % hid
+		if ResourceLoader.exists(p_path):
+			portrait.texture = load(p_path) as Texture2D
+		if not unlocked:
+			portrait.modulate = Color(0.62, 0.62, 0.66, 0.92)
+		row.add_child(portrait)
+
+		var col := VBoxContainer.new()
+		col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		col.add_theme_constant_override("separation", 3)
+		row.add_child(col)
+
+		var nl := Label.new()
+		nl.text = "%s  %s" % [hname, ProgressionSystem.get_hero_mastery_badge(mlvl) if unlocked else Loc.tr_pair("🔒 Рв.%d", "🔒 Lv.%d") % ProgressionSystem.get_hero_unlock_level(hid)]
+		nl.add_theme_font_size_override("font_size", 12)
+		nl.add_theme_color_override("font_color", Color(1.0, 0.90, 0.54) if unlocked else Color(0.62, 0.60, 0.58))
+		col.add_child(nl)
+
+		if unlocked:
+			var xp_txt: String = Loc.tr_pair("👑 МАКС (%d XP)", "👑 MAX (%d XP)") % int(prog["xp"]) if bool(prog["is_max"]) else Loc.tr_pair("%d / %d XP до Рв.%d", "%d / %d XP to Lv.%d") % [int(prog["cur"]), int(prog["need"]), mlvl + 1]
+			col.add_child(_make_xp_bar(float(prog["pct"]), Color(0.28, 0.60, 0.95, 0.95) if mlvl < 3 else Color(0.92, 0.70, 0.20, 0.95), xp_txt, 15.0))
+			var ap: Dictionary = ProgressionSystem.get_hero_alt_passive(hid)
+			if mlvl >= 3:
+				var use_alt: bool = ProgressionSystem.get_hero_prefers_alt_passive(hid, prof)
+				var btn_sw := Button.new()
+				btn_sw.text = Loc.tr_pair("🔄 Альт: %s", "🔄 Alt: %s") % str(ap.get("name", "")) if use_alt else Loc.tr_pair("🔄 Базова (перемкнути на Альт)", "🔄 Base (switch to Alt)")
+				btn_sw.add_theme_font_size_override("font_size", 11)
+				MenuStyle.style_quiet(btn_sw, 11, true)
+				btn_sw.custom_minimum_size.y = 24
+				btn_sw.pressed.connect(func() -> void:
+					SoundFX.play(self, "click", -5.0)
+					ProgressionSystem.set_hero_prefers_alt_passive(hid, not use_alt)
+					_refresh_stats_view()
+				)
+				col.add_child(btn_sw)
+			else:
+				var hint := Label.new()
+				hint.text = Loc.tr_pair("Рв.3: %s", "Lv.3: %s") % str(ap.get("name", Loc.tr_pair("Альт. пасивка", "Alt passive")))
+				hint.add_theme_font_size_override("font_size", 11)
+				hint.add_theme_color_override("font_color", Color(0.70, 0.66, 0.58))
+				col.add_child(hint)
+		else:
+			var lk := Label.new()
+			lk.text = Loc.tr_pair("Відкриється на Рівні Слави %d", "Unlocks at Glory Level %d") % ProgressionSystem.get_hero_unlock_level(hid)
+			lk.add_theme_font_size_override("font_size", 11)
+			lk.add_theme_color_override("font_color", Color(0.58, 0.55, 0.50))
+			col.add_child(lk)
 
 
 func _refresh_daily_button() -> void:
@@ -459,18 +650,21 @@ func _refresh_daily_button() -> void:
 	var done_tag: String = ""
 	if drecs.has(ds) and typeof(drecs[ds]) == TYPE_DICTIONARY and bool((drecs[ds] as Dictionary).get("won", false)):
 		done_tag = "  ✅ (%d)" % int((drecs[ds] as Dictionary).get("score", 0))
-	btn_daily_challenge.text = "ДЕННИЙ ВИКЛИК\nОдин бій з правилом дня: %s %s%s" % [str(md.get("icon", "📅")), str(md.get("name", "")), done_tag]
-	btn_daily_challenge.tooltip_text = "Арена: %s\nУмова дня: %s\nСуперник дня: %s\n(Одинаковий seed для всіх гравців сьогодні!)" % [
-		ArenaScenarios.get_display_label(str(_today_daily.get("arena", "ruins"))),
-		str(md.get("desc", "")),
-		str(_today_daily.get("enemy_hero_name", "ШІ"))
-	]
+	btn_daily_challenge.text = Loc.tr_pair(
+		"ДЕННИЙ ВИКЛИК\nОдин бій з правилом дня: %s %s%s",
+		"DAILY CHALLENGE\nOne battle with today's rule: %s %s%s"
+	) % [str(md.get("icon", "📅")), str(md.get("name", "")), done_tag]
 
 
 func _refresh_prog_mode_button() -> void:
 	var on: bool = ProgressionSystem.is_progressive_unlock_mode()
-	btn_prog_mode.text = "Відкриття за Славу: увімкнено\nГерої та частина юнітів відкриваються з Рівнем Слави" if on else "Відкриття за Славу: вимкнено\nУсі герої та юніти доступні одразу"
-	btn_prog_mode.tooltip_text = "У режимі преальфи всі 20 героїв доступні одразу. Увімкни поступове відкриття, щоб протестувати колекцію по Шляху слави."
+	btn_prog_mode.text = Loc.tr_pair(
+		"Відкриття за Славу: увімкнено\nГерої та частина юнітів відкриваються з Рівнем Слави",
+		"Glory Unlocks: ON\nHeroes and units unlock as your Glory Level grows"
+	) if on else Loc.tr_pair(
+		"Відкриття за Славу: вимкнено\nУсі герої та юніти доступні одразу",
+		"Glory Unlocks: OFF\nAll heroes and units available immediately"
+	)
 
 
 func _on_toggle_prog_mode() -> void:
@@ -542,11 +736,8 @@ func _step_arena(delta_idx: int) -> void:
 func _refresh_arena_button() -> void:
 	var sid: String = MatchState.arena_scenario
 	btn_arena_cycle.text = ArenaScenarios.get_display_label(sid)
-	if sid == "random":
-		btn_arena_cycle.tooltip_text = "Випадкова арена з %d тактичних карт перед кожним боєм" % ArenaScenarios.ALL_IDS.size()
-	else:
+	if sid != "random":
 		var sc: Dictionary = ArenaScenarios.get_scenario(sid)
-		btn_arena_cycle.tooltip_text = str(sc.get("desc", ""))
 		var bg_p: String = str(sc.get("bg_path", ""))
 		if bg_tex and bg_p != "" and ResourceLoader.exists(bg_p):
 			bg_tex.texture = load(bg_p) as Texture2D
@@ -564,20 +755,12 @@ func _step_ai_diff(delta_idx: int) -> void:
 
 
 func _refresh_ai_button() -> void:
-	var d: String = MatchState.ai_difficulty
-	btn_ai_cycle.text = SimpleAI.get_difficulty_label(d)
-	match d:
-		"novice":
-			btn_ai_cycle.tooltip_text = "Спокійний суперник: менше фокусить стрільців, іноді пропускає закляття"
-		"veteran":
-			btn_ai_cycle.tooltip_text = "Жорсткий суперник: фокусить стрільців, ловить без відповіді, активно кастує"
-		_:
-			btn_ai_cycle.tooltip_text = "Збалансований тактичний ШІ"
+	btn_ai_cycle.text = SimpleAI.get_difficulty_label(MatchState.ai_difficulty)
 
 
 func _update_vol_label(pct: float) -> void:
 	var icon_s: String = "🔇" if pct <= 1.0 else "🔊"
-	vol_label.text = "%s Ефекти: %d%%" % [icon_s, int(round(pct))]
+	vol_label.text = Loc.tr_pair("%s Ефекти: %d%%", "%s SFX: %d%%") % [icon_s, int(round(pct))]
 
 
 func _on_volume_changed(val: float) -> void:
@@ -589,7 +772,7 @@ func _on_volume_changed(val: float) -> void:
 
 func _update_music_label(pct: float) -> void:
 	var icon_s: String = "🔇" if pct <= 1.0 else "🎵"
-	music_label.text = "%s Музика: %d%%" % [icon_s, int(round(pct))]
+	music_label.text = Loc.tr_pair("%s Музика: %d%%", "%s Music: %d%%") % [icon_s, int(round(pct))]
 
 
 func _on_music_changed(val: float) -> void:
@@ -600,29 +783,6 @@ func _on_music_changed(val: float) -> void:
 func _on_replay_intro_pressed() -> void:
 	SoundFX.play(self, "click")
 	UIFx.change_scene(get_tree(), "res://scenes/menus/IntroScene.tscn")
-
-
-func _on_friend_code_open() -> void:
-	SoundFX.play(self, "click")
-	fc_status.text = ""
-	UIFx.show_overlay(friend_overlay)
-	fc_input.grab_focus()
-
-
-func _on_friend_code_start() -> void:
-	var decoded: Dictionary = MatchState.decode_build_code(fc_input.text)
-	if decoded.is_empty():
-		fc_status.text = "⚠️ Некоректний код! Має починатися з FH1-..."
-		return
-	var invalid_reason: String = MatchState.validate_build(decoded, _menu_loader)
-	if invalid_reason != "":
-		fc_status.text = "⚠️ Код не відповідає правилам драфту: %s." % invalid_reason
-		return
-	SoundFX.play(self, "click")
-	MatchState.reset()
-	MatchState.mode = "ai"
-	MatchState.custom_enemy_build = decoded
-	UIFx.change_scene(get_tree(), "res://scenes/menus/DraftScene.tscn")
 
 
 func _on_draft_ai_pressed() -> void:
@@ -647,24 +807,6 @@ func _on_tutorial_pressed() -> void:
 	var err: Error = UIFx.change_scene(get_tree(), "res://scenes/battle/BattleScene.tscn")
 	if err != OK:
 		push_error("MainMenu: Failed to open BattleScene.tscn for tutorial (err=%d)" % err)
-
-
-func _on_hotseat_pressed() -> void:
-	SoundFX.play(self, "click")
-	MatchState.reset()
-	MatchState.mode = "hotseat"
-	var err: Error = UIFx.change_scene(get_tree(), "res://scenes/menus/DraftScene.tscn")
-	if err != OK:
-		push_error("MainMenu: Failed to open DraftScene.tscn (err=%d)" % err)
-
-
-func _on_quick_3v3_pressed() -> void:
-	SoundFX.play(self, "click")
-	MatchState.reset()
-	MatchState.mode = "quick3v3"
-	var err: Error = UIFx.change_scene(get_tree(), "res://scenes/battle/BattleScene.tscn")
-	if err != OK:
-		push_error("MainMenu: Failed to open BattleScene.tscn (err=%d)" % err)
 
 
 ## «Колекція» tab: what runs gave and what Glory opens next.
@@ -785,17 +927,11 @@ func _apply_modern_menu() -> void:
 	btn_run.text = "ПОХІД ЛАБІРИНТОМ\n7 боїв однією армією, втрати лишаються"
 	btn_draft_ai.text = "ДУЕЛЬ ПРОТИ ШІ\nПовний драфт і один бій"
 	btn_tutorial.text = "Навчання · основи бою 2×2"
-	btn_hotseat.text = "1 на 1"
-	btn_quick_3v3.text = "Арена 3×3"
-	btn_friend_code.text = "Код друга"
 	MenuStyle.style_card(btn_run, Color(0.86, 0.62, 0.26), 17, 58)
 	MenuStyle.style_card(btn_weekly, Color(0.62, 0.48, 0.86), 17, 58)
 	MenuStyle.style_card(btn_draft_ai, Color(0.78, 0.24, 0.18), 17, 58)
 	MenuStyle.style_card(btn_daily_challenge, Color(0.84, 0.54, 0.18), 17, 58)
 	MenuStyle.style_card(btn_tutorial, Color(0.42, 0.70, 0.40), 16, 42)
-	for b in [btn_hotseat, btn_quick_3v3, btn_friend_code]:
-		MenuStyle.style_quiet(b, 16, true)
-		b.custom_minimum_size.y = 42
 	for b in [btn_arena_prev, btn_arena_next, btn_ai_prev, btn_ai_next, btn_arena_cycle, btn_ai_cycle]:
 		MenuStyle.style_quiet(b, 15, true)
 	for pnl in [arena_panel, ai_panel, vol_panel, stats_panel]:
@@ -838,6 +974,66 @@ func _apply_modern_menu() -> void:
 	call_deferred("_store_hero_base")
 
 	_build_glory_chip()
+
+
+func _apply_menu_locale() -> void:
+	var badge: Label = get_node_or_null("CenterBox/Card/VBox/Badge") as Label
+	if badge != null:
+		badge.text = Loc.tr_pair("Тактична арена гексів", "Tactical Hex Arena")
+	var sub: Label = get_node_or_null("CenterBox/Card/VBox/Subtitle") as Label
+	if sub != null:
+		sub.text = Loc.tr_pair("4 фракції · 28 воїнів · 20 героїв · 32 закляття", "4 factions · 28 units · 20 heroes · 32 spells")
+	btn_new_game.text = Loc.tr_pair("Нова гра", "New Game")
+	btn_settings.text = Loc.tr_pair("Налаштування", "Settings")
+	btn_stats.text = Loc.tr_pair("Шлях слави", "Glory Path")
+	btn_quit.text = Loc.tr_pair("Вихід", "Quit")
+	btn_run.text = Loc.tr_pair("ПОХІД ЛАБІРИНТОМ\n7 боїв однією армією, втрати лишаються", "LABYRINTH RUN\n7 battles, one army — losses carry over")
+	btn_draft_ai.text = Loc.tr_pair("ДУЕЛЬ ПРОТИ ШІ\nПовний драфт і один бій", "DUEL VS AI\nFull draft and a single battle")
+	btn_tutorial.text = Loc.tr_pair("Навчання · основи бою 2×2", "Tutorial · 2×2 Combat Basics")
+	for b in [btn_new_game_back, btn_settings_back, btn_stats_back]:
+		b.text = Loc.tr_pair("←  Назад", "←  Back")
+	btn_replay_intro.text = Loc.tr_pair("Переглянути вступне відео", "Watch Intro Video")
+	if btn_gfx != null:
+		btn_gfx.text = GfxSettings.label()
+	if btn_lang != null:
+		btn_lang.text = Loc.mode_label()
+	btn_tab_glory.text = Loc.t("menu_tab_path")
+	btn_tab_mastery.text = Loc.t("menu_tab_mastery")
+	btn_tab_stats.text = Loc.t("menu_tab_stats")
+	if btn_tab_collection != null:
+		btn_tab_collection.text = Loc.tr_pair("📚 Колекція", "📚 Collection")
+	var arena_lbl: Label = get_node_or_null("CenterBox/Card/VBox/NewGameView/ArenaPanel/ArenaRow/ArenaLabel") as Label
+	if arena_lbl != null:
+		arena_lbl.text = Loc.t("menu_arena_label")
+	var ai_lbl: Label = get_node_or_null("CenterBox/Card/VBox/NewGameView/AiPanel/AiRow/AiLabel") as Label
+	if ai_lbl != null:
+		ai_lbl.text = Loc.t("menu_ai_label")
+	var hdrs: Dictionary = {
+		"NewGameView/NewGameHeader": Loc.tr_pair("Обери режим", "Choose Mode"),
+		"SettingsView/SettingsHeader": Loc.tr_pair("Налаштування", "Settings"),
+		"StatsView/StatsHeader": Loc.tr_pair("Шлях слави", "Glory Path")
+	}
+	for hp in hdrs.keys():
+		var h_n: Label = get_node_or_null("CenterBox/Card/VBox/" + str(hp)) as Label
+		if h_n != null:
+			h_n.text = str(hdrs[hp])
+	_refresh_continue_button()
+	_refresh_weekly_button()
+	_refresh_daily_button()
+	_refresh_prog_mode_button()
+	_refresh_arena_button()
+	_refresh_ai_button()
+	_update_vol_label(vol_slider.value)
+	_update_music_label(music_slider.value)
+	_refresh_stats_view()
+	if _glory_chip != null and is_instance_valid(_glory_chip):
+		var prof: Dictionary = ProgressionSystem.load_profile()
+		var glvl: int = ProgressionSystem.get_glory_level(int(prof.get("glory_xp", 0)))
+		var chip_v: VBoxContainer = _glory_chip.get_child(0) as VBoxContainer
+		if chip_v != null and chip_v.get_child_count() > 0:
+			var cl: Label = chip_v.get_child(0) as Label
+			if cl != null:
+				cl.text = Loc.tr_pair("Рівень Слави %d  ·  %s", "Glory Level %d  ·  %s") % [glvl, ProgressionSystem.get_glory_title(glvl)]
 
 
 func _store_hero_base() -> void:

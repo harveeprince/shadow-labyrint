@@ -7,9 +7,9 @@ extends RefCounted
 
 static func get_difficulty_label(diff: String) -> String:
 	match diff:
-		"novice":    return "🌱 Новачок"
-		"veteran":   return "🔥 Ветеран"
-		_:           return "⚔️ Тактик"
+		"novice":    return Loc.tr_pair("🌱 Новачок", "🌱 Novice")
+		"veteran":   return Loc.tr_pair("🔥 Ветеран", "🔥 Veteran")
+		_:           return Loc.tr_pair("⚔️ Тактик", "⚔️ Tactician")
 
 
 static func score_attack(attacker_state: Dictionary, defender_state: Dictionary, is_ranged: bool, difficulty: String = "tactician") -> float:

@@ -426,5 +426,36 @@ static func run_all(hex_radius: float = 50.0, loader: DataLoader = null) -> bool
 		push_error("CombatTests FAILED: Unit passives (Pit Fiend / Militia / luck / morale) failed")
 		return false
 
+	# 21. New combat mechanics: Dragon Breath, Cleave arc, Knockback, Pit Fiend Aura, Terrain+Magic combo, Defend Overwatch
+	total += 1
+	var beyond: Vector2i = HexMath.step_beyond(Vector2i(4, 4), Vector2i(5, 4))
+	var arc: Array[Vector2i] = CombatRules.cleave_arc_cells([Vector2i(4, 4)], [Vector2i(5, 4)])
+	var kb_free: Vector2i = CombatRules.knockback_head_cell([Vector2i(4, 4)], Vector2i(5, 4), 1, 1, {})
+	var kb_wall: Vector2i = CombatRules.knockback_head_cell([Vector2i(4, 4)], Vector2i(5, 4), 1, 1, { Vector2i(6, 4): true })
+	var pf_u: Dictionary = base_state.call(pf_def, 0, Vector2i(3, 4))
+	var ally_u: Dictionary = base_state.call(mil_def, 0, Vector2i(4, 4))
+	var foe_u: Dictionary = base_state.call(dummy_def, 1, Vector2i(3, 3))
+	var aura_list: Array = [pf_u, ally_u, foe_u]
+	var ok_new: bool = (
+		beyond == Vector2i(6, 4)
+		and arc.size() == 2
+		and kb_free == Vector2i(6, 4)
+		and kb_wall == Vector2i(-1, -1)
+		and CombatRules.infernal_aura_melee_pct(ally_u, aura_list) == 15
+		and CombatRules.infernal_aura_melee_pct(pf_u, aura_list) == 0
+		and CombatRules.infernal_aura_taken_pct(foe_u, aura_list) == 0
+		and absf(CombatRules.terrain_spell_multiplier("air", ["ford"]) - 1.25) < 0.001
+		and absf(CombatRules.terrain_spell_multiplier("fire", ["forest"]) - 1.25) < 0.001
+		and absf(CombatRules.terrain_spell_multiplier("water", ["forest"]) - 1.0) < 0.001
+		and CombatRules.can_overwatch_defend(mil_def)
+		and not CombatRules.can_overwatch_defend(loader.get_unit("storm_archer"))
+		and not CombatRules.can_overwatch_defend(pf_def)
+	)
+	if ok_new:
+		passed += 1
+	else:
+		push_error("CombatTests FAILED: New combat mechanics (Breath/Cleave/Knockback/Aura/Terrain/Overwatch) failed")
+		return false
+
 	print("✅ FATEHEX Automated Tests: %d/%d PASSED" % [passed, total])
 	return passed == total

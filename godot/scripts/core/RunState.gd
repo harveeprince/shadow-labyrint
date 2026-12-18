@@ -60,6 +60,16 @@ const EVENT_KINDS: Array[String] = ["altar", "treasury", "riddle"]
 ## Reward strength by floor medal: bronze, silver, gold.
 const TIER_MULT: Dictionary = { "bronze": 1.0, "silver": 1.5, "gold": 2.0 }
 const MAX_SPELLS: int = 6
+const AMBUSH_CHANCE: float = 0.12 # ~12% rare ambush chance on floors 2-3 (once per run)
+
+
+## Progressive spell levels by floor: Floor 1 = lvl 1-2 only, Floor 2 = lvl 1-4, Floor 3 = lvl 1-5.
+static func max_spell_level_for_floor(floor_i: int) -> int:
+	if floor_i <= 0:
+		return 2
+	if floor_i == 1:
+		return 4
+	return 5
 const MAX_TALENTS: int = 4
 ## Camp hiring: one hire adds this share of the stack's start size, for 10 + 15 * tier gold.
 const HIRE_SHARE: float = 0.25
@@ -129,6 +139,8 @@ static func start_new_run(player_build: Dictionary, loader: DataLoader, run_seed
 		"camp_hero_swapped": false,  # the Camp's one hero swap is used
 		"pending_reward": {},        # { title, options: [...] }: a 1-of-3 choice waiting on the map
 		"pending_riddle": {},        # { node, ... }: a Riddle waiting for the player's answer
+		"pending_ambush": {},        # { title, text, ... }: rare 1000 HP Ancient Colossus encounter
+		"ambush_seen": false,
 		"gold": 0,                   # run gold: from battles and Treasuries, spent in the Camp
 		"battles_won": 0,
 		"history": [],               # [{ node, won, lost_units }]
@@ -168,8 +180,10 @@ static func make_run_build(hero: Dictionary, loader: DataLoader, rng: RandomNumb
 	var prof: Dictionary = ProgressionSystem.load_profile()
 	var pool: Array = []
 	for sp_v in (loader.raw_data.get("spells", []) as Array):
-		var sid: String = str((sp_v as Dictionary).get("id", ""))
-		if sid != sig and ProgressionSystem.is_unlocked("spell", sid, prof):
+		var sp: Dictionary = sp_v as Dictionary
+		var sid: String = str(sp.get("id", ""))
+		var lvl: int = int(sp.get("level", 1))
+		if sid != sig and lvl <= max_spell_level_for_floor(0) and ProgressionSystem.is_unlocked("spell", sid, prof):
 			pool.append(sid)
 	_shuffle(pool, rng)
 	for sid in pool.slice(0, RUN_START_SPELLS):
@@ -322,13 +336,13 @@ static func _make_node(id: String, kind: String, floor_i: int, step_i: int, batt
 		"battle_index": battle_idx,   # 0..6
 		"faction": faction,
 		"arena": ARENAS[rng.randi() % ARENAS.size()],
-		"enemy_build": make_enemy_build(loader, rng, faction, power, kind, tiers, floor_i >= int(diff().get("elite_from_floor", 99)), floor_i >= SUMMON_FROM_FLOOR),
+		"enemy_build": make_enemy_build(loader, rng, faction, power, kind, tiers, floor_i >= int(diff().get("elite_from_floor", 99)), floor_i >= SUMMON_FROM_FLOOR, max_spell_level_for_floor(floor_i)),
 	}
 
 
 ## An AI army of one faction: its hero, one stack for each tier 1..max_tier, sizes = baseStack * power.
 ## max_tier follows the player's growing army (ENEMY_TIERS).
-static func make_enemy_build(loader: DataLoader, rng: RandomNumberGenerator, faction: String, power: float, kind: String, max_tier: int = 7, elite_all: bool = false, allow_summon: bool = true) -> Dictionary:
+static func make_enemy_build(loader: DataLoader, rng: RandomNumberGenerator, faction: String, power: float, kind: String, max_tier: int = 7, elite_all: bool = false, allow_summon: bool = true, max_spell_lvl: int = 5) -> Dictionary:
 	var heroes: Array = []
 	for h_v in (loader.raw_data.get("heroes", []) as Array):
 		if str((h_v as Dictionary).get("faction", "")) == faction:
@@ -358,6 +372,9 @@ static func make_enemy_build(loader: DataLoader, rng: RandomNumberGenerator, fac
 	var sig: String = str(hero.get("signatureSpell", ""))
 	if not allow_summon and NO_EARLY_SPELLS.has(sig):
 		sig = str(NO_EARLY_SPELLS[sig]) # early floors: no summoned golems
+	var sig_def: Dictionary = loader.get_spell(sig)
+	if not sig_def.is_empty() and int(sig_def.get("level", 1)) > max_spell_lvl:
+		sig = "magic_arrow" # early floors: no Meteor Shower / Chain Lightning / Resurrection
 	if sig != "":
 		spell_ids.append(sig)
 	var spells: Array = (loader.raw_data.get("spells", []) as Array).duplicate()
@@ -365,7 +382,10 @@ static func make_enemy_build(loader: DataLoader, rng: RandomNumberGenerator, fac
 	for sp_v in spells:
 		if spell_ids.size() >= MatchState.DRAFT_SPELL_PICKS + 1:
 			break
-		var sid: String = str((sp_v as Dictionary).get("id", ""))
+		var sp_d: Dictionary = sp_v as Dictionary
+		var sid: String = str(sp_d.get("id", ""))
+		if int(sp_d.get("level", 1)) > max_spell_lvl:
+			continue
 		if not allow_summon and NO_EARLY_SPELLS.has(sid):
 			continue
 		if not spell_ids.has(sid):
@@ -509,7 +529,26 @@ static func finish_battle(won: bool, survivors: Array, rounds: int = 0) -> Dicti
 	(data["history"] as Array).append({ "node": node_id, "won": won, "lost_units": result["lost_units"] })
 	data["rounds_total"] = int(data.get("rounds_total", 0)) + maxi(0, rounds)
 	data["current_node"] = ""
-	if not won or new_army.is_empty():
+	if node_id == "ambush_colossus":
+		if not won or new_army.is_empty():
+			data["status"] = "lost"
+		else:
+			var bonus_g: int = 180
+			data["gold"] = int(data.get("gold", 0)) + bonus_g
+			ProgressionSystem.add_glory(80)
+			result["gold"] = bonus_g
+			var arng: RandomNumberGenerator = _node_rng("ambush_colossus", 9)
+			var aopts: Array = [
+				_elite_option(arng),
+				_artifact_option(loader_ref(), arng),
+				_spell_option(loader_ref(), arng, 2)
+			]
+			data["pending_reward"] = {
+				"title": "🗿 Трофей Древнього Колоса (+180 золота, +80 Слави!)",
+				"tier": "gold",
+				"options": _fill_options(aopts, arng, 1.5)
+			}
+	elif not won or new_army.is_empty():
 		data["status"] = "lost"
 	else:
 		data["battles_won"] = int(data.get("battles_won", 0)) + 1
@@ -535,6 +574,7 @@ static func finish_battle(won: bool, survivors: Array, rounds: int = 0) -> Dicti
 				data["camp_hero_swapped"] = false
 		else:
 			data["step"] = int(data.get("step", 0)) + 1
+			_maybe_roll_ambush(node_id)
 	result["status"] = str(data["status"])
 	if result["status"] != "active":
 		ProgressionSystem.record_run_end(result["status"] == "won", int(data.get("battles_won", 0)), difficulty())
@@ -551,17 +591,17 @@ static func finish_battle(won: bool, survivors: Array, rounds: int = 0) -> Dicti
 static func node_title(node: Dictionary) -> String:
 	match str(node.get("kind", "battle")):
 		"altar":
-			return "🕯️ Вівтар"
+			return Loc.tr_pair("🕯️ Вівтар", "🕯️ Altar")
 		"treasury":
-			return "💰 Скарбниця"
+			return Loc.tr_pair("💰 Скарбниця", "💰 Treasury")
 		"riddle":
-			return "❓ Загадка"
+			return Loc.tr_pair("❓ Загадка", "❓ Riddle")
 		"guard":
-			return "🛡️ Страж поверху"
+			return Loc.tr_pair("🛡️ Страж поверху", "🛡️ Floor Guardian")
 		"boss":
-			return "👹 Бос Лабіринту"
+			return Loc.tr_pair("👹 Бос Лабіринту", "👹 Labyrinth Boss")
 		_:
-			return "⚔️ Бій"
+			return Loc.tr_pair("⚔️ Бій", "⚔️ Battle")
 
 
 # ───────────────────────── Camp (rest after a Guardian) ─────────────────────────
@@ -570,9 +610,9 @@ static func has_pending_camp() -> bool:
 	return is_active() and bool(data.get("pending_camp", false))
 
 
-## The player must answer a reward, a Riddle or the Camp before the next node opens.
+## The player must answer a reward, a Riddle, an Ambush or the Camp before the next node opens.
 static func is_map_blocked() -> bool:
-	return has_pending_camp() or has_pending_reward() or has_pending_riddle()
+	return has_pending_camp() or has_pending_reward() or has_pending_riddle() or has_pending_ambush()
 
 
 static func is_battle_kind(kind: String) -> bool:
@@ -698,26 +738,27 @@ static func make_battle_reward(node: Dictionary, loader: DataLoader) -> Dictiona
 		opts.append(_reinforce_option(rng, 0.35 * mult))
 		opts.append(_talent_option(loader, rng) if rng.randf() < 0.5 else _artifact_option(loader, rng))
 		var medal: String = str((FLOOR_LAYOUT[f] as Dictionary)["medal"])
-		return { "title": "%s Нагорода за Стража (%s)" % [medal, _tier_label(tier)], "tier": tier, "options": _fill_options(opts, rng, mult) }
+		return { "title": Loc.tr_pair("%s Нагорода за Стража (%s)", "%s Guardian Reward (%s)") % [medal, _tier_label(tier)], "tier": tier, "options": _fill_options(opts, rng, mult) }
 	opts.append({ "type": "gold", "amount": int(round(40.0 * mult)) })
 	opts.append(_reinforce_option(rng, 0.2 * mult))
-	opts.append(_spell_option(loader, rng))
-	return { "title": "🎁 Нагорода за бій: обери одне", "tier": tier, "options": _fill_options(opts, rng, mult) }
+	opts.append(_spell_option(loader, rng, f))
+	return { "title": Loc.tr_pair("🎁 Нагорода за бій: обери одне", "🎁 Battle Reward: Choose One"), "tier": tier, "options": _fill_options(opts, rng, mult) }
 
 
 ## Altar: a free spell, talent or artifact set.
 static func make_altar_reward(node: Dictionary, loader: DataLoader) -> Dictionary:
+	var f: int = int(node.get("floor", 0))
 	var rng: RandomNumberGenerator = _node_rng(str(node.get("id", "")), 2)
-	var mult: float = float(TIER_MULT.get(floor_tier(int(node.get("floor", 0))), 1.0))
-	var opts: Array = [_spell_option(loader, rng), _talent_option(loader, rng), _artifact_option(loader, rng)]
-	return { "title": "🕯️ Вівтар: дар на вибір", "tier": floor_tier(int(node.get("floor", 0))), "options": _fill_options(opts, rng, mult) }
+	var mult: float = float(TIER_MULT.get(floor_tier(f), 1.0))
+	var opts: Array = [_spell_option(loader, rng, f), _talent_option(loader, rng), _artifact_option(loader, rng)]
+	return { "title": Loc.tr_pair("🕯️ Вівтар: дар на вибір", "🕯️ Altar: Choose a Gift"), "tier": floor_tier(f), "options": _fill_options(opts, rng, mult) }
 
 
 static func _tier_label(tier: String) -> String:
 	match tier:
-		"silver": return "срібна"
-		"gold": return "золота"
-		_: return "бронзова"
+		"silver": return Loc.tr_pair("срібна", "silver")
+		"gold": return Loc.tr_pair("золота", "gold")
+		_: return Loc.tr_pair("бронзова", "bronze")
 
 
 ## Options that could not be made (the spellbook is full, ...) become gold, so there are always 3.
@@ -759,19 +800,31 @@ static func _start_count(unit_id: String) -> int:
 	return 1
 
 
-static func _spell_option(loader: DataLoader, rng: RandomNumberGenerator) -> Dictionary:
+static func _spell_option(loader: DataLoader, rng: RandomNumberGenerator, floor_i: int = -1) -> Dictionary:
 	var owned: Array = (data["build"] as Dictionary).get("spellIds", []) as Array
 	if owned.size() >= MAX_SPELLS:
 		return {}
+	var f: int = floor_i if floor_i >= 0 else int(data.get("floor", 0))
+	var max_lvl: int = max_spell_level_for_floor(f)
+	var min_pref: int = 1 if f <= 0 else (2 if f == 1 else 3)
 	var prof: Dictionary = ProgressionSystem.load_profile()
-	var pool: Array = []
+	var pref_pool: Array = []
+	var tier_pool: Array = []
+	var any_pool: Array = []
 	for sp_v in (loader.raw_data.get("spells", []) as Array):
-		var sid: String = str((sp_v as Dictionary).get("id", ""))
+		var sp: Dictionary = sp_v as Dictionary
+		var sid: String = str(sp.get("id", ""))
+		var lvl: int = int(sp.get("level", 1))
 		if not owned.has(sid) and ProgressionSystem.is_unlocked("spell", sid, prof):
-			pool.append(sid)
-	if pool.is_empty():
+			any_pool.append(sid)
+			if lvl <= max_lvl:
+				tier_pool.append(sid)
+				if lvl >= min_pref:
+					pref_pool.append(sid)
+	var pick_from: Array = pref_pool if not pref_pool.is_empty() else (tier_pool if not tier_pool.is_empty() else any_pool)
+	if pick_from.is_empty():
 		return {}
-	return { "type": "spell", "spellId": str(pool[rng.randi() % pool.size()]) }
+	return { "type": "spell", "spellId": str(pick_from[rng.randi() % pick_from.size()]) }
 
 
 static func _talent_option(loader: DataLoader, rng: RandomNumberGenerator) -> Dictionary:
@@ -1034,13 +1087,73 @@ static func visit_event(node_id: String) -> String:
 			msg = "❓ Загадка"
 	(data["history"] as Array).append({ "node": node_id, "won": true })
 	_advance_step()
+	_maybe_roll_ambush(node_id)
 	save()
 	return msg
 
 
-## A Riddle: a chest guarded by a curse. Risky = 60% big gold, 40% a stack loses a fifth.
+# ───────────────────────── Rare Ambush: Ancient Colossus (1000 HP) ─────────────────────────
+
+static func has_pending_ambush() -> bool:
+	return is_active() and not (data.get("pending_ambush", {}) as Dictionary).is_empty()
+
+
+static func pending_ambush() -> Dictionary:
+	return data.get("pending_ambush", {}) as Dictionary
+
+
+static func _maybe_roll_ambush(node_id: String) -> void:
+	if bool(data.get("ambush_seen", false)) or int(data.get("floor", 0)) < 1:
+		return
+	var rng: RandomNumberGenerator = _node_rng(node_id, 77)
+	if rng.randf() < AMBUSH_CHANCE:
+		data["ambush_seen"] = true
+		var flee_fee: int = int(round(float(gold()) * 0.25))
+		data["pending_ambush"] = {
+			"title": Loc.tr_pair("🗿 ЗАСІДКА! Древній Колос (1000 HP)", "🗿 AMBUSH! Ancient Colossus (1000 HP)"),
+			"text": Loc.tr_pair(
+				"Земля здригається — попереду прокинувся легендарний кам'яний титан-одинак з 1000 HP! Перемога принесе +180 золота, +80 Слави та легендарний трофей.",
+				"The earth shakes — a legendary solitary stone titan with 1000 HP awakens ahead! Victory grants +180 Gold, +80 Glory, and a legendary trophy."
+			),
+			"flee_fee": flee_fee,
+		}
+
+
+static func begin_ambush() -> bool:
+	if not has_pending_ambush():
+		return false
+	data["pending_ambush"] = {}
+	data["current_node"] = "ambush_colossus"
+	save()
+	MatchState.mode = "run"
+	MatchState.p1_build = (data["build"] as Dictionary).duplicate(true)
+	MatchState.p2_build = {
+		"heroId": "brinn",
+		"army": [{ "unitId": "colossus_boss", "count": 1 }],
+		"spellIds": ["stone_skin", "bloodlust"],
+		"artifactSetId": "",
+		"talentIds": [],
+	}
+	MatchState.custom_enemy_build = {}
+	MatchState.daily_challenge = {}
+	MatchState.arena_scenario = "chasm"
+	return true
+
+
+static func flee_ambush() -> String:
+	if not has_pending_ambush():
+		return ""
+	var fee: int = mini(gold(), int(pending_ambush().get("flee_fee", 0)))
+	data["gold"] = maxi(0, gold() - fee)
+	data["pending_ambush"] = {}
+	save()
+	return Loc.tr_pair("🏃 Ти відступив від Древнього Колоса (-%d золота).", "🏃 You retreated from the Ancient Colossus (-%d Gold).") % fee
+
+
+## 8 varied dark-fantasy Riddles & Encounters in the Labyrinth.
 static func make_riddle(node: Dictionary) -> Dictionary:
-	var mult: float = float(TIER_MULT.get(floor_tier(int(node.get("floor", 0))), 1.0))
+	var f: int = int(node.get("floor", 0))
+	var mult: float = float(TIER_MULT.get(floor_tier(f), 1.0))
 	var rng: RandomNumberGenerator = _node_rng(str(node.get("id", "")), 4)
 	var biggest: String = ""
 	var best: int = -1
@@ -1049,42 +1162,172 @@ static func make_riddle(node: Dictionary) -> Dictionary:
 		if c > best:
 			best = c
 			biggest = str((slot_v as Dictionary).get("unitId", ""))
-	return {
+	var u_name: String = str(loader_ref().get_unit(biggest).get("name", "загін"))
+	var loss20: int = maxi(1, int(ceil(float(maxi(best, 1)) * 0.2)))
+	var loss15: int = maxi(1, int(ceil(float(maxi(best, 1)) * 0.15)))
+	var kind_i: int = rng.randi() % 8
+	var base: Dictionary = {
 		"node": str(node.get("id", "")),
-		"text": "У глухому куті стоїть стара скриня, обплетена чорними рунами. Відкрити її може бути небезпечно.",
-		"risky_gold": int(round(130.0 * mult)),
-		"risky_win": rng.randf() < 0.6,
+		"floor": f,
+		"kind": kind_i,
 		"risky_loss_unit": biggest,
-		"risky_loss": maxi(1, int(ceil(float(maxi(best, 1)) * 0.2))),
+		"risky_loss": loss20,
+		"risky_gold": int(round(130.0 * mult)),
+		"risky_win": rng.randf() < 0.62,
 		"safe_gold": int(round(20.0 * mult)),
 	}
+	match kind_i:
+		0: # Cursed Chest
+			base["title"] = Loc.tr_pair("❓ Проклята скриня", "❓ Cursed Chest")
+			base["text"] = Loc.tr_pair("У глухому куті стоїть стара скриня, обплетена чорними рунами. Відкрити її може бути небезпечно.", "An ancient chest wrapped in dark runes rests in a dead end. Opening it could be dangerous.")
+			base["risky_label"] = Loc.tr_pair("🗝️ Відкрити скриню: шанс на %d золота, або %s втратить до %d", "🗝️ Open chest: chance for %d Gold, or %s loses up to %d") % [int(base["risky_gold"]), u_name, loss20]
+			base["safe_label"] = Loc.tr_pair("🚶 Обійти обережно: +%d золота", "🚶 Walk past safely: +%d Gold") % int(base["safe_gold"])
+		1: # Blood Well
+			base["title"] = Loc.tr_pair("🩸 Колодязь Крові", "🩸 Blood Well")
+			base["text"] = Loc.tr_pair("Темний колодязь шепоче: віддай частину війська — і отримаєш стародавній артефакт.", "A dark well whispers: sacrifice part of your stack to claim an ancient artifact.")
+			base["risky_loss"] = loss15
+			base["risky_win"] = true
+			base["reward_type"] = "artifact"
+			base["risky_label"] = Loc.tr_pair("🩸 Принести жертву (-%d %s): гарантований артефакт!", "🩸 Make sacrifice (-%d %s): guaranteed artifact!") % [loss15, u_name]
+			base["safe_label"] = Loc.tr_pair("🚶 Пройти повз: +%d золота", "🚶 Pass by: +%d Gold") % int(base["safe_gold"])
+		2: # Lost Grimoire
+			base["title"] = Loc.tr_pair("📖 Загублений Гримуар", "📖 Lost Grimoire")
+			base["text"] = Loc.tr_pair("На кам'яному пюпітрі лежить фоліант із мерехтливими рунами. Спробувати прочитати?", "A tome with shimmering runes lies on a stone lectern. Try to decipher it?")
+			base["risky_loss"] = loss15
+			base["risky_win"] = rng.randf() < 0.68
+			base["reward_type"] = "spell"
+			base["risky_label"] = Loc.tr_pair("📖 Розшифрувати (68%%): нове закляття, або удар рун (-%d %s)", "📖 Decipher (68%%): new spell, or rune blast (-%d %s)") % [loss15, u_name]
+			base["safe_label"] = Loc.tr_pair("🚶 Продати уламки палітурки: +%d золота", "🚶 Sell the gilded scraps: +%d Gold") % int(base["safe_gold"])
+		3: # Old Blacksmith
+			var fee: int = mini(gold(), int(round(45.0 * mult)))
+			base["title"] = Loc.tr_pair("🔨 Старий Коваль", "🔨 Old Blacksmith")
+			base["text"] = Loc.tr_pair("Підземний коваль пропонує перекувати зброю і доукомплектувати твій загін за плату.", "An underground smith offers to reforge arms and reinforce your stack for a fee.")
+			base["gold_cost"] = fee
+			base["risky_win"] = true
+			base["reward_type"] = "reinforce"
+			base["risky_label"] = Loc.tr_pair("🔨 Заплатити %d золота: +25%% підкріплення для %s", "🔨 Pay %d Gold: +25%% reinforcements for %s") % [fee, u_name]
+			base["safe_label"] = Loc.tr_pair("🚶 Подякувати й іти далі: +%d золота", "🚶 Decline and move on: +%d Gold") % int(base["safe_gold"])
+		4: # Shadow Merchant
+			var bet: int = mini(gold(), int(round(40.0 * mult)))
+			base["title"] = Loc.tr_pair("🎭 Торговець Тінями", "🎭 Shadow Merchant")
+			base["text"] = Loc.tr_pair("Закутаний у плащ незнайомець пропонує зіграти в кості на реліквію з Лабіринту.", "A cloaked stranger offers a game of dice for a Labyrinth relic.")
+			base["gold_cost"] = bet
+			base["risky_win"] = rng.randf() < 0.60
+			base["reward_type"] = "artifact"
+			base["risky_label"] = Loc.tr_pair("🎲 Поставити %d золота (60%%): артефакт, або втрата ставки", "🎲 Wager %d Gold (60%%): artifact, or lose your bet") % bet
+			base["safe_label"] = Loc.tr_pair("🚶 Відмовитися: +%d золота", "🚶 Refuse: +%d Gold") % int(base["safe_gold"])
+		5: # Captive Warrior
+			base["title"] = Loc.tr_pair("⛓️ Полонений Воїн", "⛓️ Captive Warrior")
+			base["text"] = Loc.tr_pair("У клітці над проваллям сидить поранений боєць. Замок виглядає як пастка.", "A wounded fighter sits in a hanging cage. The lock looks trapped.")
+			base["risky_loss"] = loss15
+			base["risky_win"] = rng.randf() < 0.70
+			base["reward_type"] = "reinforce"
+			base["risky_label"] = Loc.tr_pair("🔓 Звільнити (70%%): підкріплення +%s, або пастка (-%d)", "🔓 Free them (70%%): +%s reinforcements, or trap (-%d)") % [u_name, loss15]
+			base["safe_label"] = Loc.tr_pair("🚶 Не ризикувати: +%d золота", "🚶 Don't risk it: +%d Gold") % int(base["safe_gold"])
+		6: # Crystal Obelisk
+			base["title"] = Loc.tr_pair("💎 Кришталевий Обеліск", "💎 Crystal Obelisk")
+			base["text"] = Loc.tr_pair("Обеліск гуде від чистої магії. Дотик може наповнити книгу заклять і гаманець — або обпекти.", "An obelisk hums with raw magic. Touching it may grant a spell and gold — or shock you.")
+			base["risky_loss"] = loss15
+			base["risky_gold"] = int(round(100.0 * mult))
+			base["risky_win"] = rng.randf() < 0.65
+			base["reward_type"] = "spell_and_gold"
+			base["risky_label"] = Loc.tr_pair("✨ Торкнутися (65%%): +%d золота і закляття, або розряд (-%d %s)", "✨ Touch it (65%%): +%d Gold & spell, or shock (-%d %s)") % [int(base["risky_gold"]), loss15, u_name]
+			base["safe_label"] = Loc.tr_pair("🚶 Зібрати уламки кристалів: +%d золота", "🚶 Gather crystal shards: +%d Gold") % int(base["safe_gold"])
+		_: # Collapsed Mine
+			base["title"] = Loc.tr_pair("⛏️ Засипана Шахта", "⛏️ Collapsed Mine")
+			base["text"] = Loc.tr_pair("За обвалом блищить жила золота, але стеля тріщить щосекунди.", "A gold vein glints beyond the rubble, but the ceiling groans ominously.")
+			base["risky_gold"] = int(round(180.0 * mult))
+			base["risky_win"] = rng.randf() < 0.55
+			base["risky_label"] = Loc.tr_pair("⛏️ Розкопати (55%%): +%d золота, або обвал (-%d %s)", "⛏️ Excavate (55%%): +%d Gold, or cave-in (-%d %s)") % [int(base["risky_gold"]), loss20, u_name]
+			base["safe_label"] = Loc.tr_pair("🚶 Підібрати самородки біля входу: +%d золота", "🚶 Pick up nuggets outside: +%d Gold") % int(base["safe_gold"])
+	return base
 
 
-## risky = open the chest; otherwise walk past with a little gold. Returns the result line.
+static func _lose_riddle_units(uid: String, amount: int) -> int:
+	var lost: int = 0
+	var new_army: Array = []
+	for slot_v in army():
+		var slot: Dictionary = (slot_v as Dictionary).duplicate()
+		if str(slot.get("unitId", "")) == uid:
+			lost = mini(amount, maxi(0, int(slot.get("count", 0)) - 1)) # never wipes a stack
+			slot["count"] = int(slot["count"]) - lost
+		new_army.append(slot)
+	(data["build"] as Dictionary)["army"] = new_army
+	return lost
+
+
+## risky = take the risky choice; otherwise take the safe gold. Returns the result line.
 static func answer_riddle(risky: bool) -> String:
 	if not has_pending_riddle():
 		return ""
 	var r: Dictionary = pending_riddle()
 	var msg: String = ""
+	var rng: RandomNumberGenerator = _node_rng(str(r.get("node", "")), 14)
+	var uid: String = str(r.get("risky_loss_unit", ""))
+	var u_name: String = str(loader_ref().get_unit(uid).get("name", uid))
+	var f: int = int(r.get("floor", int(data.get("floor", 0))))
 	if not risky:
 		data["gold"] = gold() + int(r.get("safe_gold", 0))
-		msg = "Ти обійшов скриню й підібрав %d золота біля стіни." % int(r.get("safe_gold", 0))
-	elif bool(r.get("risky_win", false)):
-		data["gold"] = gold() + int(r.get("risky_gold", 0))
-		msg = "Руни згасли! У скрині %d золота." % int(r.get("risky_gold", 0))
+		msg = Loc.tr_pair("Ти обрав безпечний шлях і отримав +%d золота.", "You chose the safe path and gained +%d Gold.") % int(r.get("safe_gold", 0))
 	else:
-		var uid: String = str(r.get("risky_loss_unit", ""))
-		var lose: int = int(r.get("risky_loss", 0))
-		var new_army: Array = []
-		for slot_v in army():
-			var slot: Dictionary = (slot_v as Dictionary).duplicate()
-			if str(slot.get("unitId", "")) == uid:
-				lose = mini(lose, int(slot.get("count", 0)) - 1) # a Riddle never wipes a stack
-				slot["count"] = int(slot["count"]) - maxi(0, lose)
-			new_army.append(slot)
-		(data["build"] as Dictionary)["army"] = new_army
-		var u: Dictionary = loader_ref().get_unit(uid)
-		msg = "Прокляття! %s втрачає %d." % [str(u.get("name", uid)), maxi(0, lose)]
+		var rtype: String = str(r.get("reward_type", "gold"))
+		var kind_i: int = int(r.get("kind", 0))
+		var cost: int = int(r.get("gold_cost", 0))
+		if cost > 0:
+			data["gold"] = maxi(0, gold() - cost)
+		if kind_i == 1: # Blood Well: guaranteed sacrifice -> artifact
+			var lost: int = _lose_riddle_units(uid, int(r.get("risky_loss", 1)))
+			var aopt: Dictionary = _artifact_option(loader_ref(), rng)
+			if not aopt.is_empty():
+				apply_option(aopt)
+				var p: Dictionary = ArtifactItems.get_piece(str(aopt["pieceId"]), loader_ref())
+				msg = Loc.tr_pair("🩸 Колодязь прийняв жертву (-%d %s) і дарував артефакт: %s!", "🩸 The well accepted your sacrifice (-%d %s) and granted: %s!") % [lost, u_name, str(p.get("name", ""))]
+			else:
+				data["gold"] = gold() + int(r.get("risky_gold", 130))
+				msg = Loc.tr_pair("🩸 Колодязь прийняв жертву (-%d %s) і віддав +%d золота.", "🩸 The well accepted your sacrifice (-%d %s) and yielded +%d Gold.") % [lost, u_name, int(r.get("risky_gold", 130))]
+		elif bool(r.get("risky_win", false)):
+			match rtype:
+				"spell":
+					var sopt: Dictionary = _spell_option(loader_ref(), rng, f)
+					if not sopt.is_empty():
+						apply_option(sopt)
+						var sp: Dictionary = loader_ref().get_spell(str(sopt["spellId"]))
+						msg = Loc.tr_pair("📖 Успіх! Вивчено нове закляття: %s!", "📖 Success! Learned new spell: %s!") % str(sp.get("name", ""))
+					else:
+						data["gold"] = gold() + int(r.get("risky_gold", 100))
+						msg = Loc.tr_pair("📖 Книга заклять повна — ти забрав +%d золота!", "📖 Spellbook full — claimed +%d Gold!") % int(r.get("risky_gold", 100))
+				"artifact":
+					var aopt2: Dictionary = _artifact_option(loader_ref(), rng)
+					if not aopt2.is_empty():
+						apply_option(aopt2)
+						var p2: Dictionary = ArtifactItems.get_piece(str(aopt2["pieceId"]), loader_ref())
+						msg = Loc.tr_pair("🎭 Удача! Ти отримав артефакт: %s!", "🎭 Lucky roll! You received: %s!") % str(p2.get("name", ""))
+					else:
+						data["gold"] = gold() + int(r.get("risky_gold", 130))
+						msg = Loc.tr_pair("🎭 Удача! Ти виграв +%d золота!", "🎭 Lucky roll! You won +%d Gold!") % int(r.get("risky_gold", 130))
+				"reinforce":
+					var gain: int = maxi(1, int(ceil(float(maxi(_start_count(uid), 1)) * 0.25)))
+					add_units(uid, gain)
+					msg = Loc.tr_pair("⚔️ Підкріплення! %s +%d приєднався до армії.", "⚔️ Reinforcements! +%d %s joined your army.") % ([u_name, gain] if not Loc.is_en() else [gain, u_name])
+				"spell_and_gold":
+					var g_add: int = int(r.get("risky_gold", 100))
+					data["gold"] = gold() + g_add
+					var sopt2: Dictionary = _spell_option(loader_ref(), rng, f)
+					if not sopt2.is_empty():
+						apply_option(sopt2)
+						var sp2: Dictionary = loader_ref().get_spell(str(sopt2["spellId"]))
+						msg = Loc.tr_pair("💎 Обеліск спалахнув! +%d золота і закляття «%s»!", "💎 The obelisk flared! +%d Gold and spell «%s»!") % [g_add, str(sp2.get("name", ""))]
+					else:
+						msg = Loc.tr_pair("💎 Обеліск спалахнув! +%d золота.", "💎 The obelisk flared! +%d Gold.") % g_add
+				_:
+					data["gold"] = gold() + int(r.get("risky_gold", 130))
+					msg = Loc.tr_pair("✨ Успіх! Ти здобув +%d золота.", "✨ Success! You found +%d Gold.") % int(r.get("risky_gold", 130))
+		else:
+			if cost > 0:
+				msg = Loc.tr_pair("🎭 Не пощастило — ти втратив %d золота.", "🎭 Bad luck — you lost %d Gold.") % cost
+			else:
+				var lost2: int = _lose_riddle_units(uid, int(r.get("risky_loss", 1)))
+				msg = Loc.tr_pair("💀 Пастка спрацювала! %s втрачає %d.", "💀 Trap sprung! %s lost %d.") % [u_name, lost2]
 	data["pending_riddle"] = {}
 	save()
 	return msg

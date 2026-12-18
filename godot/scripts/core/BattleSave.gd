@@ -78,7 +78,7 @@ static func describe(data: Dictionary) -> String:
 		return ""
 	var names_v: Variant = data.get("hero_names", [])
 	var hero: String = str((names_v as Array)[0]) if typeof(names_v) == TYPE_ARRAY and not (names_v as Array).is_empty() else ""
-	var txt: String = "Раунд %d" % int(data.get("round_num", 1))
+	var txt: String = Loc.tr_pair("Раунд %d", "Round %d") % int(data.get("round_num", 1))
 	if hero != "":
 		txt += " • " + hero
 	return txt

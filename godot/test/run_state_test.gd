@@ -298,12 +298,25 @@ func test_riddle_risky_and_safe() -> void:
 	var r: Dictionary = RunState.pending_riddle()
 	var total0: int = RunState.army_unit_total()
 	var g0: int = RunState.gold()
-	RunState.answer_riddle(true)
-	if bool(r["risky_win"]):
-		assert_int(RunState.gold()).is_equal(g0 + int(r["risky_gold"]))
+	var arts0: int = RunState.worn_artifacts().size()
+	var cost: int = int(r.get("gold_cost", 0))
+	var rtype: String = str(r.get("reward_type", "gold"))
+	var msg: String = RunState.answer_riddle(true)
+	assert_str(msg).is_not_empty()
+	assert_int(RunState.army().size()).is_equal((RunState.data["start_army"] as Array).size()) # never wipes a stack
+	if int(r.get("kind", 0)) == 1: # Blood Well: guaranteed sacrifice
+		assert_int(RunState.army_unit_total()).is_less(total0)
+	elif bool(r["risky_win"]):
+		if rtype == "gold" or rtype == "spell_and_gold":
+			assert_int(RunState.gold()).is_equal(maxi(0, g0 - cost) + int(r["risky_gold"]))
+		elif rtype == "reinforce":
+			assert_int(RunState.army_unit_total()).is_greater(total0)
+		elif rtype == "artifact":
+			assert_bool(RunState.worn_artifacts().size() > arts0 or RunState.gold() > maxi(0, g0 - cost)).is_true()
+	elif cost > 0:
+		assert_int(RunState.gold()).is_equal(maxi(0, g0 - cost))
 	else:
 		assert_int(RunState.army_unit_total()).is_less(total0)
-		assert_int(RunState.army().size()).is_equal((RunState.data["start_army"] as Array).size()) # never wipes a stack
 	assert_bool(RunState.has_pending_riddle()).is_false()
 
 
