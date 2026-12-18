@@ -161,31 +161,31 @@ static func _esc(s: String) -> String:
 ## extra_stats are added after the base ones; count_n <= 0 hides the count.
 static func unit_spec(u: Dictionary, count_n: int, values: Dictionary = {}) -> Dictionary:
 	var ranged: bool = bool(u.get("isRanged", false))
-	var parts: Array[String] = ["Рівень %d" % int(u.get("tier", 1))]
-	parts.append("Літає" if bool(u.get("isFlying", false)) else "Наземний")
+	var parts: Array[String] = [Loc.tr_pair("Рівень %d", "Tier %d") % int(u.get("tier", 1))]
+	parts.append(Loc.tr_pair("Літає", "Flying") if bool(u.get("isFlying", false)) else Loc.tr_pair("Наземний", "Ground"))
 	if HexMath.unit_size(u) >= 2:
-		parts.append("Велика: 2 клітинки")
-	parts.append(("Стрілець, %d пострілів" % int(values.get("ammo", u.get("ammo", 8)))) if ranged else "Ближній бій")
+		parts.append(Loc.tr_pair("Велика: 2 клітинки", "Large: 2 hexes"))
+	parts.append((Loc.tr_pair("Стрілець, %d пострілів", "Ranged, %d shots") % int(values.get("ammo", u.get("ammo", 8)))) if ranged else Loc.tr_pair("Ближній бій", "Melee"))
 	var min_d: int = int(u.get("minDmg", 1))
 	var max_d: int = int(u.get("maxDmg", 2))
 	var mr: int = int(values.get("magic_resist", u.get("magicResist", 0)))
 	var stats: Array = [
-		["Здоров'я", _num(values.get("hp", u.get("hp", 10)))],
-		["Урон", "%d–%d" % [min_d, max_d]],
-		["Атака", _num(values.get("attack", u.get("attack", 5)))],
-		["Захист", _num(values.get("defense", u.get("defense", 5)))],
-		["Швидкість", _num(values.get("speed", u.get("speed", 4)))],
-		["Опір магії", "%d%%" % mr],
+		[Loc.tr_pair("Здоров'я", "Health"), _num(values.get("hp", u.get("hp", 10)))],
+		[Loc.tr_pair("Урон", "Damage"), "%d–%d" % [min_d, max_d]],
+		[Loc.tr_pair("Атака", "Attack"), _num(values.get("attack", u.get("attack", 5)))],
+		[Loc.tr_pair("Захист", "Defense"), _num(values.get("defense", u.get("defense", 5)))],
+		[Loc.tr_pair("Швидкість", "Speed"), _num(values.get("speed", u.get("speed", 4)))],
+		[Loc.tr_pair("Опір магії", "Magic Resist"), "%d%%" % mr],
 	]
 	for extra_v in (values.get("extra_stats", []) as Array):
 		stats.append(extra_v)
 	var ability_s: String = str(u.get("ability", ""))
 	var low: String = ability_s.to_lower()
 	# An ability that only restates magic resist is already in the table.
-	if low.begins_with("опір магії") and not low.contains(","):
+	if (low.begins_with("опір магії") or low.ends_with("magic resistance")) and not low.contains(","):
 		ability_s = ""
 	# Flying is already in the type line.
-	for pre in ["Політ, ", "Політ + ", "Політ"]:
+	for pre in ["Політ, ", "Політ + ", "Політ", "Flying, ", "Flying + ", "Flying"]:
 		if ability_s.begins_with(pre):
 			ability_s = ability_s.substr(pre.length()).strip_edges()
 			break
@@ -196,7 +196,7 @@ static func unit_spec(u: Dictionary, count_n: int, values: Dictionary = {}) -> D
 		"count": ("×%d" % count_n) if count_n > 0 else "",
 		"subtitle": " · ".join(parts),
 		"stats": stats,
-		"note": "Урон усього загону: %d–%d" % [min_d * n, max_d * n],
+		"note": Loc.tr_pair("Урон усього загону: %d–%d", "Full stack damage: %d–%d") % [min_d * n, max_d * n],
 		"ability_title": str(ab[0]),
 		"ability": str(ab[1]),
 	}

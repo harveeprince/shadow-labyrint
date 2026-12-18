@@ -91,6 +91,7 @@ func _add_unit(unit_id: String, side: int, cell: Vector2i, cnt: int, loader: Dat
 		"acted": false,
 		"waited": false,
 		"defending": false,
+		"overwatch_ready": false,
 		"retaliated": false,
 		"hit_this_round": false,
 		"morale_used": false,
@@ -139,6 +140,7 @@ func get_next_actor() -> Dictionary:
 				u["acted"] = false
 				u["waited"] = false
 				u["defending"] = false
+				u["overwatch_ready"] = false
 				u["retaliated"] = false
 				u["hit_this_round"] = false
 				u["morale_used"] = false
@@ -167,6 +169,33 @@ func _blocked_for(actor: Dictionary) -> Dictionary:
 	return b
 
 
+func _unit_at_cell(cell: Vector2i) -> Dictionary:
+	for u in units:
+		if int(u["count"]) > 0 and CombatRules.cells_of(u).has(cell):
+			return u
+	return {}
+
+
+func _trigger_overwatch(mover: Dictionary) -> void:
+	if int(mover["count"]) <= 0:
+		return
+	var m_side: int = int(mover["side"])
+	for guard in units:
+		if int(guard["count"]) <= 0 or int(guard["side"]) == m_side or not bool(guard.get("overwatch_ready", false)):
+			continue
+		if int(guard["blind_turns"]) > 0 or CombatRules.unit_distance(guard, mover) != 1:
+			continue
+		guard["overwatch_ready"] = false
+		var ow_dmg: int = maxi(1, int(round(float(_roll_damage(guard, mover, false, true)) * CombatRules.OVERWATCH_DMG_MULT)))
+		mover["hit_this_round"] = true
+		var m_hp: int = int((mover["def"] as Dictionary).get("hp", 10))
+		var r: Dictionary = CombatRules.calculate_stack_kills(int(mover["count"]), int(mover["top_hp"]), m_hp, ow_dmg)
+		mover["count"] = int(r["new_count"])
+		mover["top_hp"] = int(r["new_top_hp"])
+		if int(mover["count"]) <= 0:
+			return
+
+
 func _roll_damage(attacker: Dictionary, defender: Dictionary, is_ranged: bool, is_retaliation: bool) -> int:
 	var d: Dictionary = attacker["def"]
 	var min_d: int = int(d.get("minDmg", 3))
@@ -174,6 +203,8 @@ func _roll_damage(attacker: Dictionary, defender: Dictionary, is_ranged: bool, i
 	var base: float = 0.0
 	for _i in range(int(attacker["count"])):
 		base += float(rng.randi_range(min_d, max_d))
+	attacker["aura_melee_pct"] = CombatRules.infernal_aura_melee_pct(attacker, units)
+	defender["aura_taken_pct"] = CombatRules.infernal_aura_taken_pct(defender, units)
 	var mod: float = CombatRules.compute_damage_multiplier(attacker, defender, is_ranged)
 	if (not is_retaliation) and (rng.randf() * 100.0 < float(int(attacker["luck"]))):
 		mod *= 1.75
@@ -181,7 +212,8 @@ func _roll_damage(attacker: Dictionary, defender: Dictionary, is_ranged: bool, i
 
 
 func _apply_hit(attacker: Dictionary, defender: Dictionary, is_ranged: bool) -> void:
-	var can_ret: bool = CombatRules.will_retaliate(attacker["def"] as Dictionary, defender, is_ranged)
+	var atk_def: Dictionary = attacker["def"] as Dictionary
+	var can_ret: bool = CombatRules.will_retaliate(atk_def, defender, is_ranged)
 	var dmg: int = _roll_damage(attacker, defender, is_ranged, false)
 	defender["blind_turns"] = 0
 	defender["hit_this_round"] = true
@@ -189,6 +221,53 @@ func _apply_hit(attacker: Dictionary, defender: Dictionary, is_ranged: bool) -> 
 	var res: Dictionary = CombatRules.calculate_stack_kills(int(defender["count"]), int(defender["top_hp"]), max_hp, dmg)
 	defender["count"] = int(res["new_count"])
 	defender["top_hp"] = int(res["new_top_hp"])
+
+	# Dragon Breath (2-hex line)
+	if not is_ranged and bool(atk_def.get("dragonBreath", false)):
+		var beyond: Vector2i = CombatRules.step_beyond_unit(CombatRules.cells_of(attacker), CombatRules.cells_of(defender))
+		if beyond != Vector2i(-1, -1):
+			var sec: Dictionary = _unit_at_cell(beyond)
+			if not sec.is_empty() and sec != defender and sec != attacker:
+				var br_dmg: int = _roll_damage(attacker, sec, false, true)
+				sec["blind_turns"] = 0
+				sec["hit_this_round"] = true
+				var s_hp: int = int((sec["def"] as Dictionary).get("hp", 10))
+				var s_res: Dictionary = CombatRules.calculate_stack_kills(int(sec["count"]), int(sec["top_hp"]), s_hp, br_dmg)
+				sec["count"] = int(s_res["new_count"])
+				sec["top_hp"] = int(s_res["new_top_hp"])
+
+	# Mountain Titan Cleave
+	var cleave_pct: int = int(atk_def.get("cleavePct", 0))
+	if not is_ranged and cleave_pct > 0:
+		var arc: Array[Vector2i] = CombatRules.cleave_arc_cells(CombatRules.cells_of(attacker), CombatRules.cells_of(defender))
+		var hit_cl: Array[Dictionary] = []
+		for ac in arc:
+			var cu: Dictionary = _unit_at_cell(ac)
+			if not cu.is_empty() and cu != defender and int(cu["side"]) != int(attacker["side"]) and not hit_cl.has(cu):
+				hit_cl.append(cu)
+		for cu in hit_cl:
+			var cl_dmg: int = maxi(1, int(round(float(_roll_damage(attacker, cu, false, true)) * float(cleave_pct) / 100.0)))
+			cu["blind_turns"] = 0
+			cu["hit_this_round"] = true
+			var c_hp: int = int((cu["def"] as Dictionary).get("hp", 10))
+			var c_res: Dictionary = CombatRules.calculate_stack_kills(int(cu["count"]), int(cu["top_hp"]), c_hp, cl_dmg)
+			cu["count"] = int(c_res["new_count"])
+			cu["top_hp"] = int(c_res["new_top_hp"])
+
+	# Knockback (+20% collision bonus if blocked)
+	if not is_ranged and int(defender["count"]) > 0 and bool(atk_def.get("knockback", false)):
+		var d_def: Dictionary = defender["def"] as Dictionary
+		var kb_head: Vector2i = CombatRules.knockback_head_cell(
+			CombatRules.cells_of(attacker), defender["cell"] as Vector2i,
+			HexMath.unit_size(d_def), int(defender["side"]), _blocked_for(defender)
+		)
+		if kb_head != Vector2i(-1, -1):
+			defender["cell"] = kb_head
+		else:
+			var slam_dmg: int = maxi(1, int(round(float(dmg) * CombatRules.KNOCKBACK_COLLISION_BONUS)))
+			var sl_res: Dictionary = CombatRules.calculate_stack_kills(int(defender["count"]), int(defender["top_hp"]), max_hp, slam_dmg)
+			defender["count"] = int(sl_res["new_count"])
+			defender["top_hp"] = int(sl_res["new_top_hp"])
 
 	if int(defender["count"]) > 0 and int(attacker["count"]) > 0 and can_ret:
 		defender["retaliated"] = true
@@ -255,8 +334,12 @@ func step_ai_turn() -> String:
 						best_e = e
 						best_cell = slots[0]
 		if not best_e.is_empty():
+			var moved_to_hit: bool = (best_cell != act_cell)
 			actor["cell"] = best_cell
-			_apply_hit(actor, best_e, false)
+			if moved_to_hit:
+				_trigger_overwatch(actor)
+			if int(actor["count"]) > 0:
+				_apply_hit(actor, best_e, false)
 			acted_action = "melee"
 		else:
 			var nearest: Dictionary = enemies[0]
@@ -277,9 +360,11 @@ func step_ai_turn() -> String:
 					move_to = c
 			if move_to != act_cell:
 				actor["cell"] = move_to
+				_trigger_overwatch(actor)
 				acted_action = "move"
 			else:
 				actor["defending"] = true
+				actor["overwatch_ready"] = CombatRules.can_overwatch_defend(def)
 
 	# Morale check (extra turn once per round if not immune!)
 	if int(actor["count"]) > 0 and not bool(actor["morale_used"]) and not is_morale_immune(def):

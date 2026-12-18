@@ -32,6 +32,22 @@ static func offset_to_cube(cell: Vector2i) -> Vector3i:
 	return Vector3i(x, y, z)
 
 
+static func cube_to_offset(cube: Vector3i) -> Vector2i:
+	var col: int = cube.x + ((cube.z - (cube.z & 1)) >> 1)
+	return Vector2i(col, cube.z)
+
+
+## Returns the hex directly behind `to_cell` along the line from adjacent `from_cell`,
+## or Vector2i(-1, -1) if not adjacent or out of bounds.
+static func step_beyond(from_cell: Vector2i, to_cell: Vector2i) -> Vector2i:
+	if distance(from_cell, to_cell) != 1:
+		return Vector2i(-1, -1)
+	var cf := offset_to_cube(from_cell)
+	var ct := offset_to_cube(to_cell)
+	var beyond := cube_to_offset(ct + (ct - cf))
+	return beyond if in_bounds(beyond) else Vector2i(-1, -1)
+
+
 static func distance(a: Vector2i, b: Vector2i) -> int:
 	var ca := offset_to_cube(a)
 	var cb := offset_to_cube(b)

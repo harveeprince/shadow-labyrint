@@ -157,36 +157,52 @@ func _clear_content() -> void:
 
 func _render_step() -> void:
 	_clear_content()
-	var p_tag: String = "Гравець 1" if current_player == 0 else "Гравець 2"
+	var p_tag: String = Loc.tr_pair("Гравець 1", "Player 1") if current_player == 0 else Loc.tr_pair("Гравець 2", "Player 2")
 	btn_reroll.visible = (step == 0)
-	btn_reroll.text = "🎲 Переролити (%d)" % rerolls_left
+	btn_reroll.text = Loc.t("draft_reroll", [rerolls_left])
 	btn_reroll.disabled = (rerolls_left <= 0)
+	var btn_menu_top: Button = get_node_or_null("Margin/VBox/TopBar/BtnMenu") as Button
+	if btn_menu_top != null:
+		btn_menu_top.text = Loc.t("draft_menu")
+	var btn_auto_top: Button = get_node_or_null("Margin/VBox/TopBar/BtnAuto") as Button
+	if btn_auto_top != null:
+		btn_auto_top.text = Loc.tr_pair("🎲 Випадковий герой", "🎲 Random Hero") if MatchState.mode == "run" else Loc.t("draft_auto")
 
-	# In a run the strip previews the hero's own army (there is no unit draft).
-	if MatchState.mode == "run" and step == 0 and not selected_hero.is_empty():
-		picked_army = (RunState.make_run_build(selected_hero, loader)["army"] as Array).duplicate(true)
-	# Update visual bottom army strip (Hero square + 7 T1-T7 unit squares + spell squares!)
-	_rebuild_army_strip()
+	var strip_panel: Control = army_strip.get_parent() as Control if army_strip != null else null
+	if MatchState.mode == "run":
+		if strip_panel != null:
+			strip_panel.visible = false
+	else:
+		if strip_panel != null:
+			strip_panel.visible = true
+		# Update visual bottom army strip (Hero square + 7 T1-T7 unit squares + spell squares!)
+		_rebuild_army_strip()
 
 	if step == 0:
 		var prof: Dictionary = ProgressionSystem.load_profile()
 		if not MatchState.daily_challenge.is_empty():
 			var md: Dictionary = MatchState.daily_challenge.get("modifier", {})
-			title_label.text = "📅 ДЕННИЙ ВИКЛИК — Обери Героя"
-			hint_label.text = "%s %s: %s  •  Ворог: %s" % [
+			title_label.text = Loc.tr_pair("📅 ДЕННИЙ ВИКЛИК — Обери Героя", "📅 DAILY CHALLENGE — Choose Hero")
+			hint_label.text = Loc.tr_pair("%s %s: %s  •  Ворог: %s", "%s %s: %s  •  Enemy: %s") % [
 				str(md.get("icon", "📅")), str(md.get("name", "")), str(md.get("desc", "")),
-				str(MatchState.daily_challenge.get("enemy_hero_name", "ШІ"))
+				str(MatchState.daily_challenge.get("enemy_hero_name", "AI"))
 			]
 		elif MatchState.mode == "run":
-			title_label.text = "🗺️ Похід Лабіринтом — обери героя"
-			hint_label.text = "Армія — загони замку героя: вирушаєш з двома, решта приєднуються після перемог. Закляття, таланти й артефакти здобуваєш у дорозі."
+			title_label.text = Loc.tr_pair("🗺️ Похід Лабіринтом — обери героя", "🗺️ Labyrinth Run — Choose Hero")
+			hint_label.text = Loc.tr_pair(
+				"Армія — загони замку героя: вирушаєш з двома, решта приєднуються після перемог. Закляття, таланти й артефакти здобуваєш у дорозі.",
+				"Your army comes from your hero's faction: start with 2 stacks, recruit the rest after victories. Find spells, talents & artifacts along the way."
+			)
 			if MatchState.run_weekly.is_empty():
 				hint_label.text += "\n%s %s: %s" % [str(RunState.DIFFICULTIES[run_difficulty]["icon"]), str(RunState.DIFFICULTIES[run_difficulty]["name"]), str(RunState.DIFFICULTIES[run_difficulty]["desc"])]
 		else:
-			title_label.text = "%s — Крок 1: Обери Героя" % p_tag
-			hint_label.text = "Обери 1 із 3 героїв (кожний дає стартові стати та фірмове закляття)"
+			title_label.text = Loc.tr_pair("%s — Крок 1: Обери Героя", "%s — Step 1: Choose Hero") % p_tag
+			hint_label.text = Loc.tr_pair(
+				"Обери 1 із 3 героїв (кожний дає стартові стати та фірмове закляття)",
+				"Choose 1 of 3 heroes (each grants starting stats and a signature spell)"
+			)
 		btn_next.visible = true
-		btn_next.text = "🗺️ У ПОХІД!" if MatchState.mode == "run" else "⚔️ Пік Армії T1–T7 →"
+		btn_next.text = Loc.tr_pair("🗺️ У ПОХІД!", "🗺️ START RUN!") if MatchState.mode == "run" else Loc.tr_pair("⚔️ Пік Армії T1–T7 →", "⚔️ Draft Army T1–T7 →")
 		btn_next.disabled = selected_hero.is_empty()
 
 		for h in hero_options:
@@ -215,22 +231,24 @@ func _render_step() -> void:
 			]
 			var card_wrap: VBoxContainer = VBoxContainer.new()
 			card_wrap.add_theme_constant_override("separation", 6)
-			var passive_title: String = "Пасивка"
+			var passive_title: String = Loc.tr_pair("Пасивка", "Passive")
 			if use_alt:
-				passive_title = "Альт. пасивка: %s" % str(ProgressionSystem.get_hero_alt_passive(h_id).get("name", ""))
+				passive_title = Loc.tr_pair("Альт. пасивка: %s", "Alt Passive: %s") % str(ProgressionSystem.get_hero_alt_passive(h_id).get("name", ""))
 			var hero_spec: Dictionary = {
 				"name": str(h.get("name", "")),
 				"count": "✓" if is_sel else "",
-				"subtitle": "%s · Майстерність %d/5" % [str(h.get("title", "")), m_lvl],
-				"stats": [["Атака", "+%d" % h_atk], ["Захист", "+%d" % h_def], ["Сила магії", str(h_sp)], ["Знання", str(h_kn)]],
-				"note": "Фірмове закляття: %s" % str(sig_sp.get("name", "—")),
+				"subtitle": Loc.tr_pair("%s · Майстерність %d/5", "%s · Mastery %d/5") % [str(h.get("title", "")), m_lvl],
+				"stats": [
+					[Loc.tr_pair("Атака", "Attack"), "+%d" % h_atk],
+					[Loc.tr_pair("Захист", "Defense"), "+%d" % h_def],
+					[Loc.tr_pair("Сила магії", "Spell Power"), str(h_sp)],
+					[Loc.tr_pair("Знання", "Knowledge"), str(h_kn)]
+				],
+				"note": Loc.tr_pair("Фірмове закляття: %s", "Signature spell: %s") % str(sig_sp.get("name", "—")),
 				"ability_title": passive_title,
 				"ability": str(ProgressionSystem.get_hero_alt_passive(h_id).get("desc", "")) if use_alt else str(h.get("passiveDesc", "")),
 			}
 			var card := _make_card_button(txt, "res://assets/heroes/%s.png" % h_id, is_sel, 330, 360, null, hero_spec)
-			card.tooltip_text = "⚔️ Атака +%d → +%d%% урону всій армії\n🛡️ Захист +%d → знижує вхідний урон (-3%% за од.)\n🔮 Сила магії %d → посилює закляття\n📘 Знання %d → базовий запас мани: %d\n👑 Майстерність: Рівень %d/5 (на Рв.3 відкривається альтернативна пасивка)" % [
-				h_atk, h_atk * 5, h_def, h_sp, h_kn, 50 + h_kn * 10, m_lvl
-			]
 			card.pressed.connect(func() -> void:
 				selected_hero = h
 				_roll_spell_options()
@@ -241,7 +259,7 @@ func _render_step() -> void:
 				var btn_alt: Button = Button.new()
 				btn_alt.custom_minimum_size = Vector2(330, 32)
 				btn_alt.add_theme_font_size_override("font_size", 12)
-				btn_alt.text = "🔄 Пасивка: Альтернативна (Майстер)" if use_alt else "🔄 Пасивка: Базова (перемкнути)"
+				btn_alt.text = Loc.tr_pair("🔄 Пасивка: Альтернативна (Майстер)", "🔄 Passive: Alternate (Master)") if use_alt else Loc.tr_pair("🔄 Пасивка: Базова (перемкнути)", "🔄 Passive: Base (switch)")
 				btn_alt.pressed.connect(func() -> void:
 					SoundFX.play(self, "click", -5.0)
 					ProgressionSystem.set_hero_prefers_alt_passive(h_id, not use_alt)
@@ -253,8 +271,8 @@ func _render_step() -> void:
 
 	elif step >= 1 and step <= 7:
 		var tier_idx: int = step - 1
-		title_label.text = "%s — Вибір істоти: Рівень %d (1 з 2)" % [p_tag, step]
-		hint_label.text = "Клікни по картці монстра — миттєвий перехід на наступний тір!"
+		title_label.text = Loc.tr_pair("%s — Вибір істоти: Рівень %d (1 з 2)", "%s — Pick Unit: Tier %d (1 of 2)") % [p_tag, step]
+		hint_label.text = Loc.tr_pair("Клікни по картці монстра — миттєвий перехід на наступний тір!", "Tap a unit card to pick it and move to the next tier!")
 		btn_next.visible = false
 
 		var pair: Array = army_offers[tier_idx]
@@ -279,10 +297,6 @@ func _render_step() -> void:
 				ability_s
 			]
 			var card := _make_card_button(txt, "res://assets/units/%s.png" % u_id, false, 440, 340, null, StatSheet.unit_spec(u, cnt))
-			card.tooltip_text = "⚔️ Атака (%d): +5%% урону за кожну одиницю понад Захист цілі\n🛡️ Захист (%d): -3%% вхідного урону за одиницю понад Атаку ворога\n👟 Швидкість (%d): на скільки гексів ходить і порядок ходу в раунді\n✨ Опір магії (%d%%): на скільки зменшує урон від ворожих заклять" % [
-				int(u.get("attack", 5)), int(u.get("defense", 5)),
-				int(u.get("speed", 4)), int(u.get("magicResist", 0))
-			]
 			card.pressed.connect(func() -> void:
 				picked_army.append({ "unitId": u_id, "count": cnt })
 				step += 1
@@ -291,17 +305,17 @@ func _render_step() -> void:
 			content_box.add_child(card)
 
 	elif step == 8:
-		title_label.text = "%s — Гільдія Магів (обери 3 закляття з 4 шкіл)" % p_tag
-		hint_label.text = "Обрано %d / 3  •  Чесний набір: по 2 випадкові закляття з кожної школи (+ фірмове героя)" % picked_spells.size()
+		title_label.text = Loc.tr_pair("%s — Гільдія Магів (обери 3 закляття з 4 шкіл)", "%s — Mage Guild (pick 3 spells from 4 schools)") % p_tag
+		hint_label.text = Loc.tr_pair("Обрано %d / 3  •  Чесний набір: по 2 випадкові закляття з кожної школи (+ фірмове героя)", "Selected %d / 3  •  2 random spells per school (+ hero signature spell)") % picked_spells.size()
 		btn_next.visible = true
-		btn_next.text = "Далі: Артефакти →"
+		btn_next.text = Loc.tr_pair("Далі: Артефакти →", "Next: Artifacts →")
 		btn_next.disabled = (picked_spells.size() < 3)
 
 		var schools_meta: Dictionary = {
-			"fire":  { "title": "🔥 ВОГОНЬ",  "col": Color(1.0, 0.56, 0.24), "bg": Color(0.20, 0.08, 0.05, 0.96), "bdr": Color(0.92, 0.44, 0.16, 0.95) },
-			"water": { "title": "❄️ ВОДА",    "col": Color(0.45, 0.88, 1.0), "bg": Color(0.06, 0.13, 0.22, 0.96), "bdr": Color(0.28, 0.72, 0.96, 0.95) },
-			"air":   { "title": "⚡ ПОВІТРЯ", "col": Color(0.76, 0.78, 1.0), "bg": Color(0.11, 0.10, 0.24, 0.96), "bdr": Color(0.56, 0.54, 0.96, 0.95) },
-			"earth": { "title": "🪨 ЗЕМЛЯ",   "col": Color(0.68, 0.92, 0.52), "bg": Color(0.09, 0.16, 0.08, 0.96), "bdr": Color(0.48, 0.78, 0.34, 0.95) }
+			"fire":  { "title": Loc.tr_pair("🔥 ВОГОНЬ", "🔥 FIRE"),  "col": Color(1.0, 0.56, 0.24), "bg": Color(0.20, 0.08, 0.05, 0.96), "bdr": Color(0.92, 0.44, 0.16, 0.95) },
+			"water": { "title": Loc.tr_pair("❄️ ВОДА", "❄️ WATER"),    "col": Color(0.45, 0.88, 1.0), "bg": Color(0.06, 0.13, 0.22, 0.96), "bdr": Color(0.28, 0.72, 0.96, 0.95) },
+			"air":   { "title": Loc.tr_pair("⚡ ПОВІТРЯ", "⚡ AIR"), "col": Color(0.76, 0.78, 1.0), "bg": Color(0.11, 0.10, 0.24, 0.96), "bdr": Color(0.56, 0.54, 0.96, 0.95) },
+			"earth": { "title": Loc.tr_pair("🪨 ЗЕМЛЯ", "🪨 EARTH"),   "col": Color(0.68, 0.92, 0.52), "bg": Color(0.09, 0.16, 0.08, 0.96), "bdr": Color(0.48, 0.78, 0.34, 0.95) }
 		}
 
 		var cols_box: HBoxContainer = HBoxContainer.new()
@@ -310,7 +324,6 @@ func _render_step() -> void:
 		cols_box.size_flags_vertical = Control.SIZE_EXPAND_FILL
 		content_box.add_child(cols_box)
 
-		var hero_sp: int = int((selected_hero.get("stats", {}) as Dictionary).get("spellPower", 4))
 		for sc_id in ["fire", "water", "air", "earth"]:
 			var sm: Dictionary = schools_meta[sc_id]
 			var col_v: VBoxContainer = VBoxContainer.new()
@@ -333,7 +346,7 @@ func _render_step() -> void:
 					continue
 				var sid: String = str(sp.get("id", ""))
 				var is_sel: bool = picked_spells.has(sid)
-				var txt: String = "%s\n%s • Рів.%d • 🔷 %d мани\n%s" % [
+				var txt: String = Loc.tr_pair("%s\n%s • Рів.%d • 🔷 %d мани\n%s", "%s\n%s • Lv.%d • 🔷 %d mana\n%s") % [
 					str(sp.get("name", "")),
 					str(sm["title"]),
 					int(sp.get("level", 1)), int(sp.get("mana", 10)),
@@ -345,15 +358,6 @@ func _render_step() -> void:
 				var c_bg: Color = (sm["bg"] as Color).lightened(0.14) if is_sel else (sm["bg"] as Color)
 				var c_bdr: Color = Color(1.0, 0.90, 0.36, 1.0) if is_sel else (sm["bdr"] as Color)
 				ThemeBuilder.apply_button_variant(card, c_bg, c_bg.lightened(0.10), c_bdr, Color(1.0, 0.92, 0.45, 1.0))
-				var sp_type: String = str(sp.get("type", "damage"))
-				var tip_extra: String = ""
-				if sp_type in ["damage", "aoe_damage", "chain_damage", "global_damage", "enemy_global_damage", "heal", "resurrect"]:
-					var est_p: int = int(round(float(sp.get("basePower", 40)) + float(hero_sp) * float(sp.get("spMult", 18))))
-					tip_extra = "\n💥 Базова сила з твоїм героєм: ~%d" % est_p
-				card.tooltip_text = "%s (%s, Рівень %d)\n🔷 Вартість: %d мани%s\n%s" % [
-					str(sp.get("name", "")), str(sm["title"]), int(sp.get("level", 1)),
-					int(sp.get("mana", 10)), tip_extra, str(sp.get("desc", ""))
-				]
 				card.pressed.connect(func() -> void:
 					SoundFX.play(self, "click")
 					if is_sel:
@@ -365,10 +369,10 @@ func _render_step() -> void:
 				col_v.add_child(card)
 
 	elif step == 9:
-		title_label.text = "%s — Артефакти (обери 1 сет)" % p_tag
-		hint_label.text = "Кожен сет дає 3 артефакти на всю армію"
+		title_label.text = Loc.tr_pair("%s — Артефакти (обери 1 сет)", "%s — Artifacts (pick 1 set)") % p_tag
+		hint_label.text = Loc.tr_pair("Кожен сет дає 3 артефакти на всю армію", "Each set grants 3 army-wide artifacts")
 		btn_next.visible = true
-		btn_next.text = "Далі: Таланти →"
+		btn_next.text = Loc.tr_pair("Далі: Таланти →", "Next: Talents →")
 		btn_next.disabled = (selected_art_id == "")
 
 		for aset in art_options:
@@ -377,7 +381,6 @@ func _render_step() -> void:
 			var items: Array = aset.get("items", [])
 			var txt: String = "%s %s\n\n• %s" % [str(aset.get("icon", "🧰")), str(aset.get("name", "")), "\n• ".join(items)]
 			var card: Button = _make_card_button(txt, "res://assets/artifacts/%s.png" % aid, is_sel, 340, 290, CardArt.get_artifact_emblem(aid))
-			card.tooltip_text = "Бонуси сету діють на ВСЮ твою армію:\n• Атака: +5% урону за одиницю\n• Захист: -3% вхідного урону за одиницю\n• Сила магії: сильніші закляття • Знання: +10 мани за одиницю\n• Швидкість: дальність ходу та ініціатива • Удача: шанс криту ×1.75"
 			card.pressed.connect(func() -> void:
 				SoundFX.play(self, "click")
 				selected_art_id = aid
@@ -386,10 +389,10 @@ func _render_step() -> void:
 			content_box.add_child(card)
 
 	elif step == 10:
-		title_label.text = "%s — Таланти (обери 2 з 4)" % p_tag
-		hint_label.text = "Обрано %d / 2 бойових талантів" % picked_talents.size()
+		title_label.text = Loc.tr_pair("%s — Таланти (обери 2 з 4)", "%s — Talents (pick 2 of 4)") % p_tag
+		hint_label.text = Loc.tr_pair("Обрано %d / 2 бойових талантів", "Selected %d / 2 combat talents") % picked_talents.size()
 		btn_next.visible = true
-		btn_next.text = "🗺️ У ПОХІД!" if MatchState.mode == "run" else "⚔️ У БІЙ!" if (MatchState.mode != "hotseat" or current_player == 1) else "✅ Готово → Гравець 2"
+		btn_next.text = Loc.tr_pair("🗺️ У ПОХІД!", "🗺️ START RUN!") if MatchState.mode == "run" else (Loc.tr_pair("⚔️ У БІЙ!", "⚔️ TO BATTLE!") if (MatchState.mode != "hotseat" or current_player == 1) else Loc.tr_pair("✅ Готово → Гравець 2", "✅ Ready → Player 2"))
 		btn_next.disabled = (picked_talents.size() < 2)
 
 		for t in talent_options:
@@ -490,11 +493,10 @@ func _make_card_button(label_text: String, tex_path: String, is_selected: bool, 
 	return btn
 
 
-func _make_strip_slot(tex: Texture2D, badge_text: String, tip: String, border_col: Color, sz: int = 50, empty_label: String = "") -> PanelContainer:
+func _make_strip_slot(tex: Texture2D, badge_text: String, _tip: String, border_col: Color, sz: int = 50, empty_label: String = "") -> PanelContainer:
 	var slot: PanelContainer = PanelContainer.new()
 	slot.custom_minimum_size = Vector2(sz, sz)
 	slot.clip_contents = true
-	slot.tooltip_text = tip
 	var sb: StyleBoxFlat = StyleBoxFlat.new()
 	sb.bg_color = Color(0.09, 0.08, 0.065, 0.95) if tex != null else Color(0.05, 0.05, 0.06, 0.72)
 	sb.border_color = border_col
@@ -690,7 +692,6 @@ func _refresh_difficulty_row() -> void:
 		b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		if open:
 			b.text = "%s %s" % [str(d["icon"]), str(d["name"])]
-			b.tooltip_text = str(d["desc"])
 		else:
 			var prev: Dictionary = RunState.DIFFICULTIES[RunState.DIFFICULTY_ORDER[i - 1]]
 			b.text = "🔒 %s\nпройди «%s»" % [str(d["name"]), str(prev["name"])]

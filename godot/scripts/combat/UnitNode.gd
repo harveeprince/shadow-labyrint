@@ -76,6 +76,7 @@ var ammo: int = 0
 var acted: bool = false
 var waited: bool = false
 var defending: bool = false
+var overwatch_ready: bool = false
 var retaliated_this_round: bool = false
 var morale_used_this_round: bool = false
 var haste_turns: int = 0
@@ -111,7 +112,7 @@ var hit_this_round: bool = false # Militia Shield Wall: first physical hit each 
 ## Battle state that a saved battle must bring back (see BattleSave). Side bonuses are not
 ## listed: they are recomputed from the hero build when the battle is resumed.
 const SAVED_FIELDS: Array[String] = [
-	"count", "initial_count", "top_hp", "ammo", "acted", "waited", "defending",
+	"count", "initial_count", "top_hp", "ammo", "acted", "waited", "defending", "overwatch_ready",
 	"retaliated_this_round", "morale_used_this_round", "haste_turns", "chill_turns",
 	"buff_atk_turns", "buff_atk_val", "weakness_turns", "buff_def_turns", "buff_def_val",
 	"prayer_turns", "shield_turns", "fire_shield_turns", "curse_turns", "blind_turns",
@@ -457,20 +458,43 @@ func _frame_or_idle(frame: String) -> Texture2D:
 
 
 func _build_visuals() -> void:
-	# 1. Soft elliptical ground shadow anchored at feet
-	var shadow := Polygon2D.new()
-	var pts := PackedVector2Array()
+	# 1. Soft two-layer feathered ground shadow anchored at feet (penumbra + umbra)
 	var rx := 28.0 if _is_full_body else 24.0
 	var ry := 12.0 if _is_full_body else 10.0
 	if size >= 2:
 		rx *= 2.1 # big units cover two hexes
 		ry *= 1.25
-	for i in range(18):
-		var a := float(i) / 18.0 * TAU
-		pts.append(Vector2(cos(a) * rx, sin(a) * ry))
+	var outer_shadow := Polygon2D.new()
+	var outer_pts := PackedVector2Array()
+	var pts := PackedVector2Array()
+	for i in range(20):
+		var a := float(i) / 20.0 * TAU
+		outer_pts.append(Vector2(cos(a) * (rx * 1.24), sin(a) * (ry * 1.28)))
+		pts.append(Vector2(cos(a) * (rx * 0.92), sin(a) * (ry * 0.90)))
+	outer_shadow.polygon = outer_pts
+	outer_shadow.color = Color(0.02, 0.01, 0.01, 0.24)
+	add_child(outer_shadow)
+	var shadow := Polygon2D.new()
 	shadow.polygon = pts
-	shadow.color = Color(0.0, 0.0, 0.0, 0.56)
+	shadow.color = Color(0.0, 0.0, 0.0, 0.52)
 	add_child(shadow)
+
+	# 1b. Persistent Infernal Aura glow under Pit Fiend (shows adjacent ally melee aura)
+	if bool(def.get("infernalAura", false)):
+		var aura := Line2D.new()
+		aura.name = "InfernalAuraRing"
+		var a_pts := PackedVector2Array()
+		for i in range(29):
+			var a := float(i) / 28.0 * TAU
+			a_pts.append(Vector2(cos(a) * (rx + 14.0), sin(a) * (ry + 8.0)))
+		aura.points = a_pts
+		aura.width = 4.0
+		aura.default_color = Color(1.0, 0.34, 0.10, 0.52)
+		add_child(aura)
+		if get_tree() != null and not MatchState.is_automated_test_runner(get_tree()):
+			var atw := create_tween().set_loops()
+			atw.tween_property(aura, "modulate:a", 0.35, 1.1).set_trans(Tween.TRANS_SINE)
+			atw.tween_property(aura, "modulate:a", 0.95, 1.1).set_trans(Tween.TRANS_SINE)
 
 	# 1a. Crisp Faction Team Ring around feet (instant Gold P1 vs Crimson P2 readability!)
 	_team_ring = Line2D.new()
@@ -1120,7 +1144,7 @@ func animate_walk_path(path: Array[Vector2i], hex_radius: float) -> void:
 			if i % 2 == 0:
 				if not is_flying:
 					_spawn_dust_puff()
-				SoundFX.play(self, "step", -11.0, 0.14)
+				SoundFX.play(self, "wing" if is_flying else "step", -4.0, 0.12)
 	if not is_flying:
 		_squash = -0.05 # small push-off
 	var tw: Tween = create_tween()
@@ -1141,6 +1165,30 @@ func animate_walk_path(path: Array[Vector2i], hex_radius: float) -> void:
 			_spawn_dust_puff()
 		var land: Tween = create_tween()
 		land.tween_property(self, "_squash", 0.0, 0.26 / anim_speed).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
+
+
+## Smooth knockback slide with hop, landing squash, and dust sparks.
+func animate_knockback_to(new_cell: Vector2i, hex_radius: float) -> void:
+	cell = new_cell
+	var dst: Vector2 = HexMath.footprint_to_iso(new_cell, size, side, hex_radius)
+	var depth: float = HexMath.get_row_depth_scale(float(new_cell.y))
+	z_index = 10 + new_cell.y * 2
+	var dur: float = 0.20 / anim_speed
+	_squash = -0.07
+	var tw: Tween = create_tween().set_parallel(true)
+	tw.tween_property(self, "position", dst, dur).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
+	tw.tween_property(self, "scale", Vector2(depth, depth), dur)
+	tw.tween_property(_visual_root, "position:y", -16.0, dur * 0.45).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.chain().tween_property(_visual_root, "position:y", 0.0, dur * 0.55).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	await tw.finished
+	position = dst
+	scale = Vector2(depth, depth)
+	_visual_root.position.y = 0.0
+	_spawn_dust_puff()
+	spawn_impact_sparks(Color(0.88, 0.72, 0.46))
+	_squash = 0.14
+	var land: Tween = create_tween()
+	land.tween_property(self, "_squash", 0.0, 0.24 / anim_speed).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
 
 
 func animate_ranged_attack(target_pos: Vector2) -> void:
@@ -1348,6 +1396,7 @@ func sync_defend_badge() -> void:
 		add_child(_defend_badge)
 	if _defend_badge != null:
 		_defend_badge.visible = show_it
+		_defend_badge.modulate = Color(1.15, 0.94, 0.42, 1.0) if overwatch_ready else Color.WHITE
 
 
 ## Defend: the unit crouches behind a big shield that flashes, then shrinks into the badge.
@@ -1366,8 +1415,8 @@ func animate_defend() -> void:
 		var a: float = float(i) / 24.0 * TAU
 		rpts.append(Vector2(cos(a) * 26.0, sin(a) * 12.0))
 	ring.points = rpts
-	ring.width = 3.0
-	ring.default_color = Color(0.55, 0.80, 1.0, 0.9)
+	ring.width = 3.5 if overwatch_ready else 3.0
+	ring.default_color = Color(1.0, 0.84, 0.34, 0.95) if overwatch_ready else Color(0.55, 0.80, 1.0, 0.9)
 	ring.z_index = 3
 	add_child(ring)
 
@@ -1437,3 +1486,43 @@ func animate_wait() -> void:
 	tw3.tween_property(self, "modulate", orig_mod, 0.30 / anim_speed)
 	await tw3.finished
 	glass.queue_free()
+
+
+## Triumphant double-hop + golden sparks + celebratory icon when this stack kills an enemy stack!
+func animate_victory_cheer() -> void:
+	if count <= 0 or _visual_root == null or not is_inside_tree():
+		return
+	SoundFX.play(self, "kill_cheer", -3.0, 0.06)
+	spawn_impact_sparks(Color(1.0, 0.86, 0.32))
+	var base_y: float = 0.0 if _is_full_body else -32.0
+	var tilt: float = 0.09 if side == 0 else -0.09
+	var cheer_lbl: Label = Label.new()
+	var icons: Array[String] = ["⚔️!", "🔥!", "👑!"]
+	cheer_lbl.text = icons[randi() % icons.size()]
+	cheer_lbl.position = Vector2(-18, -110.0 if _is_full_body else -84.0)
+	cheer_lbl.z_index = 48
+	cheer_lbl.add_theme_font_size_override("font_size", 22)
+	cheer_lbl.add_theme_color_override("font_color", Color(1.0, 0.92, 0.38))
+	cheer_lbl.add_theme_color_override("font_outline_color", Color(0.10, 0.05, 0.0, 0.95))
+	cheer_lbl.add_theme_constant_override("outline_size", 5)
+	add_child(cheer_lbl)
+	var tw_lbl: Tween = create_tween().set_parallel(true)
+	tw_lbl.tween_property(cheer_lbl, "position:y", cheer_lbl.position.y - 34.0, 0.72 / anim_speed).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw_lbl.tween_property(cheer_lbl, "modulate:a", 0.0, 0.28 / anim_speed).set_delay(0.46 / anim_speed)
+	tw_lbl.finished.connect(func() -> void:
+		if is_instance_valid(cheer_lbl):
+			cheer_lbl.queue_free()
+	)
+	var tw: Tween = create_tween()
+	tw.tween_property(_visual_root, "position:y", base_y - 18.0, 0.14 / anim_speed).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.parallel().tween_property(_visual_root, "rotation", tilt, 0.14 / anim_speed)
+	tw.parallel().tween_property(_visual_root, "modulate", Color(1.25, 1.18, 0.92, 1.0), 0.14 / anim_speed)
+	tw.tween_property(_visual_root, "position:y", base_y, 0.12 / anim_speed).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tw.parallel().tween_property(self, "_squash", 0.12, 0.08 / anim_speed)
+	tw.tween_property(_visual_root, "position:y", base_y - 10.0, 0.11 / anim_speed).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.parallel().tween_property(_visual_root, "rotation", -tilt * 0.6, 0.11 / anim_speed)
+	tw.parallel().tween_property(self, "_squash", -0.04, 0.09 / anim_speed)
+	tw.tween_property(_visual_root, "position:y", base_y, 0.12 / anim_speed).set_trans(Tween.TRANS_BOUNCE).set_ease(Tween.EASE_OUT)
+	tw.parallel().tween_property(_visual_root, "rotation", 0.0, 0.12 / anim_speed)
+	tw.parallel().tween_property(_visual_root, "modulate", Color.WHITE, 0.16 / anim_speed)
+	tw.parallel().tween_property(self, "_squash", 0.0, 0.14 / anim_speed)

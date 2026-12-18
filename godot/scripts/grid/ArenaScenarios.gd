@@ -59,13 +59,13 @@ static func hazard_cells(scenario: Dictionary) -> Dictionary:
 static func get_terrain_info(terrain_type: String) -> Dictionary:
 	match terrain_type:
 		"river":
-			return { "name": "🌊 Річка", "desc": "Тут не можна стояти. Наземні загони переходять лише вбрід, літуни перелітають." }
+			return { "name": Loc.tr_pair("🌊 Річка", "🌊 River"), "desc": Loc.tr_pair("Тут не можна стояти. Наземні загони переходять лише вбрід, літуни перелітають.", "Impassable. Ground units cross at fords; flyers pass over.") }
 		"ford":
-			return { "name": "🪨 Брід", "desc": "Мілке місце: тут річку можна перейти пішки." }
+			return { "name": Loc.tr_pair("🪨 Брід", "🪨 Ford"), "desc": Loc.tr_pair("Мілке місце: тут річку можна перейти пішки.", "Shallow crossing: ground units can walk across.") }
 		"chasm":
-			return { "name": "🕳️ Розлом", "desc": "Прірва: наземні загони обходять її, літуни перелітають." }
+			return { "name": Loc.tr_pair("🕳️ Розлом", "🕳️ Chasm"), "desc": Loc.tr_pair("Прірва: наземні загони обходять її, літуни перелітають.", "Abyss: ground units must go around; flyers pass over.") }
 		"ridge":
-			return { "name": "⛰️ Скелі", "desc": "Скелястий кряж: пройти не можна, лише перелетіти." }
+			return { "name": Loc.tr_pair("⛰️ Скелі", "⛰️ Ridge"), "desc": Loc.tr_pair("Скелястий кряж: пройти не можна, лише перелетіти.", "Rocky ridge: impassable on foot, flyers pass over.") }
 		"forest":
 			return get_hazard_info("forest")
 		_:
@@ -102,20 +102,20 @@ static func get_hazard_info(hazard_type: String) -> Dictionary:
 	match hazard_type:
 		"bog":
 			return {
-				"name": "🟫 Болото",
-				"desc": "Наземний загін, що зайшов у болото, зупиняється. Літуни пролітають.",
+				"name": Loc.tr_pair("🟫 Болото", "🟫 Bog"),
+				"desc": Loc.tr_pair("Наземний загін, що зайшов у болото, зупиняється. Літуни пролітають.", "Ground units stepping into a bog stop immediately. Flyers ignore it."),
 				"color": Color(0.36, 0.44, 0.20, 1.0)
 			}
 		"forest":
 			return {
-				"name": "🌲 Ліс",
-				"desc": "Загін у лісі отримує на %d%% менше шкоди від пострілів." % int(round(FOREST_COVER_PCT * 100.0)),
+				"name": Loc.tr_pair("🌲 Ліс", "🌲 Forest"),
+				"desc": Loc.tr_pair("Загін у лісі отримує на %d%% менше шкоди від пострілів.", "Units in forest take %d%% less ranged damage.") % int(round(FOREST_COVER_PCT * 100.0)),
 				"color": Color(0.16, 0.34, 0.14, 1.0)
 			}
 		"thorns":
 			return {
-				"name": "🌵 Терни",
-				"desc": "Загін, що закінчує рух на тернах, втрачає 10% здоров'я (останню істоту не вбиває).",
+				"name": Loc.tr_pair("🌵 Терни", "🌵 Thorns"),
+				"desc": Loc.tr_pair("Загін, що закінчує рух на тернах, втрачає 10% здоров'я (останню істоту не вбиває).", "Ending movement on thorns deals 10% HP damage (non-lethal to last unit)."),
 				"color": Color(0.70, 0.24, 0.18, 1.0)
 			}
 		_:
@@ -124,18 +124,18 @@ static func get_hazard_info(hazard_type: String) -> Dictionary:
 
 static func get_display_label(scenario_id: String) -> String:
 	match scenario_id:
-		"random": return "🎲 Випадкова арена"
-		"ruins":  return "🏛️ Лісові руїни"
-		"pass":   return "⛰️ Кам'яний перевал"
-		"plains": return "🌾 Відкрите поле"
-		"altar":  return "🔮 Рунічний вівтар"
-		"swamp":  return "🟫 Багнисті топи"
-		"canyon": return "🏜️ Звивиста ущелина"
-		"bramble": return "🌵 Терновий гай"
-		"river":  return "🌊 Річкові броди"
-		"chasm":  return "🕳️ Розлом"
-		"forest": return "🌲 Старий ліс"
-		_:        return "🏛️ Лісові руїни"
+		"random": return Loc.tr_pair("🎲 Випадкова арена", "🎲 Random Arena")
+		"ruins":  return Loc.tr_pair("🏛️ Лісові руїни", "🏛️ Forest Ruins")
+		"pass":   return Loc.tr_pair("⛰️ Кам'яний перевал", "⛰️ Mountain Pass")
+		"plains": return Loc.tr_pair("🌾 Відкрите поле", "🌾 Open Plains")
+		"altar":  return Loc.tr_pair("🔮 Рунічний вівтар", "🔮 Runic Altar")
+		"swamp":  return Loc.tr_pair("🟫 Багнисті топи", "🟫 Bog Marsh")
+		"canyon": return Loc.tr_pair("🏜️ Звивиста ущелина", "🏜️ Twisted Canyon")
+		"bramble": return Loc.tr_pair("🌵 Терновий гай", "🌵 Bramble Grove")
+		"river":  return Loc.tr_pair("🌊 Річкові броди", "🌊 River Fords")
+		"chasm":  return Loc.tr_pair("🕳️ Розлом", "🕳️ The Rift")
+		"forest": return Loc.tr_pair("🌲 Старий ліс", "🌲 Old Forest")
+		_:        return Loc.tr_pair("🏛️ Лісові руїни", "🏛️ Forest Ruins")
 
 
 static func get_scenario(scenario_id: String) -> Dictionary:
@@ -309,23 +309,23 @@ static func get_rune_info(rune_type: String) -> Dictionary:
 	match rune_type:
 		"fury":
 			return {
-				"name": "🔥 Руна Люті",
-				"short": "🔥+3А",
-				"desc": "+3 Атаки та +15% урону, поки загін стоїть на цьому гексі",
+				"name": Loc.tr_pair("🔥 Руна Люті", "🔥 Rune of Fury"),
+				"short": Loc.tr_pair("🔥+3А", "🔥+3A"),
+				"desc": Loc.tr_pair("+3 Атаки та +15% урону, поки загін стоїть на цьому гексі", "+3 Attack and +15% damage while standing on this hex"),
 				"color": Color(1.0, 0.44, 0.16, 1.0)
 			}
 		"bastion":
 			return {
-				"name": "🛡️ Руна Бастіону",
-				"short": "🛡️+4З",
-				"desc": "+4 Захисту та -15% вхідного урону, поки загін стоїть на цьому гексі",
+				"name": Loc.tr_pair("🛡️ Руна Бастіону", "🛡️ Rune of Bastion"),
+				"short": Loc.tr_pair("🛡️+4З", "🛡️+4D"),
+				"desc": Loc.tr_pair("+4 Захисту та -15% вхідного урону, поки загін стоїть на цьому гексі", "+4 Defense and -15% damage taken while standing on this hex"),
 				"color": Color(0.32, 0.82, 1.0, 1.0)
 			}
 		"mana":
 			return {
-				"name": "✨ Руна Мани",
+				"name": Loc.tr_pair("✨ Руна Мани", "✨ Rune of Mana"),
 				"short": "✨+20%",
-				"desc": "+20% опір магії та +10 мани герою щораунду",
+				"desc": Loc.tr_pair("+20% опір магії та +10 мани герою щораунду", "+20% Magic Resistance and +10 Hero Mana each round"),
 				"color": Color(0.76, 0.42, 1.0, 1.0)
 			}
 		_:

@@ -83,6 +83,9 @@ var p1_ranged_hits: int = 0
 var p1_spells_cast: int = 0
 var p1_rune_rounds: int = 0
 var _last_daily_share_text: String = ""
+var _last_end_rew: Dictionary = {}
+var _last_end_hero_id: String = ""
+var _pending_end_xp_bars: Array = []
 var battle_start_msec: int = 0
 var side_damage_dealt: Array[int] = [0, 0]
 var side_healing_done: Array[int] = [0, 0]
@@ -124,6 +127,7 @@ var _pending_attack: Dictionary = {}
 ## Touch melee aiming: tap an enemy -> yellow hexes show where you can strike from;
 ## tap one to pick the angle, tap the enemy again (or ✅) to strike. On by default on phones.
 var touch_aim_mode: bool = false
+var _pending_aoe_cell: Vector2i = Vector2i(-1, -1)
 
 # Battle save (Android): a snapshot is written at the start of every turn.
 var _resumed_from_save: bool = false
@@ -140,6 +144,7 @@ func _ready() -> void:
 		status_label.text = "Помилка завантаження data/game_data.json"
 		return
 
+	_install_arena_vignette()
 	if _is_touch_device():
 		# No keyboard on phones: drop hotkey hints from button labels.
 		$HUD/BottomBar/BtnWait.text = "⏳ Чекати"
@@ -178,12 +183,12 @@ func _ready() -> void:
 	pause_vol_slider.value_changed.connect(func(val: float) -> void:
 		SoundFX.set_master_volume(val / 100.0)
 		var ic: String = "🔇" if val <= 1.0 else "🔊"
-		pause_vol_label.text = "%s Ефекти: %d%%" % [ic, int(round(val))]
+		pause_vol_label.text = Loc.tr_pair("%s Ефекти: %d%%", "%s SFX: %d%%") % [ic, int(round(val))]
 	)
 	pause_music_slider.value_changed.connect(func(val: float) -> void:
 		SoundFX.set_music_volume(val / 100.0)
 		var ic: String = "🔇" if val <= 1.0 else "🎵"
-		pause_music_label.text = "%s Музика: %d%%" % [ic, int(round(val))]
+		pause_music_label.text = Loc.tr_pair("%s Музика: %d%%", "%s Music: %d%%") % [ic, int(round(val))]
 	)
 	btn_copy_build.pressed.connect(_on_copy_my_build_code)
 	SoundFX.ensure_ambient_music(self)
@@ -216,6 +221,8 @@ func _ready() -> void:
 	confirm_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 	_setup_top_bar()
+	_install_arena_vignette()
+	_apply_hud_locale()
 	if _is_touch_device():
 		_enlarge_hud_for_phone()
 	_apply_mobile_safe_area()
@@ -228,6 +235,54 @@ func _ready() -> void:
 			(hud_child as Control).theme = ui_theme
 
 	_start_battle()
+
+
+func _apply_hud_locale() -> void:
+	var b_wait: Button = get_node_or_null("HUD/BottomBar/BtnWait") as Button
+	if b_wait != null:
+		b_wait.text = Loc.t("battle_wait")
+	var b_def: Button = get_node_or_null("HUD/BottomBar/BtnDefend") as Button
+	if b_def != null:
+		b_def.text = Loc.t("battle_defend")
+	btn_auto.text = Loc.t("battle_auto")
+	var b_menu: Button = get_node_or_null("HUD/BottomBar/BtnMenu") as Button
+	if b_menu != null:
+		b_menu.text = Loc.t("battle_menu")
+	btn_start_battle.text = Loc.t("battle_start")
+	btn_confirm_attack.text = Loc.t("battle_attack_confirm")
+	btn_rematch.text = Loc.t("battle_rematch")
+	btn_new_draft.text = Loc.tr_pair("🗺️ На карту Походу", "🗺️ Back to Run Map") if MatchState.mode == "run" else Loc.t("battle_new_draft")
+	btn_end_feedback.text = Loc.t("battle_feedback")
+	btn_end_menu.text = Loc.t("battle_main_menu")
+	btn_pause_resume.text = Loc.t("battle_resume")
+	btn_pause_restart.text = Loc.t("battle_restart")
+	btn_pause_feedback.text = Loc.t("battle_feedback")
+	btn_pause_exit.text = Loc.t("battle_exit_menu")
+	btn_fb_shot.text = Loc.t("fb_screenshot")
+	btn_fb_save.text = Loc.t("fb_save_copy")
+	btn_fb_close.text = Loc.t("fb_close")
+	if fb_text != null:
+		fb_text.placeholder_text = Loc.t("fb_placeholder")
+	if deploy_label != null:
+		deploy_label.text = Loc.t("battle_deploy_hint")
+	var pause_title: Label = get_node_or_null("HUD/PauseOverlay/Center/Card/VBox/Title") as Label
+	if pause_title != null:
+		pause_title.text = Loc.t("battle_pause_title")
+	var pause_hk: Label = get_node_or_null("HUD/PauseOverlay/Center/Card/VBox/HotkeysHint") as Label
+	if pause_hk != null:
+		pause_hk.text = Loc.t("battle_pause_hotkeys")
+	var fb_title: Label = get_node_or_null("HUD/FeedbackOverlay/Center/Card/VBox/Title") as Label
+	if fb_title != null:
+		fb_title.text = Loc.t("fb_title")
+	if insp_title != null:
+		insp_title.text = Loc.t("battle_inspector")
+	if pause_vol_label != null:
+		pause_vol_label.text = Loc.tr_pair("🔊 Ефекти: %d%%", "🔊 SFX: %d%%") % int(round(SoundFX.master_volume * 100.0))
+	if pause_music_label != null:
+		pause_music_label.text = Loc.tr_pair("🎵 Музика: %d%%", "🎵 Music: %d%%") % int(round(SoundFX.music_volume * 100.0))
+	if confirm_bar != null:
+		confirm_bar.offset_top -= 14.0
+		confirm_bar.offset_bottom -= 14.0
 
 
 func _apply_mobile_safe_area() -> void:
@@ -327,6 +382,9 @@ func _camera_bounds() -> Rect2:
 
 ## Keeps the camera over the battlefield: a finger drag can no longer fly off the map.
 func _clamp_camera() -> void:
+	if camera.zoom.x <= 1.05 and camera.zoom.y <= 1.05:
+		camera.position = Vector2(0, 8)
+		return
 	var b: Rect2 = _camera_bounds()
 	# Zoomed in: the view stays inside the area. Zoomed out: the whole area stays inside the view.
 	var half_view: Vector2 = get_viewport_rect().size * 0.5 / camera.zoom
@@ -438,12 +496,15 @@ func _cancel_pending_spell() -> void:
 	if pending_spell == "":
 		return
 	pending_spell = ""
+	_pending_aoe_cell = Vector2i(-1, -1)
 	board.aoe_preview.clear()
 	board.spell_targets.clear()
 	confirm_bar.visible = false
+	btn_confirm_attack.visible = false
+	btn_confirm_attack.text = Loc.t("battle_attack_confirm")
 	btn_cancel_attack.visible = false
 	_refresh_highlights()
-	_set_log("Каст скасовано.")
+	_set_log(Loc.tr_pair("Каст скасовано.", "Spell cancelled."))
 
 
 var _hero_idle_t: float = 0.0
@@ -834,6 +895,7 @@ func _start_battle() -> void:
 	if _resumed_from_save:
 		sc_id = str(resume.get("scenario_id", sc_id))
 	active_scenario_id = sc_id
+	SoundFX.play_music_theme(self, active_scenario_id)
 	var scenario: Dictionary = ArenaScenarios.get_scenario(sc_id)
 	if arena_bg:
 		var bg_path: String = str(scenario.get("bg_path", "res://assets/environments/forest_ruins_arena.png"))
@@ -1001,7 +1063,7 @@ func _enter_deploy_phase(side: int) -> void:
 		if side == 0:
 			Hints.show_once(self, "tactics")
 	btn_start_battle.text = "✅ Готово → Г2" if (MatchState.mode == "hotseat" and side == 0) else "⚔️ Почати бій!"
-	status_label.text = "Арена 11×9 | ФАЗА РОЗСТАНОВКИ: %s (колонки %d–%d)" % [p_label, min_col + 1, max_col + 1]
+	status_label.text = Loc.tr_pair("Арена 11×9 | ФАЗА РОЗСТАНОВКИ: %s (колонки %d–%d)", "Arena 11×9 | DEPLOYMENT: %s (columns %d–%d)") % [p_label, min_col + 1, max_col + 1]
 	_set_log("🛡️ Клікни по своєму стеку, потім по жовтому гексу (або іншому стеку, щоб поміняти місцями).")
 
 
@@ -1183,6 +1245,7 @@ func _spawn_hero_node(hero_id: String, display_name: String, side: int, pos: Vec
 		spr.scale = Vector2(base_s, base_s)
 		spr.offset = Vector2(0, -float(idle_tex.get_height()) * 0.45)
 		spr.position = Vector2(0, 44.0)
+		spr.modulate = Color(1.12, 1.10, 1.08, 1.0)
 		if side == 1:
 			spr.flip_h = true
 		h.add_child(spr)
@@ -1298,6 +1361,74 @@ func _animate_hero_cast(hero_node: Node2D, aura_color: Color) -> void:
 		spr.texture = hero_node.get_meta("idle_tex") as Texture2D
 
 
+## Hero reaction on stack kill: cheer (raised arm/staff + golden sparks) or grief (slump + head shake).
+func _animate_hero_reaction(side_i: int, cheer: bool) -> void:
+	if not UIFx.enabled(get_tree()):
+		return
+	var hero_node: Node2D = hero_left if side_i == 0 else hero_right
+	if hero_node == null or not is_instance_valid(hero_node) or bool(hero_node.get_meta("reacting", false)):
+		return
+	hero_node.set_meta("reacting", true)
+	var spr: Sprite2D = (hero_node.get_meta("hero_spr") as Sprite2D) if hero_node.has_meta("hero_spr") else null
+	var orig_p: Vector2 = hero_node.position
+	var orig_s: Vector2 = hero_node.scale
+	var orig_m: Color = hero_node.modulate
+	var sp: float = UnitNode.anim_speed
+	if cheer:
+		if spr != null and hero_node.has_meta("cast_tex"):
+			spr.texture = hero_node.get_meta("cast_tex") as Texture2D
+		var p: CPUParticles2D = CPUParticles2D.new()
+		p.position = Vector2(0, -32)
+		p.emitting = true
+		p.one_shot = true
+		p.explosiveness = 0.85
+		p.amount = 18
+		p.lifetime = 0.55
+		p.direction = Vector2(0, -1)
+		p.spread = 65.0
+		p.initial_velocity_min = 45.0
+		p.initial_velocity_max = 110.0
+		p.scale_amount_min = 3.5
+		p.scale_amount_max = 6.5
+		p.color = Color(1.0, 0.88, 0.34, 0.95)
+		hero_node.add_child(p)
+		get_tree().create_timer(0.75).timeout.connect(func() -> void:
+			if is_instance_valid(p):
+				p.queue_free()
+		)
+		var tw: Tween = create_tween()
+		tw.set_parallel(true)
+		tw.tween_property(hero_node, "position:y", orig_p.y - 16.0, 0.16 / sp).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		tw.tween_property(hero_node, "scale", Vector2(orig_s.x * 1.05, orig_s.y * 1.14), 0.16 / sp).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		tw.tween_property(hero_node, "modulate", Color(1.24, 1.18, 1.0, 1.0), 0.16 / sp)
+		tw.chain().tween_interval(0.24 / sp)
+		tw.chain().tween_property(hero_node, "position:y", orig_p.y, 0.22 / sp).set_trans(Tween.TRANS_BOUNCE).set_ease(Tween.EASE_OUT)
+		tw.parallel().tween_property(hero_node, "scale", orig_s, 0.22 / sp)
+		tw.parallel().tween_property(hero_node, "modulate", orig_m, 0.22 / sp)
+		tw.chain().tween_callback(func() -> void:
+			if is_instance_valid(hero_node):
+				if spr != null and is_instance_valid(spr) and hero_node.has_meta("idle_tex"):
+					spr.texture = hero_node.get_meta("idle_tex") as Texture2D
+				hero_node.set_meta("reacting", false)
+		)
+	else:
+		var twg: Tween = create_tween()
+		twg.set_parallel(true)
+		twg.tween_property(hero_node, "position:y", orig_p.y + 8.0, 0.16 / sp).set_trans(Tween.TRANS_SINE)
+		twg.tween_property(hero_node, "scale", Vector2(orig_s.x * 1.06, orig_s.y * 0.88), 0.16 / sp).set_trans(Tween.TRANS_SINE)
+		twg.tween_property(hero_node, "modulate", Color(0.86, 0.72, 0.72, 1.0), 0.16 / sp)
+		twg.chain().tween_property(hero_node, "position:x", orig_p.x - 6.0, 0.08 / sp)
+		twg.chain().tween_property(hero_node, "position:x", orig_p.x + 6.0, 0.09 / sp)
+		twg.chain().tween_property(hero_node, "position:x", orig_p.x, 0.08 / sp)
+		twg.chain().tween_property(hero_node, "position:y", orig_p.y, 0.24 / sp).set_trans(Tween.TRANS_SINE)
+		twg.parallel().tween_property(hero_node, "scale", orig_s, 0.24 / sp)
+		twg.parallel().tween_property(hero_node, "modulate", orig_m, 0.24 / sp)
+		twg.chain().tween_callback(func() -> void:
+			if is_instance_valid(hero_node):
+				hero_node.set_meta("reacting", false)
+		)
+
+
 func _spawn_ruin_prop(cell: Vector2i, prop_idx: int = 0, kind: String = "") -> void:
 	var prop: Node2D = Node2D.new()
 	prop.position = HexMath.hex_to_iso(cell, board.hex_radius)
@@ -1375,11 +1506,12 @@ const MAX_ROUNDS: int = 50
 func _start_new_round(is_first: bool) -> void:
 	if not is_first:
 		round_num += 1
+		SoundFX.play(self, "round_horn", -2.5, 0.03)
 		if round_num > MAX_ROUNDS:
 			winner = 2 # Draw / Stalemate cap
 			round_num = MAX_ROUNDS
 			active_unit = null
-			status_label.text = "⚖️ НІЧИЯ! Досягнуто ліміт %d раундів." % MAX_ROUNDS
+			status_label.text = Loc.tr_pair("⚖️ НІЧИЯ! Досягнуто ліміт %d раундів.", "⚖️ DRAW! Reached %d-round limit.") % MAX_ROUNDS
 			# Same path as win/loss so the draw is recorded in stats, quests, Glory and replay (report N6).
 			_show_end_overlay(2)
 			return
@@ -1391,6 +1523,7 @@ func _start_new_round(is_first: bool) -> void:
 		u.acted = false
 		u.waited = false
 		u.defending = false
+		u.overwatch_ready = false
 		u.sync_defend_badge()
 		u.retaliated_this_round = false
 		u.morale_used_this_round = false
@@ -1542,7 +1675,7 @@ func _check_winner() -> bool:
 		board.active_cell = Vector2i(-1, -1)
 		board.active_tail = Vector2i(-1, -1)
 		board.queue_redraw()
-		status_label.text = "🏆 ПЕРЕМОГА %s! (Раунд %d)" % [hero_names[0], round_num]
+		status_label.text = Loc.tr_pair("🏆 ПЕРЕМОГА %s! (Раунд %d)", "🏆 VICTORY — %s! (Round %d)") % [hero_names[0], round_num]
 		_show_end_overlay(0)
 		return true
 	if p1_alive == 0:
@@ -1555,7 +1688,7 @@ func _check_winner() -> bool:
 		board.active_tail = Vector2i(-1, -1)
 		board.queue_redraw()
 		var win_txt: String = hero_names[1] if MatchState.mode == "hotseat" else "ШІ (" + hero_names[1] + ")"
-		status_label.text = "💀 ПЕРЕМОГА %s (Раунд %d)" % [win_txt, round_num]
+		status_label.text = Loc.tr_pair("💀 ПЕРЕМОГА %s (Раунд %d)", "💀 VICTORY: %s (Round %d)") % [win_txt, round_num]
 		_show_end_overlay(1)
 		return true
 	return false
@@ -1582,19 +1715,19 @@ func _show_end_overlay(win_side: int) -> void:
 				p2_units += u.count
 	var is_draw: bool = win_side == 2
 	if is_draw:
-		end_title.text = "⚖️ НІЧИЯ (Ліміт раундів)"
+		end_title.text = Loc.tr_pair("⚖️ НІЧИЯ (Ліміт раундів)", "⚖️ DRAW (Round Limit)")
 		end_title.add_theme_color_override("font_color", Color(0.92, 0.86, 0.66))
 	elif win_side == 0:
 		SoundFX.play(self, "victory", -3.0, 0.0)
 		if MatchState.mode == "tutorial":
 			MatchState.mark_tutorial_completed()
-			end_title.text = "🎓 НАВЧАННЯ ПРОЙДЕНО!"
+			end_title.text = Loc.tr_pair("🎓 НАВЧАННЯ ПРОЙДЕНО!", "🎓 TUTORIAL COMPLETE!")
 		else:
-			end_title.text = "🏆 ПЕРЕМОГА — %s!" % hero_names[0]
+			end_title.text = Loc.tr_pair("🏆 ПЕРЕМОГА — %s!", "🏆 VICTORY — %s!") % hero_names[0]
 		end_title.add_theme_color_override("font_color", Color(1.0, 0.92, 0.45))
 	else:
 		var lbl: String = hero_names[1] if MatchState.mode == "hotseat" else "ШІ (" + hero_names[1] + ")"
-		end_title.text = "💀 ПОРАЗКА — %s" % lbl
+		end_title.text = Loc.tr_pair("💀 ПОРАЗКА — %s", "💀 DEFEAT — %s") % lbl
 		end_title.add_theme_color_override("font_color", Color(1.0, 0.45, 0.45))
 	var elapsed_sec: int = maxi(1, int((Time.get_ticks_msec() - battle_start_msec) / 1000))
 	var mins: int = int(elapsed_sec / 60)
@@ -1631,6 +1764,14 @@ func _show_end_overlay(win_side: int) -> void:
 		var rew: Dictionary = ProgressionSystem.record_battle_result(
 			win_side == 0, p1_hid, round_num, p1_stacks, telem, MatchState.daily_challenge
 		)
+		Telemetry.track(self, "battle_finish", {
+			"mode": MatchState.mode,
+			"won": win_side == 0,
+			"rounds": round_num,
+			"hero": p1_hid
+		})
+		_last_end_rew = rew
+		_last_end_hero_id = p1_hid
 		var lvl_up_s: String = ("  ⬆️ РІВЕНЬ СЛАВИ %d!" % int(rew["new_glory_lvl"])) if int(rew["new_glory_lvl"]) > int(rew["prev_glory_lvl"]) else ""
 		var m_up_s: String = ("  👑 МАЙСТЕРНІСТЬ Рв.%d!" % int(rew["new_mastery_lvl"])) if int(rew["new_mastery_lvl"]) > int(rew["prev_mastery_lvl"]) else ""
 		reward_block += "\n🏅 Шлях слави: +%d Слави%s  •  Досвід героя: +%d XP%s" % [
@@ -1640,19 +1781,10 @@ func _show_end_overlay(win_side: int) -> void:
 		for lv in range(int(rew["prev_glory_lvl"]) + 1, int(rew["new_glory_lvl"]) + 1):
 			opened_now.append_array(ProgressionSystem.unlocks_at_level(lv, loader))
 		if not opened_now.is_empty():
-			reward_block += "\n🔓 Відкрито для нагород Походу: " + ", ".join(opened_now)
-		var glory_val: String = "+%d" % int(rew["glory_gain"])
-		if int(rew["new_glory_lvl"]) > int(rew["prev_glory_lvl"]):
-			glory_val += " · рівень %d!" % int(rew["new_glory_lvl"])
-		_end_rows.append(["Слава", glory_val])
-		var hero_val: String = "+%d" % int(rew["hero_xp_gain"])
-		if int(rew["new_mastery_lvl"]) > int(rew["prev_mastery_lvl"]):
-			hero_val += " · майстерність %d!" % int(rew["new_mastery_lvl"])
-		_end_rows.append(["Досвід героя", hero_val])
-		if not opened_now.is_empty():
-			_end_rows.append(["", "Відкрито для нагород Походу: " + ", ".join(opened_now)])
+			reward_block += "\n🔓 Відкрито: " + ", ".join(opened_now)
+			_end_rows.append(["🔓 Відкрито", ", ".join(opened_now)])
 		for q_v in (rew.get("completed_quests", []) as Array):
-			_end_rows.append(["", "Завдання виконано: " + str(q_v)])
+			_end_rows.append(["✅ Завдання", str(q_v)])
 		var cq: Array = rew.get("completed_quests", [])
 		if not cq.is_empty():
 			reward_block += "\n✅ Завдання: " + ", ".join(cq)
@@ -1680,11 +1812,11 @@ func _show_end_overlay(win_side: int) -> void:
 	turn_order_bg.visible = false
 	spell_bar.visible = false
 	$HUD/MiniLogBg.visible = false
-	btn_copy_build.visible = (MatchState.mode != "tutorial") and (not side_builds[0].is_empty() or _last_daily_share_text != "")
-	btn_copy_build.text = "📅 Скопіювати результат Денного виклику" if _last_daily_share_text != "" else "📋 Скопіювати код моєї армії (для друга)"
+	btn_copy_build.visible = (_last_daily_share_text != "")
+	btn_copy_build.text = "📅 Скопіювати результат Денного виклику"
 	btn_new_draft.visible = (MatchState.mode != "tutorial")
 	var is_run: bool = MatchState.mode == "run"
-	btn_new_draft.text = "🗺️ До мапи Походу" if is_run else "🎲 Новий Драфт"
+	btn_new_draft.text = Loc.tr_pair("🗺️ До мапи Походу", "🗺️ To Run Map") if is_run else Loc.t("battle_new_draft")
 	btn_rematch.visible = not is_run # no retries inside a run: losses must matter
 	if is_run:
 		btn_copy_build.visible = false
@@ -1696,6 +1828,7 @@ func _show_end_overlay(win_side: int) -> void:
 		if not is_inside_tree():
 			return
 	UIFx.show_overlay(end_overlay)
+	_play_end_xp_bar_anims()
 	var sheet_node: Node = end_title.get_parent().get_node_or_null("EndSheet")
 	if sheet_node != null:
 		UIFx.stagger_in(sheet_node.get_children(), 0.08)
@@ -1811,7 +1944,7 @@ func _update_spell_buttons() -> void:
 	var cur_mana: int = side_mana[s]
 	var cur_max: int = side_max_mana[s]
 	var casted: bool = side_cast_this_round[s]
-	mana_label.text = "💧 Мана: %d/%d %s" % [cur_mana, cur_max, "• Каст: ❌" if casted else "• Каст: ✅"]
+	mana_label.text = Loc.tr_pair("💧 Мана: %d/%d %s", "💧 Mana: %d/%d %s") % [cur_mana, cur_max, Loc.tr_pair("• Каст: ❌", "• Cast: ❌") if casted else Loc.tr_pair("• Каст: ✅", "• Cast: ✅")]
 	var can_cast: bool = (not is_busy) and winner == -1 and _is_human_turn() and not casted
 	for sid_v in _spell_buttons.keys():
 		var sid: String = str(sid_v)
@@ -1875,7 +2008,7 @@ func _select_spell(spell_id: String) -> void:
 					board.spell_targets[hc] = true
 	board.queue_redraw()
 	confirm_label.text = "%s %s (%d мани): обери підсвічену ціль!" % [str(sp.get("icon", "🔮")), str(sp.get("name", "")), cost]
-	btn_cancel_attack.text = "✕ Скасувати"
+	btn_cancel_attack.text = Loc.tr_pair("✕ Скасувати", "✕ Cancel")
 	btn_cancel_attack.visible = true
 	confirm_bar.visible = true
 	_set_log("%s %s (%d мани): %s" % [str(sp.get("icon", "🔮")), str(sp.get("name", "")), cost, str(sp.get("desc", "Оберіть ціль"))])
@@ -1935,8 +2068,8 @@ func _refresh_highlights() -> void:
 				board.attackable[oc] = mode
 
 	board.queue_redraw()
-	var owner_txt: String = "🟡 ХІД Г1" if active_unit.side == 0 else ("🔴 ХІД Г2" if MatchState.mode == "hotseat" else "🔴 ХІД ШІ...")
-	status_label.text = "Раунд %d | %s: %s (×%d) • HP %d/%d • Швидкість %d" % [
+	var owner_txt: String = Loc.tr_pair("🟡 ХІД Г1", "🟡 P1 TURN") if active_unit.side == 0 else (Loc.tr_pair("🔴 ХІД Г2", "🔴 P2 TURN") if MatchState.mode == "hotseat" else Loc.tr_pair("🔴 ХІД ШІ...", "🔴 AI TURN..."))
+	status_label.text = Loc.tr_pair("Раунд %d | %s: %s (×%d) • HP %d/%d • Швидкість %d", "Round %d | %s: %s (×%d) • HP %d/%d • Speed %d") % [
 		round_num,
 		owner_txt,
 		str(active_unit.def.get("name", "")),
@@ -2071,6 +2204,8 @@ func _record_combat_damage(attacker_side: int, source_name: String, dmg: int, ki
 	side_damage_dealt[attacker_side] += dmg
 	if destroyed_stack:
 		side_stacks_killed[attacker_side] += 1
+		_animate_hero_reaction(attacker_side, true)
+		_animate_hero_reaction(1 - attacker_side, false)
 	var key: String = "%d|%s" % [attacker_side, source_name]
 	if not unit_damage_map.has(key):
 		unit_damage_map[key] = { "name": source_name, "side": attacker_side, "dmg": 0, "kills": 0 }
@@ -2217,9 +2352,21 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif _touch_points.size() == 1 and de.relative.length() > 3.5:
 			_long_press_active = false
 			_hide_inspector()
-			camera.position -= de.relative / camera.zoom
-			_clamp_camera()
-			_touch_dragged = true
+			# If aiming an AoE spell on touch, sliding 1 finger moves the 7-hex blast preview live!
+			if pending_spell != "":
+				var sp_drag: Dictionary = loader.get_spell(pending_spell)
+				if str(sp_drag.get("target", "")) == "hex_aoe":
+					var drag_world: Vector2 = get_canvas_transform().affine_inverse() * de.position
+					var drag_cell: Vector2i = HexMath.iso_to_hex(board.to_local(drag_world), board.hex_radius)
+					if HexMath.in_bounds(drag_cell) and drag_cell != _pending_aoe_cell:
+						_preview_touch_aoe(drag_cell)
+					_touch_dragged = true
+					return
+			# Only pan the camera when zoomed in (> 1.06x); at default zoom the full arena stays rock-steady.
+			if camera.zoom.x > 1.06:
+				camera.position -= de.relative / camera.zoom
+				_clamp_camera()
+				_touch_dragged = true
 		return
 
 	if event is InputEventMouseButton:
@@ -2301,6 +2448,7 @@ func _unhandled_input(event: InputEvent) -> void:
 						board.attack_arrow_from = move_cell
 						board.attack_arrow_to = h
 						board.attack_arrow_ranged = is_ranged
+						_update_attack_tactical_preview(active_unit, hovered_enemy, move_cell, is_ranged)
 						var est: Dictionary = CombatRules.estimate_attack(active_unit.to_rule_state(), _cover_state(hovered_enemy), is_ranged)
 						var mode_lbl: String = ("🏹 Постріл (50% дальн.)" if bool(est.get("is_half_range", false)) else "🏹 Постріл (100%)") if is_ranged else ("⚔️ Удар впритул" if move_cell == active_unit.cell else "⚔️ Ближня атака")
 						var ret_s: String = " • ↩️ Буде відповідь!" if bool(est.get("retaliates", false)) else " • ✅ Без відповіді"
@@ -2421,6 +2569,19 @@ func _handle_board_click_at_world(world_pos: Vector2) -> void:
 		return
 
 	if pending_spell != "":
+		var sp_tap: Dictionary = loader.get_spell(pending_spell)
+		if touch_aim_mode and str(sp_tap.get("target", "")) == "hex_aoe":
+			if cell == _pending_aoe_cell:
+				_pending_aoe_cell = Vector2i(-1, -1)
+				btn_confirm_attack.visible = false
+				btn_confirm_attack.text = Loc.t("battle_attack_confirm")
+				await _cast_pending_spell(cell)
+			else:
+				_preview_touch_aoe(cell)
+			return
+		_pending_aoe_cell = Vector2i(-1, -1)
+		btn_confirm_attack.visible = false
+		btn_confirm_attack.text = Loc.t("battle_attack_confirm")
 		await _cast_pending_spell(cell)
 		return
 
@@ -2475,12 +2636,17 @@ func _refresh_touch_aim_preview() -> void:
 	board.attack_arrow_from = move_cell
 	board.attack_arrow_to = target.cell
 	board.attack_arrow_ranged = false
+	_update_attack_tactical_preview(active_unit, target, move_cell, false)
 	var est: Dictionary = CombatRules.estimate_attack(active_unit.to_rule_state(), target.to_rule_state(), false)
-	var ret_s: String = " • ↩️ відповідь" if bool(est.get("retaliates", false)) else " • ✅ без відповіді"
-	confirm_label.text = "⚔️ %s: %d–%d ур.%s\nТоркнись жовтого гекса — звідки бити. Ще раз по ворогу — удар." % [
+	var ret_s: String = Loc.tr_pair(" • ↩️ відповідь", " • ↩️ retaliates") if bool(est.get("retaliates", false)) else Loc.tr_pair(" • ✅ без відповіді", " • ✅ no retaliation")
+	confirm_label.text = Loc.tr_pair(
+		"⚔️ %s: %d–%d ур.%s\nТоркнись жовтого гекса — звідки бити. Ще раз по ворогу — удар.",
+		"⚔️ %s: %d–%d dmg%s\nTap a yellow hex to choose attack tile, or tap enemy again to strike."
+	) % [
 		str(target.def.get("name", "")), int(est["min_dmg"]), int(est["max_dmg"]), ret_s
 	]
 	confirm_bar.visible = true
+	btn_confirm_attack.text = Loc.t("battle_attack_confirm")
 	btn_confirm_attack.visible = true
 	btn_cancel_attack.visible = true
 	board.queue_redraw()
@@ -2578,8 +2744,50 @@ func _handle_deploy_click_at_world(world_pos: Vector2) -> void:
 	board.queue_redraw()
 
 
+func _preview_touch_aoe(center_cell: Vector2i) -> void:
+	_pending_aoe_cell = center_cell
+	board.aoe_preview.clear()
+	board.aoe_preview[center_cell] = true
+	for n in HexMath.get_neighbors(center_cell):
+		board.aoe_preview[n] = true
+	var sp: Dictionary = loader.get_spell(pending_spell)
+	var caster_side: int = active_unit.side if active_unit != null else 0
+	var foes: int = 0
+	var allies: int = 0
+	var seen: Dictionary = {}
+	for c in board.aoe_preview.keys():
+		var u: UnitNode = _get_unit_at(c as Vector2i)
+		if u != null and u.count > 0 and not seen.has(u):
+			seen[u] = true
+			if u.side == caster_side:
+				allies += 1
+			else:
+				foes += 1
+	var hit_info: String = Loc.tr_pair("Ворогів: %d", "Enemies: %d") % foes
+	if allies > 0:
+		hit_info += Loc.tr_pair(" • ⚠️ Своїх: %d", " • ⚠️ Allies: %d") % allies
+	confirm_label.text = "%s %s (%d %s) • %s" % [
+		str(sp.get("icon", "🔥")), str(sp.get("name", "")),
+		board.aoe_preview.size(), Loc.tr_pair("гексів", "hexes"), hit_info
+	]
+	btn_confirm_attack.text = Loc.tr_pair("✅ Каст!", "✅ Cast!")
+	btn_confirm_attack.visible = true
+	btn_cancel_attack.visible = true
+	confirm_bar.visible = true
+	board.queue_redraw()
+
+
 func _on_confirm_attack_pressed() -> void:
-	if is_busy or winner != -1 or not _is_human_turn() or _pending_attack.is_empty():
+	if is_busy or winner != -1 or not _is_human_turn():
+		return
+	if pending_spell != "" and _pending_aoe_cell != Vector2i(-1, -1):
+		var c: Vector2i = _pending_aoe_cell
+		_pending_aoe_cell = Vector2i(-1, -1)
+		btn_confirm_attack.visible = false
+		btn_confirm_attack.text = Loc.t("battle_attack_confirm")
+		await _cast_pending_spell(c)
+		return
+	if _pending_attack.is_empty():
 		return
 	var target: UnitNode = _pending_attack["target"] as UnitNode
 	var move_cell: Vector2i = _pending_attack["move_cell"] as Vector2i
@@ -2614,16 +2822,20 @@ func _compute_spell_power_value(sp: Dictionary, caster_side: int) -> int:
 	return maxi(1, int(round(raw * (1.0 + float(pct) / 100.0))))
 
 
-func _apply_spell_damage_to_unit(u: UnitNode, raw_dmg: int, col: Color) -> Dictionary:
+func _apply_spell_damage_to_unit(u: UnitNode, raw_dmg: int, col: Color, spell_school: String = "") -> Dictionary:
 	var resist: int = u.get_effective_magic_resist()
-	var dmg: int = maxi(1, int(round(float(raw_dmg) * (1.0 - float(resist) / 100.0))))
+	var t_mult: float = CombatRules.terrain_spell_multiplier(spell_school, _unit_terrains(u))
+	var dmg: int = maxi(1, int(round(float(raw_dmg) * t_mult * (1.0 - float(resist) / 100.0))))
 	u.blind_turns = 0
 	var res: Dictionary = u.apply_damage(dmg)
 	var killed: int = int(res["killed"])
 	var destroyed: bool = bool(res["destroyed"])
 	var caster_s: int = active_unit.side if active_unit != null else (1 - u.side)
 	_record_combat_damage(caster_s, "🔮 " + hero_names[caster_s], dmg, killed, destroyed)
-	var tag: String = "-%d%s" % [dmg, " (☠%d)" % killed if killed > 0 else ""]
+	var combo_s: String = ""
+	if t_mult > 1.0:
+		combo_s = " ⚡+25%" if spell_school == "air" else " 🔥+25%"
+	var tag: String = "-%d%s%s" % [dmg, combo_s, " (☠%d)" % killed if killed > 0 else ""]
 	u.animate_hit_flash(tag, col)
 	return { "dmg": dmg, "killed": killed }
 
@@ -2734,7 +2946,7 @@ func _cast_pending_spell(cell: Vector2i) -> void:
 			var ox: float = 34.0 if caster_side == 0 else -34.0
 			await _animate_projectile(caster_hero.position + Vector2(ox, -16), target.position, col)
 		_shake_camera(9.0 if spell_id == "implosion" else 7.0)
-		var sp_res: Dictionary = _apply_spell_damage_to_unit(target, power, col)
+		var sp_res: Dictionary = _apply_spell_damage_to_unit(target, power, col, str(sp.get("school", "")))
 		await get_tree().create_timer(0.35).timeout
 		_set_log("%s %s → %s (%s): %d урону (вбито %d)!" % [sp_icon, caster_name, str(target.def.get("name", "")), sp_name, int(sp_res["dmg"]), int(sp_res["killed"])])
 
@@ -2761,7 +2973,7 @@ func _cast_pending_spell(cell: Vector2i) -> void:
 			var u: UnitNode = _get_unit_at(h)
 			if u != null and not aoe_hit.has(u):
 				aoe_hit.append(u)
-				var r_aoe: Dictionary = _apply_spell_damage_to_unit(u, power, col)
+				var r_aoe: Dictionary = _apply_spell_damage_to_unit(u, power, col, str(sp.get("school", "")))
 				tot_dmg += int(r_aoe["dmg"])
 				tot_kills += int(r_aoe["killed"])
 				hits += 1
@@ -2779,7 +2991,7 @@ func _cast_pending_spell(cell: Vector2i) -> void:
 			if cur_target == null:
 				break
 			_spawn_lightning_vfx(cur_target.position)
-			var r_ch: Dictionary = _apply_spell_damage_to_unit(cur_target, cur_dmg, col)
+			var r_ch: Dictionary = _apply_spell_damage_to_unit(cur_target, cur_dmg, col, str(sp.get("school", "")))
 			tot_dmg += int(r_ch["dmg"])
 			tot_kills += int(r_ch["killed"])
 			hit_list.append(cur_target)
@@ -2809,7 +3021,7 @@ func _cast_pending_spell(cell: Vector2i) -> void:
 			if sp_type == "enemy_global_damage" and u.side == caster_side:
 				continue
 			_spawn_fireball_vfx(u.position, col)
-			var r_gl: Dictionary = _apply_spell_damage_to_unit(u, power, col)
+			var r_gl: Dictionary = _apply_spell_damage_to_unit(u, power, col, str(sp.get("school", "")))
 			tot_dmg += int(r_gl["dmg"])
 			tot_kills += int(r_gl["killed"])
 			hits += 1
@@ -2913,6 +3125,80 @@ func _spawn_slash_vfx(target_pos: Vector2, from_left: bool) -> void:
 	tw.set_parallel(true)
 	tw.tween_property(arc, "modulate:a", 0.0, 0.22)
 	tw.tween_property(arc, "scale", Vector2(1.25, 1.25), 0.22)
+	tw.chain().tween_callback(arc.queue_free)
+
+
+## Sweeping 2-hex arcane/emerald breath stream for Ancient Fey Drake.
+func _spawn_dragon_breath_vfx(from_pos: Vector2, mid_pos: Vector2, end_pos: Vector2) -> void:
+	SoundFX.play(self, "fireball", -4.0)
+	var outer: Line2D = Line2D.new()
+	outer.z_index = 42
+	outer.width = 24.0
+	outer.default_color = Color(0.22, 0.92, 0.62, 0.82)
+	outer.begin_cap_mode = Line2D.LINE_CAP_ROUND
+	outer.end_cap_mode = Line2D.LINE_CAP_ROUND
+	outer.points = PackedVector2Array([from_pos + Vector2(0, -48), mid_pos + Vector2(0, -34), end_pos + Vector2(0, -28)])
+	add_child(outer)
+
+	var core: Line2D = Line2D.new()
+	core.z_index = 43
+	core.width = 10.0
+	core.default_color = Color(0.82, 1.0, 0.90, 0.95)
+	core.begin_cap_mode = Line2D.LINE_CAP_ROUND
+	core.end_cap_mode = Line2D.LINE_CAP_ROUND
+	core.points = outer.points
+	add_child(core)
+
+	var p: CPUParticles2D = CPUParticles2D.new()
+	p.z_index = 44
+	p.position = end_pos + Vector2(0, -26)
+	p.emitting = true
+	p.one_shot = true
+	p.explosiveness = 0.88
+	p.amount = 28
+	p.lifetime = 0.42
+	p.spread = 160.0
+	p.initial_velocity_min = 45.0
+	p.initial_velocity_max = 140.0
+	p.scale_amount_min = 4.0
+	p.scale_amount_max = 8.0
+	p.color = Color(0.35, 1.0, 0.72, 0.92)
+	add_child(p)
+
+	var dur: float = 0.36 / UnitNode.anim_speed
+	var tw: Tween = create_tween().set_parallel(true)
+	tw.tween_property(outer, "width", 40.0, dur).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
+	tw.tween_property(outer, "modulate:a", 0.0, dur)
+	tw.tween_property(core, "width", 2.0, dur)
+	tw.tween_property(core, "modulate:a", 0.0, dur)
+	tw.chain().tween_callback(func() -> void:
+		outer.queue_free()
+		core.queue_free()
+	)
+	get_tree().create_timer(0.6).timeout.connect(p.queue_free)
+
+
+## Wide golden hammer shockwave arc for Mountain Titan Cleave.
+func _spawn_cleave_arc_vfx(center_pos: Vector2, from_left: bool) -> void:
+	var arc: Line2D = Line2D.new()
+	arc.z_index = 42
+	arc.position = center_pos + Vector2(0, -34)
+	arc.width = 12.0
+	arc.default_color = Color(1.0, 0.78, 0.28, 0.95)
+	arc.begin_cap_mode = Line2D.LINE_CAP_ROUND
+	arc.end_cap_mode = Line2D.LINE_CAP_ROUND
+	var pts: PackedVector2Array = PackedVector2Array()
+	var dir: float = 1.0 if from_left else -1.0
+	for i in range(13):
+		var t: float = float(i) / 12.0
+		var ang: float = lerpf(-1.35, 1.35, t)
+		pts.append(Vector2(cos(ang) * 62.0 * dir, sin(ang) * 44.0))
+	arc.points = pts
+	add_child(arc)
+	var dur: float = 0.28 / UnitNode.anim_speed
+	var tw: Tween = create_tween().set_parallel(true)
+	tw.tween_property(arc, "scale", Vector2(1.38, 1.38), dur).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
+	tw.tween_property(arc, "modulate:a", 0.0, dur)
 	tw.chain().tween_callback(arc.queue_free)
 
 
@@ -3144,6 +3430,54 @@ func _shake_camera(intensity: float = 6.0) -> void:
 	tw.tween_property(camera, "offset", orig, 0.06)
 
 
+## Soft dark-fantasy edge vignette framing the battlefield behind HUD controls.
+func _install_arena_vignette() -> void:
+	var hud: CanvasLayer = get_node_or_null("HUD") as CanvasLayer
+	if hud == null or hud.get_node_or_null("ArenaVignette") != null:
+		return
+	var g := Gradient.new()
+	g.offsets = PackedFloat32Array([0.0, 0.72, 1.0])
+	g.colors = PackedColorArray([Color(0, 0, 0, 0), Color(0.02, 0.015, 0.01, 0.03), Color(0.015, 0.01, 0.008, 0.18)])
+	var tex := GradientTexture2D.new()
+	tex.gradient = g
+	tex.fill = GradientTexture2D.FILL_RADIAL
+	tex.fill_from = Vector2(0.5, 0.5)
+	tex.fill_to = Vector2(1.0, 0.5)
+	tex.width = 256
+	tex.height = 256
+	var vig := TextureRect.new()
+	vig.name = "ArenaVignette"
+	vig.texture = tex
+	vig.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	vig.stretch_mode = TextureRect.STRETCH_SCALE
+	vig.set_anchors_preset(Control.PRESET_FULL_RECT)
+	vig.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hud.add_child(vig)
+	hud.move_child(vig, 0)
+
+
+## Shows Dragon Breath 2nd hex, Titan Cleave arc, and Knockback landing/wall-slam on the board.
+func _update_attack_tactical_preview(attacker: UnitNode, defender: UnitNode, move_cell: Vector2i, is_ranged: bool) -> void:
+	board.breath_preview_cell = Vector2i(-1, -1)
+	board.cleave_preview_cells.clear()
+	board.knockback_preview_cell = Vector2i(-1, -1)
+	board.knockback_wall_slam = false
+	if is_ranged or attacker == null or defender == null:
+		return
+	var atk_cells: Array[Vector2i] = HexMath.footprint(move_cell, attacker.size, attacker.side)
+	var def_cells: Array[Vector2i] = defender.occupied_cells()
+	if bool(attacker.def.get("dragonBreath", false)):
+		board.breath_preview_cell = CombatRules.step_beyond_unit(atk_cells, def_cells)
+	if int(attacker.def.get("cleavePct", 0)) > 0:
+		board.cleave_preview_cells = CombatRules.cleave_arc_cells(atk_cells, def_cells)
+	if bool(attacker.def.get("knockback", false)):
+		var kb: Vector2i = CombatRules.knockback_head_cell(atk_cells, defender.cell, defender.size, defender.side, _get_blocked_cells(defender))
+		if kb != Vector2i(-1, -1):
+			board.knockback_preview_cell = kb
+		else:
+			board.knockback_wall_slam = true
+
+
 func _execute_move(unit: UnitNode, dest: Vector2i) -> void:
 	is_busy = true
 	_record_replay_action("move", { "side": unit.side, "unit": unit.unit_id, "from": [unit.cell.x, unit.cell.y], "to": [dest.x, dest.y] })
@@ -3151,6 +3485,7 @@ func _execute_move(unit: UnitNode, dest: Vector2i) -> void:
 	await unit.animate_walk_path(path, board.hex_radius)
 	_sync_unit_runes()
 	_apply_thorns(unit)
+	await _trigger_overwatch(unit)
 	unit.acted = true
 	if unit.side == 0:
 		_mark_tutorial_step("move")
@@ -3200,14 +3535,71 @@ func _apply_thorns(u: UnitNode) -> void:
 	_set_log("🌵 %s поранився об терни: -%d здоров'я%s." % [str(u.def.get("name", "")), dmg, (", загинуло %d" % killed) if killed > 0 else ""])
 
 
+## Terrain & hazard types under a unit's footprint (for terrain + magic combos).
+func _unit_terrains(u: UnitNode) -> Array[String]:
+	var out: Array[String] = []
+	if u == null:
+		return out
+	for oc in u.occupied_cells():
+		var t: String = str(board.terrain.get(oc, ""))
+		if t != "" and not out.has(t):
+			out.append(t)
+		var hz: String = str(board.hazards.get(oc, ""))
+		if hz != "" and not out.has(hz):
+			out.append(hz)
+	return out
+
+
+func _alive_rule_states() -> Array:
+	var out: Array = []
+	for u in units:
+		if u.count > 0:
+			out.append(u.to_rule_state())
+	return out
+
+
+## Ground melee units in Defend stance intercept the first enemy that moves adjacent (75% dmg, no retaliation).
+func _trigger_overwatch(mover: UnitNode) -> void:
+	if mover == null or mover.count <= 0:
+		return
+	for guard in units:
+		if guard.count <= 0 or guard.side == mover.side or not guard.overwatch_ready or guard.blind_turns > 0:
+			continue
+		if _unit_gap(guard, mover) != 1:
+			continue
+		guard.overwatch_ready = false
+		SoundFX.play(self, "melee", -3.0)
+		await guard.animate_attack_lunge(mover.position)
+		_spawn_slash_vfx(mover.position, guard.position.x < mover.position.x)
+		_shake_camera(5.0)
+		var ow_roll: Dictionary = _compute_damage(guard, mover, false, true)
+		var ow_dmg: int = maxi(1, int(round(float(ow_roll["dmg"]) * CombatRules.OVERWATCH_DMG_MULT)))
+		mover.hit_this_round = true
+		var ow_res: Dictionary = mover.apply_damage(ow_dmg)
+		var ow_killed: int = int(ow_res["killed"])
+		_record_combat_damage(guard.side, str(guard.def.get("name", "")), ow_dmg, ow_killed, bool(ow_res["destroyed"]))
+		if mover.count <= 0:
+			SoundFX.play(self, "death", -2.5)
+		await mover.animate_hit_flash("🛡️ -%d" % ow_dmg, Color(0.95, 0.80, 0.35))
+		_set_log("🛡️ Перехоплення! %s вдарив %s: %d урону (вбито %d)" % [
+			str(guard.def.get("name", "")), str(mover.def.get("name", "")), ow_dmg, ow_killed
+		])
+		if mover.count <= 0:
+			return
+
+
 func _compute_damage(attacker: UnitNode, defender: UnitNode, is_ranged: bool, is_retaliation: bool = false) -> Dictionary:
 	var min_d: int = int(attacker.def.get("minDmg", 3))
 	var max_d: int = min_d if attacker.curse_turns > 0 else int(attacker.def.get("maxDmg", 6))
 	var base: float = 0.0
 	for _i in range(attacker.count):
 		base += float(randi_range(min_d, max_d))
+	var alive_st: Array = _alive_rule_states()
+	var atk_state: Dictionary = attacker.to_rule_state()
+	atk_state["aura_melee_pct"] = CombatRules.infernal_aura_melee_pct(atk_state, alive_st)
 	var def_state: Dictionary = _cover_state(defender)
-	var mod: float = CombatRules.compute_damage_multiplier(attacker.to_rule_state(), def_state, is_ranged)
+	def_state["aura_taken_pct"] = CombatRules.infernal_aura_taken_pct(def_state, alive_st)
+	var mod: float = CombatRules.compute_damage_multiplier(atk_state, def_state, is_ranged)
 	var lucky: bool = (not is_retaliation) and (randf() * 100.0 < float(attacker.get_effective_luck()))
 	if lucky:
 		mod *= 1.75
@@ -3221,6 +3613,12 @@ func _execute_attack(attacker: UnitNode, defender: UnitNode, move_cell: Vector2i
 		await attacker.animate_walk_path(path, board.hex_radius)
 		_sync_unit_runes()
 		_apply_thorns(attacker)
+		await _trigger_overwatch(attacker)
+		if attacker.count <= 0:
+			attacker.acted = true
+			is_busy = false
+			_advance_turn()
+			return
 
 	# Show clear strike arrow during attack so it's always obvious WHO hits WHOM!
 	board.attack_arrow_from = attacker.cell
@@ -3249,7 +3647,8 @@ func _execute_attack(attacker: UnitNode, defender: UnitNode, move_cell: Vector2i
 	var roll: Dictionary = _compute_damage(attacker, defender, is_ranged)
 	var dmg: int = int(roll["dmg"])
 	var lucky: bool = bool(roll["lucky"])
-	_shake_camera(9.5 if lucky else 5.5)
+	var is_t7: bool = int(attacker.def.get("tier", 1)) >= 7
+	_shake_camera((11.5 if is_t7 else 9.5) if lucky else (7.5 if is_t7 else 5.5))
 	if lucky:
 		SoundFX.play(self, "buff", -3.0)
 	# Check retaliation eligibility BEFORE waking up a blinded defender (HoMM3 rule: blinded unit does NOT retaliate on waking hit!)
@@ -3276,7 +3675,12 @@ func _execute_attack(attacker: UnitNode, defender: UnitNode, move_cell: Vector2i
 	_record_combat_damage(attacker.side, str(attacker.def.get("name", "")), dmg, killed, destroyed)
 	_record_replay_action("attack", { "side": attacker.side, "unit": attacker.unit_id, "target": defender.unit_id, "ranged": is_ranged, "dmg": dmg, "killed": killed, "lucky": lucky })
 	var tag: String = "%s-%d%s" % ["🍀 КРІТ! " if lucky else "", dmg, " (☠%d)" % killed if killed > 0 else ""]
+	if lucky:
+		SoundFX.play(self, "crit", -2.0, 0.05)
+		SoundFX.haptic(28)
 	await defender.animate_hit_flash(tag, Color(1.0, 0.92, 0.30) if lucky else Color(1.0, 0.35, 0.30), lucky)
+	if destroyed and attacker.count > 0:
+		attacker.animate_victory_cheer()
 	_set_log("%s %s → %s: %d урону%s (вбито %d)" % [
 		"🏹" if is_ranged else "⚔️",
 		str(attacker.def.get("name", "")),
@@ -3290,6 +3694,82 @@ func _execute_attack(attacker: UnitNode, defender: UnitNode, move_cell: Vector2i
 	if not destroyed and bool(attacker.def.get("chillOnHit", false)):
 		defender.chill_turns = 2
 		defender.spawn_impact_sparks(Color(0.45, 0.88, 1.0))
+
+	# Passive: Dragon Breath (hits the hex directly behind the struck target — friend or foe!)
+	if not is_ranged and bool(attacker.def.get("dragonBreath", false)):
+		var beyond_cell: Vector2i = CombatRules.step_beyond_unit(attacker.occupied_cells(), defender.occupied_cells())
+		if beyond_cell != Vector2i(-1, -1):
+			SoundFX.play(self, "dragon_breath", -2.5)
+			_shake_camera(7.0)
+			SoundFX.haptic(30)
+			_spawn_dragon_breath_vfx(attacker.position, defender.position, HexMath.hex_to_iso(beyond_cell, board.hex_radius))
+			var second_u: UnitNode = _get_unit_at(beyond_cell)
+			if second_u != null and second_u != defender and second_u != attacker and second_u.count > 0:
+				var br_dmg: int = int(_compute_damage(attacker, second_u, false, true)["dmg"])
+				second_u.blind_turns = 0
+				second_u.hit_this_round = true
+				var br_res: Dictionary = second_u.apply_damage(br_dmg)
+				var br_killed: int = int(br_res["killed"])
+				_record_combat_damage(attacker.side, str(attacker.def.get("name", "")), br_dmg, br_killed, bool(br_res["destroyed"]))
+				await second_u.animate_hit_flash("🐉 -%d" % br_dmg, Color(0.35, 0.95, 0.72))
+				_set_log("🐉 Дихання %s зачепило %s: %d урону (вбито %d)" % [
+					str(attacker.def.get("name", "")), str(second_u.def.get("name", "")), br_dmg, br_killed
+				])
+
+	# Passive: Mountain Titan Cleave (splashes reduced melee damage to adjacent enemy hexes)
+	var cleave_pct: int = int(attacker.def.get("cleavePct", 0))
+	if not is_ranged and cleave_pct > 0:
+		var arc_cells: Array[Vector2i] = CombatRules.cleave_arc_cells(attacker.occupied_cells(), defender.occupied_cells())
+		var cleaved: Array[UnitNode] = []
+		for ac in arc_cells:
+			var cu: UnitNode = _get_unit_at(ac)
+			if cu != null and cu != defender and cu.side != attacker.side and cu.count > 0 and not cleaved.has(cu):
+				cleaved.append(cu)
+		if not cleaved.is_empty():
+			SoundFX.play(self, "cleave_heavy", -2.5)
+			SoundFX.haptic(32)
+			_spawn_cleave_arc_vfx(attacker.position, attacker.position.x < defender.position.x)
+			_shake_camera(8.5)
+		for cu in cleaved:
+			var cl_dmg: int = maxi(1, int(round(float(_compute_damage(attacker, cu, false, true)["dmg"]) * float(cleave_pct) / 100.0)))
+			cu.blind_turns = 0
+			cu.hit_this_round = true
+			var cl_res: Dictionary = cu.apply_damage(cl_dmg)
+			var cl_killed: int = int(cl_res["killed"])
+			_record_combat_damage(attacker.side, str(attacker.def.get("name", "")), cl_dmg, cl_killed, bool(cl_res["destroyed"]))
+			_spawn_slash_vfx(cu.position, attacker.position.x < cu.position.x)
+			await cu.animate_hit_flash("🔨 -%d" % cl_dmg, Color(1.0, 0.72, 0.25))
+			_set_log("🔨 Дуговий удар %s → %s: %d урону (вбито %d)" % [
+				str(attacker.def.get("name", "")), str(cu.def.get("name", "")), cl_dmg, cl_killed
+			])
+
+	# Passive: Knockback (push 1 hex away; if blocked, +20% wall-slam bonus damage!)
+	if not is_ranged and not destroyed and bool(attacker.def.get("knockback", false)):
+		var kb_head: Vector2i = CombatRules.knockback_head_cell(
+			attacker.occupied_cells(), defender.cell, defender.size, defender.side, _get_blocked_cells(defender)
+		)
+		if kb_head != Vector2i(-1, -1):
+			SoundFX.play(self, "knockback_slam", -2.5)
+			_shake_camera(5.5)
+			SoundFX.haptic(24)
+			await defender.animate_knockback_to(kb_head, board.hex_radius)
+			_sync_unit_runes()
+			_apply_thorns(defender)
+			if defender.count <= 0:
+				destroyed = true
+			_set_log("💥 %s відкинув %s на 1 гекс!" % [str(attacker.def.get("name", "")), str(defender.def.get("name", ""))])
+		else:
+			var slam_dmg: int = maxi(1, int(round(float(dmg) * CombatRules.KNOCKBACK_COLLISION_BONUS)))
+			SoundFX.play(self, "knockback_slam", -1.5)
+			_shake_camera(7.5)
+			SoundFX.haptic(32)
+			var slam_res: Dictionary = defender.apply_damage(slam_dmg)
+			var slam_killed: int = int(slam_res["killed"])
+			if bool(slam_res["destroyed"]):
+				destroyed = true
+			_record_combat_damage(attacker.side, str(attacker.def.get("name", "")), slam_dmg, slam_killed, bool(slam_res["destroyed"]))
+			await defender.animate_hit_flash("💥 -%d" % slam_dmg, Color(1.0, 0.55, 0.20))
+			_set_log("💥 Удар об перешкоду: +%d урону по %s!" % [slam_dmg, str(defender.def.get("name", ""))])
 
 	# Fire Shield (buff 25% or Fire Elemental passive 15%)
 	if not is_ranged and not destroyed and attacker.count > 0:
@@ -3380,8 +3860,9 @@ func _run_ai_turn() -> void:
 			await _execute_move(active_unit, act["cell"] as Vector2i)
 		_:
 			active_unit.defending = true
+			active_unit.overwatch_ready = CombatRules.can_overwatch_defend(active_unit.def)
 			active_unit.acted = true
-			_set_log("🛡️ %s зайняв оборону." % str(active_unit.def.get("name", "")))
+			_set_log("🛡️ %s зайняв охоронну стійку (перехоплення)." % str(active_unit.def.get("name", "")) if active_unit.overwatch_ready else "🛡️ %s зайняв оборону." % str(active_unit.def.get("name", "")))
 			await _play_stance_anim(active_unit, "defend")
 			is_busy = false
 			_advance_turn()
@@ -3406,8 +3887,11 @@ func _on_defend_pressed() -> void:
 	_clear_pending_attack()
 	_record_replay_action("defend", { "side": active_unit.side, "unit": active_unit.unit_id })
 	active_unit.defending = true
+	active_unit.overwatch_ready = CombatRules.can_overwatch_defend(active_unit.def)
+	if active_unit.overwatch_ready:
+		SoundFX.play(self, "overwatch_arm", -4.0)
 	active_unit.acted = true
-	_set_log("🛡️ %s зайняв оборону (+25%% захисту)." % str(active_unit.def.get("name", "")))
+	_set_log("🛡️ %s зайняв охоронну стійку (+25%% захисту, перехоплення)." % str(active_unit.def.get("name", "")) if active_unit.overwatch_ready else "🛡️ %s зайняв оборону (+25%% захисту)." % str(active_unit.def.get("name", "")))
 	is_busy = true
 	await _play_stance_anim(active_unit, "defend")
 	is_busy = false
@@ -3418,7 +3902,7 @@ func _on_defend_pressed() -> void:
 func _play_stance_anim(u: UnitNode, kind: String) -> void:
 	if u == null or u.count <= 0:
 		return
-	SoundFX.play(self, "click", -9.0 if kind == "wait" else -4.0, 0.0)
+	SoundFX.play(self, "defend_shield" if kind == "defend" else "click", -2.5 if kind == "defend" else -3.5, 0.04)
 	if MatchState.is_automated_test_runner(get_tree()):
 		u.sync_defend_badge()
 		return
@@ -3744,25 +4228,23 @@ func _apply_run_result(won: bool) -> String:
 		if u.side == 0 and u.count > 0:
 			survivors.append({ "unitId": u.unit_id, "count": u.count })
 	var res: Dictionary = RunState.finish_battle(won, survivors, round_num)
-	var run_val: String = "бій %d з %d · загинуло %d" % [int(RunState.data.get("battles_won", 0)), RunState.total_battles(), int(res.get("lost_units", 0))]
+	var run_val: String = "Бій %d/%d  •  💀 -%d" % [int(RunState.data.get("battles_won", 0)), RunState.total_battles(), int(res.get("lost_units", 0))]
 	if int(res.get("gold", 0)) > 0:
-		run_val += " · +%d золота" % int(res["gold"])
-	_end_rows.append(["Похід", run_val])
+		run_val += "  •  💰 +%d" % int(res["gold"])
+	_end_rows.append(["🗺️ Похід", run_val])
 	var joined: Dictionary = res.get("joined", {}) as Dictionary
 	if not joined.is_empty():
 		var ju: Dictionary = loader.get_unit(str(joined["unitId"]))
-		_end_rows.append(["Поповнення", "%s %s ×%d приєднуються до армії (повний загін %d)" % [str(ju.get("icon", "")), str(ju.get("name", "")), int(joined["count"]), int(joined["full"])]])
+		_end_rows.append(["⚔️ Новий загін", "%s %s ×%d" % [str(ju.get("icon", "")), str(ju.get("name", "")), int(joined["count"])]])
 	if int(res.get("gold_glory", 0)) > 0:
-		_end_rows.append(["Залишок золота", "+%d Слави" % int(res["gold_glory"])])
+		_end_rows.append(["💰 Золото → Слава", "+%d Слави" % int(res["gold_glory"])])
 	if str(res.get("floor_cleared", "")) != "":
-		_end_rows.append(["Поверх пройдено", "%s +%d Слави" % [str(res["floor_cleared"]), int(res.get("floor_glory", 0))]])
+		_end_rows.append(["🏅 Поверх", "%s +%d Слави" % [str(res["floor_cleared"]), int(res["floor_glory"])]])
 	match str(res.get("status", "")):
 		"won": _end_rows.append(["", "🏆 Лабіринт пройдено!"])
-		"lost": _end_rows.append(["", "Похід завершено: армія не встояла."])
+		"lost": _end_rows.append(["", "💀 Похід завершено"])
 	if RunState.is_weekly() and str(res.get("status", "")) != "active":
-		_end_rows.append(["Тижневий виклик", "%d очок" % int(RunState.data.get("weekly_score", 0))])
-	if RunState.has_pending_reward():
-		_end_rows.append(["", "🎁 На мапі чекає нагорода на вибір"])
+		_end_rows.append(["🗓️ Тижневий виклик", "%d очок" % int(RunState.data.get("weekly_score", 0))])
 	var line: String = "\n🗺️ Похід: пройдено боїв %d / %d  •  загинуло наших: %d" % [
 		int(RunState.data.get("battles_won", 0)), RunState.total_battles(), int(res.get("lost_units", 0))
 	]
@@ -3857,7 +4339,7 @@ func _build_end_sheet(win_side: int, dur_str: String, mvp_name: String, mvp_dmg:
 		hl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		grid.add_child(hl)
 	var rows: Array = [
-		["Шкода", str(side_damage_dealt[0]), str(side_damage_dealt[1])],
+		[Loc.tr_pair("Шкода", "Damage"), str(side_damage_dealt[0]), str(side_damage_dealt[1])],
 		["Зцілення", str(side_healing_done[0]), str(side_healing_done[1])],
 		["Знищено загонів", str(side_stacks_killed[0]), str(side_stacks_killed[1])],
 		["Лишилось", "%d загонів · %d" % [p1_stacks, p1_units], "%d загонів · %d" % [p2_stacks, p2_units]],
@@ -3872,7 +4354,7 @@ func _build_end_sheet(win_side: int, dur_str: String, mvp_name: String, mvp_dmg:
 		var mvp: Label = _end_label("Найкращий загін бою: %s — %d урону, %d вбито" % [mvp_name.substr(2) if mvp_name.length() > 2 else mvp_name, mvp_dmg, mvp_kills], 15, Color(0.72, 0.67, 0.58))
 		sheet.add_child(mvp)
 
-	if not _end_rows.is_empty():
+	if not _end_rows.is_empty() or not _last_end_rew.is_empty():
 		var box: PanelContainer = PanelContainer.new()
 		var bsb: StyleBoxFlat = StyleBoxFlat.new()
 		bsb.bg_color = Color(0.10, 0.08, 0.06, 0.9)
@@ -3886,32 +4368,57 @@ func _build_end_sheet(win_side: int, dur_str: String, mvp_name: String, mvp_dmg:
 		box.add_theme_stylebox_override("panel", bsb)
 		sheet.add_child(box)
 		var rv: VBoxContainer = VBoxContainer.new()
-		rv.add_theme_constant_override("separation", 3)
+		rv.add_theme_constant_override("separation", 6)
 		box.add_child(rv)
-		rv.add_child(_end_label("Нагороди", 18, Color(0.93, 0.76, 0.40), MenuStyle.item_font()))
+		rv.add_child(_end_label(Loc.tr_pair("Нагороди", "Rewards"), 18, Color(0.93, 0.76, 0.40), MenuStyle.item_font()))
+		_pending_end_xp_bars.clear()
+		if not _last_end_rew.is_empty():
+			var prof_now: Dictionary = ProgressionSystem.load_profile()
+			var g_gain: int = int(_last_end_rew.get("glory_gain", 0))
+			var gxp: int = int(_last_end_rew.get("glory_xp", int(prof_now.get("glory_xp", 0))))
+			var g_prev_xp: int = maxi(0, gxp - g_gain)
+			var glvl: int = int(_last_end_rew.get("new_glory_lvl", ProgressionSystem.get_glory_level(gxp)))
+			var g_up: bool = glvl > int(_last_end_rew.get("prev_glory_lvl", glvl))
+			var g_in: int = gxp % ProgressionSystem.GLORY_PER_LEVEL
+			var g_prev_in: int = g_prev_xp % ProgressionSystem.GLORY_PER_LEVEL
+			var g_is_max: bool = glvl >= ProgressionSystem.MAX_GLORY_LEVEL
+			var g_from_pct: float = 1.0 if (g_is_max and not g_up) else float(g_prev_in) / float(ProgressionSystem.GLORY_PER_LEVEL)
+			var g_to_pct: float = 1.0 if g_is_max else float(g_in) / float(ProgressionSystem.GLORY_PER_LEVEL)
+			var g_lbl: String = "🏅 Шлях слави · Рв.%d  (+%d)%s" % [glvl, g_gain, "  ⬆️ НОВИЙ РІВЕНЬ!" if g_up else ""]
+			var g_bar_txt: String = "👑 МАКС" if g_is_max else "%d / %d" % [g_in, ProgressionSystem.GLORY_PER_LEVEL]
+			rv.add_child(_make_end_xp_bar(g_from_pct, g_to_pct, g_up, Color(0.90, 0.68, 0.18, 0.96), g_lbl, g_bar_txt))
+			if _last_end_hero_id != "":
+				var mp: Dictionary = ProgressionSystem.get_hero_mastery_progress(_last_end_hero_id, prof_now)
+				var h_gain: int = int(_last_end_rew.get("hero_xp_gain", 0))
+				var mlvl: int = int(mp["lvl"])
+				var prev_mlvl: int = int(_last_end_rew.get("prev_mastery_lvl", mlvl))
+				var m_up: bool = mlvl > prev_mlvl
+				var prev_xp: int = maxi(0, int(mp["xp"]) - h_gain)
+				var prev_floor: int = ProgressionSystem.MASTERY_THRESHOLDS[clampi(prev_mlvl - 1, 0, ProgressionSystem.MASTERY_THRESHOLDS.size() - 1)]
+				var prev_next: int = ProgressionSystem.MASTERY_THRESHOLDS[clampi(prev_mlvl, 0, ProgressionSystem.MASTERY_THRESHOLDS.size() - 1)]
+				var m_from_pct: float = 1.0 if prev_mlvl >= ProgressionSystem.MASTERY_THRESHOLDS.size() else clampf(float(prev_xp - prev_floor) / float(maxi(1, prev_next - prev_floor)), 0.0, 1.0)
+				var m_lbl: String = "👑 %s · Рв.%d  (+%d XP)%s" % [hero_names[0], mlvl, h_gain, "  ⭐ НОВИЙ РІВЕНЬ!" if m_up else ""]
+				var m_bar_txt: String = "👑 МАКС" if bool(mp["is_max"]) else "%d / %d XP" % [int(mp["cur"]), int(mp["need"])]
+				rv.add_child(_make_end_xp_bar(m_from_pct, float(mp["pct"]), m_up, Color(0.28, 0.60, 0.95, 0.96) if mlvl < 3 else Color(0.95, 0.76, 0.24, 0.96), m_lbl, m_bar_txt))
 		for row_v in _end_rows:
 			var row: Array = row_v as Array
 			if str(row[0]) == "":
-				var note: Label = _end_label(str(row[1]), 15, Color(0.86, 0.82, 0.72))
+				var note: Label = _end_label(str(row[1]), 14, Color(0.92, 0.86, 0.72))
 				note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 				note.custom_minimum_size.x = 520
 				rv.add_child(note)
 				continue
 			var h: HBoxContainer = HBoxContainer.new()
-			var a: Label = _end_label(str(row[0]), 16, Color(0.93, 0.89, 0.80))
+			var a: Label = _end_label(str(row[0]), 15, Color(0.84, 0.80, 0.72))
 			a.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			h.add_child(a)
-			var b: Label = _end_label(str(row[1]), 16, Color(1.0, 0.92, 0.70), MenuStyle.font("AlegreyaSans-Bold"))
+			var b: Label = _end_label(str(row[1]), 15, Color(1.0, 0.92, 0.70), MenuStyle.font("AlegreyaSans-Bold"))
 			h.add_child(b)
 			rv.add_child(h)
 
-	var foot: Label = _end_label("Зерно бою #%d · повтор: %s" % [current_match_seed, replay_file], 12, Color(0.5, 0.47, 0.42))
-	foot.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	sheet.add_child(foot)
-
 	# Buttons: the next step first and bright, the rest quiet.
 	var is_run: bool = MatchState.mode == "run"
-	btn_new_draft.text = "До мапи Походу" if is_run else "Новий драфт"
+	btn_new_draft.text = Loc.tr_pair("До мапи Походу", "To Run Map") if is_run else Loc.tr_pair("Новий драфт", "New Draft")
 	btn_rematch.text = "Реванш (ті ж армії)"
 	btn_end_menu.text = "Головне меню"
 	btn_end_feedback.text = "Залишити відгук"
@@ -3940,6 +4447,77 @@ func _build_end_sheet(win_side: int, dur_str: String, mvp_name: String, mvp_dmg:
 	btn_end_feedback.add_theme_font_size_override("font_size", 14)
 	btn_copy_build.add_theme_font_size_override("font_size", 14)
 	btn_copy_build.text = "Скопіювати результат" if _last_daily_share_text != "" else "Код армії для друга"
+
+
+func _make_end_xp_bar(from_pct: float, to_pct: float, leveled_up: bool, fill_col: Color, title_txt: String, bar_txt: String) -> VBoxContainer:
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 2)
+	var tl := _end_label(title_txt, 14, Color(0.98, 0.92, 0.72))
+	box.add_child(tl)
+	var wrap := Control.new()
+	wrap.custom_minimum_size = Vector2(0, 18)
+	wrap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var pb := ProgressBar.new()
+	pb.set_anchors_preset(Control.PRESET_FULL_RECT)
+	pb.min_value = 0.0
+	pb.max_value = 100.0
+	pb.show_percentage = false
+	var start_val: float = clampf(from_pct * 100.0, 0.0, 100.0)
+	var target_val: float = clampf(to_pct * 100.0, 0.0, 100.0)
+	pb.value = start_val if UIFx.enabled(get_tree()) else target_val
+	var bg := StyleBoxFlat.new()
+	bg.bg_color = Color(0.05, 0.045, 0.04, 0.95)
+	bg.border_color = Color(0.45, 0.38, 0.24, 0.75)
+	bg.set_border_width_all(1)
+	bg.set_corner_radius_all(4)
+	var fg := StyleBoxFlat.new()
+	fg.bg_color = fill_col
+	fg.set_corner_radius_all(3)
+	pb.add_theme_stylebox_override("background", bg)
+	pb.add_theme_stylebox_override("fill", fg)
+	wrap.add_child(pb)
+	var lbl := Label.new()
+	lbl.set_anchors_preset(Control.PRESET_FULL_RECT)
+	lbl.text = bar_txt
+	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	lbl.add_theme_font_size_override("font_size", 11)
+	lbl.add_theme_color_override("font_color", Color(1.0, 0.97, 0.88))
+	lbl.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
+	lbl.add_theme_constant_override("outline_size", 3)
+	wrap.add_child(lbl)
+	box.add_child(wrap)
+	_pending_end_xp_bars.append({ "pb": pb, "from": start_val, "to": target_val, "up": leveled_up })
+	return box
+
+
+## Plays smooth Hearthstone-style XP bar fills AFTER the EndOverlay pops in!
+func _play_end_xp_bar_anims() -> void:
+	if not UIFx.enabled(get_tree()):
+		return
+	for i in range(_pending_end_xp_bars.size()):
+		var item: Dictionary = _pending_end_xp_bars[i] as Dictionary
+		var pb: ProgressBar = item["pb"] as ProgressBar
+		if pb == null or not is_instance_valid(pb):
+			continue
+		var from_v: float = float(item["from"])
+		var to_v: float = float(item["to"])
+		var up: bool = bool(item["up"])
+		var delay_s: float = 0.35 + float(i) * 0.22
+		pb.value = from_v
+		var tw := create_tween()
+		tw.tween_interval(delay_s)
+		if up:
+			tw.tween_property(pb, "value", 100.0, 0.55).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+			tw.tween_callback(func() -> void:
+				SoundFX.play(self, "buff", -4.0)
+				if is_instance_valid(pb) and to_v < 99.5:
+					pb.value = 0.0
+			)
+			if to_v < 99.5:
+				tw.tween_property(pb, "value", to_v, 0.60).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		else:
+			tw.tween_property(pb, "value", to_v, 0.95).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 
 
 func _end_label(text: String, size: int, color: Color, f: Font = null) -> Label:

@@ -101,9 +101,10 @@ static func _btn_scale(b: BaseButton, target: float, dur: float, trans: int = Tw
 	if b.disabled and target > 1.0:
 		return
 	b.pivot_offset = b.size * 0.5
-	var old: Variant = b.get_meta("uifx_tw", null)
-	if old is Tween and (old as Tween).is_valid():
-		(old as Tween).kill()
+	if b.has_meta("uifx_tw"):
+		var old: Variant = b.get_meta("uifx_tw")
+		if old is Tween and (old as Tween).is_valid():
+			(old as Tween).kill()
 	var tw: Tween = b.create_tween()
 	tw.tween_property(b, "scale", Vector2(target, target), dur).set_trans(trans).set_ease(Tween.EASE_OUT)
 	b.set_meta("uifx_tw", tw)

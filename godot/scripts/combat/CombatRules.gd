@@ -5,6 +5,110 @@ extends RefCounted
 ## Identical formulas to JS CombatEngine so Web, Godot, and future PvP server stay 100% aligned.
 
 const FULL_RANGED_DIST: int = 5  # <= 5 hexes: 100% damage; > 5 hexes: 50% damage
+const OVERWATCH_DMG_MULT: float = 0.75
+const KNOCKBACK_COLLISION_BONUS: float = 0.20
+const TERRAIN_SPELL_COMBO_BONUS: float = 0.25
+const INFERNAL_AURA_ALLY_MELEE_PCT: int = 15
+const INFERNAL_AURA_ENEMY_TAKEN_PCT: int = 0
+
+
+## Ground melee infantry/tanks enter Overwatch when using Defend (free intercept on first enemy that walks adjacent).
+static func can_overwatch_defend(unit_def: Dictionary) -> bool:
+	return not bool(unit_def.get("isRanged", false)) and not bool(unit_def.get("isFlying", false))
+
+
+## Hex directly behind the struck hex of `defender_cells` along the melee direction from `attacker_cells`.
+static func step_beyond_unit(attacker_cells: Array, defender_cells: Array) -> Vector2i:
+	for ac_v in attacker_cells:
+		var ac: Vector2i = ac_v as Vector2i
+		for dc_v in defender_cells:
+			var dc: Vector2i = dc_v as Vector2i
+			if HexMath.distance(ac, dc) != 1:
+				continue
+			var beyond: Vector2i = HexMath.step_beyond(ac, dc)
+			if beyond != Vector2i(-1, -1) and not defender_cells.has(beyond):
+				return beyond
+	return Vector2i(-1, -1)
+
+
+## Returns the destination head cell if `defender` is pushed 1 hex away from `attacker`,
+## or Vector2i(-1, -1) if blocked (triggers collision bonus!).
+static func knockback_head_cell(attacker_cells: Array, defender_head: Vector2i, defender_size: int, defender_side: int, blocked: Dictionary) -> Vector2i:
+	var def_cells: Array[Vector2i] = HexMath.footprint(defender_head, defender_size, defender_side)
+	for ac_v in attacker_cells:
+		var ac: Vector2i = ac_v as Vector2i
+		for dc in def_cells:
+			if HexMath.distance(ac, dc) != 1:
+				continue
+			var beyond: Vector2i = HexMath.step_beyond(ac, dc)
+			if beyond == Vector2i(-1, -1):
+				continue
+			var delta: Vector2i = beyond - dc
+			var new_head: Vector2i = defender_head + delta
+			# Ensure exact step-1 cube displacement for 2-hex units on odd/even row transitions
+			if defender_size >= 2 and HexMath.distance(defender_head, new_head) != 1:
+				var c_step := HexMath.offset_to_cube(beyond) - HexMath.offset_to_cube(dc)
+				new_head = HexMath.cube_to_offset(HexMath.offset_to_cube(defender_head) + c_step)
+			if HexMath.footprint_fits(new_head, defender_size, defender_side, blocked):
+				return new_head
+	return Vector2i(-1, -1)
+
+
+## Hexes adjacent to both attacker and defender footprints (for Mountain Titan Cleave arc).
+static func cleave_arc_cells(attacker_cells: Array, defender_cells: Array) -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	var seen: Dictionary = {}
+	for dc_v in defender_cells:
+		for n in HexMath.get_neighbors(dc_v as Vector2i):
+			if seen.has(n) or attacker_cells.has(n) or defender_cells.has(n):
+				continue
+			if HexMath.cells_distance(attacker_cells, [n]) == 1:
+				seen[n] = true
+				out.append(n)
+	return out
+
+
+## Pit Fiend Infernal Aura: +15% melee dmg to adjacent allies (Pit Fiend itself already gets meleeDmgPct).
+static func infernal_aura_melee_pct(attacker: Dictionary, alive_units: Array) -> int:
+	var atk_def: Dictionary = attacker.get("def", {})
+	if bool(atk_def.get("infernalAura", false)):
+		return 0 # already applied via meleeDmgPct on itself
+	var side: int = int(attacker.get("side", 0))
+	var mine: Array[Vector2i] = cells_of(attacker)
+	for u in alive_units:
+		if int(u.get("count", 0)) <= 0 or int(u.get("side", -1)) != side:
+			continue
+		if bool((u.get("def", {}) as Dictionary).get("infernalAura", false)):
+			if HexMath.cells_distance(mine, cells_of(u)) == 1:
+				return INFERNAL_AURA_ALLY_MELEE_PCT
+	return 0
+
+
+## Pit Fiend Infernal Aura: adjacent enemies take +10% incoming damage from hellfire heat.
+static func infernal_aura_taken_pct(defender: Dictionary, alive_units: Array) -> int:
+	var side: int = int(defender.get("side", 0))
+	var mine: Array[Vector2i] = cells_of(defender)
+	for u in alive_units:
+		if int(u.get("count", 0)) <= 0 or int(u.get("side", -1)) == side:
+			continue
+		if bool((u.get("def", {}) as Dictionary).get("infernalAura", false)):
+			if HexMath.cells_distance(mine, cells_of(u)) == 1:
+				return INFERNAL_AURA_ENEMY_TAKEN_PCT
+	return 0
+
+
+## Terrain + Magic combos: Air/Lightning +25% on water/ford, Fire +25% in forest.
+static func terrain_spell_multiplier(spell_school: String, cell_terrains: Array) -> float:
+	if spell_school == "air":
+		for t in cell_terrains:
+			var ts: String = str(t)
+			if ts == "ford" or ts == "river":
+				return 1.0 + TERRAIN_SPELL_COMBO_BONUS
+	elif spell_school == "fire":
+		for t in cell_terrains:
+			if str(t) == "forest":
+				return 1.0 + TERRAIN_SPELL_COMBO_BONUS
+	return 1.0
 
 
 ## Hexes a rule-state unit stands on (2 for big units, see HexMath.footprint).
@@ -83,16 +187,16 @@ static func compute_damage_multiplier(
 		if m_pct != 0:
 			mod *= maxf(0.25, 1.0 + float(m_pct) / 100.0)
 
-	# Unit passives from game_data.json (Pit Fiend: +15% melee; Militia Shield Wall: -15% from first hit per round)
+	# Unit passives from game_data.json (Pit Fiend: +15% melee + aura; Militia Shield Wall: -15% from first hit per round)
 	if not is_ranged:
-		var unit_melee_pct: int = int(atk_def.get("meleeDmgPct", 0))
+		var unit_melee_pct: int = int(atk_def.get("meleeDmgPct", 0)) + int(attacker.get("aura_melee_pct", 0))
 		if unit_melee_pct != 0:
 			mod *= 1.0 + float(unit_melee_pct) / 100.0
 	var first_hit_pct: int = int(def_def.get("firstHitReductionPct", 0))
 	if first_hit_pct > 0 and not bool(defender.get("hit_this_round", false)):
 		mod *= maxf(0.0, 1.0 - float(first_hit_pct) / 100.0)
 
-	var taken_pct: int = int(defender.get("dmg_taken_pct", 0))
+	var taken_pct: int = int(defender.get("dmg_taken_pct", 0)) + int(defender.get("aura_taken_pct", 0))
 	if taken_pct != 0:
 		mod *= maxf(0.25, 1.0 + float(taken_pct) / 100.0)
 

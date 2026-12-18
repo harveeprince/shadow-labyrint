@@ -49,4 +49,7 @@ static func amount(base: int, min_amount: int = 2) -> int:
 
 
 static func label() -> String:
-	return "Графіка: економ (для слабких телефонів)" if is_low() else "Графіка: висока"
+	return Loc.tr_pair(
+		"Графіка: економ (для слабких телефонів)",
+		"Graphics: Eco (for older phones)"
+	) if is_low() else Loc.tr_pair("Графіка: висока", "Graphics: High")
