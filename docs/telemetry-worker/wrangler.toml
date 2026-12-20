@@ -1,0 +1,13 @@
+name = "fatehex-telemetry"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+
+# Create KV namespace once:
+#   npx wrangler kv namespace create TELEMETRY_KV
+# Then paste the returned id below and set your stats password:
+#   npx wrangler secret put STATS_TOKEN
+#   npx wrangler deploy
+
+[[kv_namespaces]]
+binding = "TELEMETRY_KV"
+id = "REPLACE_WITH_YOUR_KV_NAMESPACE_ID"

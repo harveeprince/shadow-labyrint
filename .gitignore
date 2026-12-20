@@ -10,3 +10,7 @@ builds/
 godot/.godot/
 *.import
 godot/reports/
+qa_reports/
+godot/android/build/
+*.jks
+*.aab

@@ -120,7 +120,7 @@ static func get_date_seed(date_str: String) -> int:
 static func load_profile() -> Dictionary:
 	var def_data: Dictionary = {
 		"glory_xp": 0,
-		"progressive_unlock_mode": false,
+		"progressive_unlock_mode": true,
 		"hero_mastery": {},
 		"daily_date": "",
 		"daily_quests": [],
@@ -156,7 +156,7 @@ static func save_profile(data: Dictionary) -> void:
 
 
 static func is_progressive_unlock_mode() -> bool:
-	return bool(load_profile().get("progressive_unlock_mode", false))
+	return bool(load_profile().get("progressive_unlock_mode", true))
 
 
 static func set_progressive_unlock_mode(enabled: bool) -> void:
@@ -172,16 +172,16 @@ static func get_glory_level(glory_xp: int) -> int:
 
 static func get_glory_title(glory_lvl: int) -> String:
 	if glory_lvl >= 18:
-		return "👑 Легенда Арени"
+		return Loc.tr_pair("👑 Легенда Арени", "👑 Arena Legend")
 	elif glory_lvl >= 14:
-		return "⚜️ Верховний Полководець"
+		return Loc.tr_pair("⚜️ Верховний Полководець", "⚜️ Grand Warlord")
 	elif glory_lvl >= 10:
-		return "⚔️ Воєвода Гексів"
+		return Loc.tr_pair("⚔️ Воєвода Гексів", "⚔️ Hex Commander")
 	elif glory_lvl >= 6:
-		return "🛡️ Ветеран Дуелей"
+		return Loc.tr_pair("🛡️ Ветеран Дуелей", "🛡️ Duel Veteran")
 	elif glory_lvl >= 3:
-		return "🗡️ Тактик Арени"
-	return "🌱 Новобранець"
+		return Loc.tr_pair("🗡️ Тактик Арени", "🗡️ Arena Tactician")
+	return Loc.tr_pair("🌱 Новобранець", "🌱 Recruit")
 
 
 static func get_hero_unlock_level(hero_id: String) -> int:
@@ -195,7 +195,7 @@ static func get_hero_unlock_level(hero_id: String) -> int:
 
 static func is_hero_unlocked(hero_id: String, profile: Dictionary = {}) -> bool:
 	var p: Dictionary = profile if not profile.is_empty() else load_profile()
-	if not bool(p.get("progressive_unlock_mode", false)):
+	if not bool(p.get("progressive_unlock_mode", true)):
 		return true
 	var glvl: int = get_glory_level(int(p.get("glory_xp", 0)))
 	return glvl >= get_hero_unlock_level(hero_id)
@@ -220,11 +220,24 @@ static func get_hero_mastery_level(hero_id: String, profile: Dictionary = {}) ->
 
 static func get_hero_mastery_badge(lvl: int) -> String:
 	match lvl:
-		5: return "👑 Майстер"
-		4: return "🥈 Рв.4"
-		3: return "⚔️ Рв.3"
-		2: return "🥉 Рв.2"
-		_: return "Рв.1"
+		5: return Loc.tr_pair("👑 Майстер", "👑 Master")
+		4: return Loc.tr_pair("🥈 Рв.4", "🥈 Lv.4")
+		3: return Loc.tr_pair("⚔️ Рв.3", "⚔️ Lv.3")
+		2: return Loc.tr_pair("🥉 Рв.2", "🥉 Lv.2")
+		_: return Loc.tr_pair("Рв.1", "Lv.1")
+
+
+## Hearthstone-style XP bar helper for a hero (level 1..5).
+static func get_hero_mastery_progress(hero_id: String, profile: Dictionary = {}) -> Dictionary:
+	var xp: int = get_hero_mastery_xp(hero_id, profile)
+	var lvl: int = get_hero_mastery_level(hero_id, profile)
+	if lvl >= MASTERY_THRESHOLDS.size():
+		return { "lvl": lvl, "xp": xp, "cur": 1, "need": 1, "pct": 1.0, "is_max": true }
+	var floor_xp: int = MASTERY_THRESHOLDS[lvl - 1]
+	var next_xp: int = MASTERY_THRESHOLDS[lvl]
+	var span: int = maxi(1, next_xp - floor_xp)
+	var cur: int = clampi(xp - floor_xp, 0, span)
+	return { "lvl": lvl, "xp": xp, "cur": cur, "need": span, "pct": float(cur) / float(span), "is_max": false }
 
 
 static func get_hero_alt_passive(hero_id: String) -> Dictionary:
@@ -253,10 +266,41 @@ static func set_hero_prefers_alt_passive(hero_id: String, use_alt: bool) -> void
 	save_profile(p)
 
 
+static func _localize_quests(quests: Array) -> void:
+	var en_map: Dictionary = {
+		"play_match": "Complete 1 tactical battle",
+		"cast_spells": "Cast 3 spells in battles",
+		"melee_hits": "Land 5 melee strikes",
+		"ranged_hits": "Fire 4 ranged shots",
+		"fast_win": "Win before Round 8",
+		"hold_rune": "Hold an arena rune for 2 rounds",
+		"daily_win": "Win today's Daily Challenge"
+	}
+	var uk_map: Dictionary = {
+		"play_match": "Завершити 1 тактичний бій",
+		"cast_spells": "Застосувати 3 закляття в боях",
+		"melee_hits": "Нанести 5 ударів у ближньому бою",
+		"ranged_hits": "Зробити 4 постріли стрільцями",
+		"fast_win": "Перемогти до 8-го раунду",
+		"hold_rune": "Утримати руну арени 2 раунди",
+		"daily_win": "Перемогти у Денному виклику"
+	}
+	for q_v in quests:
+		if typeof(q_v) == TYPE_DICTIONARY:
+			var q: Dictionary = q_v as Dictionary
+			var qid: String = str(q.get("id", ""))
+			if Loc.is_en() and en_map.has(qid):
+				q["title"] = str(en_map[qid])
+			elif uk_map.has(qid):
+				q["title"] = str(uk_map[qid])
+
+
 static func ensure_daily_quests(profile: Dictionary, date_str: String = "") -> Array:
 	var ds: String = date_str if date_str != "" else get_today_str()
 	if str(profile.get("daily_date", "")) == ds and typeof(profile.get("daily_quests")) == TYPE_ARRAY and (profile["daily_quests"] as Array).size() == 3:
-		return profile["daily_quests"] as Array
+		var existing: Array = profile["daily_quests"] as Array
+		_localize_quests(existing)
+		return existing
 
 	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 	rng.seed = get_date_seed(ds) * 31 + 7
@@ -271,6 +315,7 @@ static func ensure_daily_quests(profile: Dictionary, date_str: String = "") -> A
 		q["progress"] = 0
 		q["completed"] = false
 		picked.append(q)
+	_localize_quests(picked)
 	profile["daily_date"] = ds
 	profile["daily_quests"] = picked
 	return picked
@@ -285,6 +330,19 @@ static func get_daily_challenge(loader: DataLoader, date_str: String = "") -> Di
 	var arenas: Array[String] = ArenaScenarios.ALL_IDS
 	var arena_id: String = arenas[rng.randi() % arenas.size()]
 	var mod_dict: Dictionary = DAILY_MODIFIERS[rng.randi() % DAILY_MODIFIERS.size()].duplicate(true)
+	if Loc.is_en():
+		var mod_en: Dictionary = {
+			"mana_surge": ["Mana Surge", "+30% combat spell power and +20 max mana for both armies."],
+			"swift_winds": ["Swift Winds", "+1 Speed to all stacks on the battlefield."],
+			"blood_fury": ["Blood Fury", "+15% melee damage for both armies."],
+			"iron_wall": ["Iron Fortress", "+3 Defense and +15% Magic Resistance to all troops."],
+			"lucky_stars": ["Lucky Stars", "+20% critical strike chance (×1.75, no retaliation)."],
+			"blitzkrieg": ["Blitz Assault", "Stacks cannot retaliate during Round 1."]
+		}
+		var mid: String = str(mod_dict.get("id", ""))
+		if mod_en.has(mid):
+			mod_dict["name"] = str((mod_en[mid] as Array)[0])
+			mod_dict["desc"] = str((mod_en[mid] as Array)[1])
 
 	var enemy_build: Dictionary = _create_deterministic_build(loader, rng)
 	var enemy_hero_name: String = str(enemy_build.get("heroId", "lyra"))
@@ -362,8 +420,11 @@ static func format_daily_share_text(daily_cfg: Dictionary, won: bool, score: int
 	var ds: String = str(daily_cfg.get("date", get_today_str()))
 	var mod_d: Dictionary = daily_cfg.get("modifier", {})
 	var mod_name: String = "%s %s" % [str(mod_d.get("icon", "📅")), str(mod_d.get("name", ""))]
-	var res_s: String = "🏆 Перемога" if won else "💀 Поразка"
-	return "FATEHEX Денний виклик [%s] | %s | %s | Очки: %d (Раундів: %d, Вціліло стеків: %d)" % [
+	var res_s: String = Loc.tr_pair("🏆 Перемога", "🏆 Victory") if won else Loc.tr_pair("💀 Поразка", "💀 Defeat")
+	return Loc.tr_pair(
+		"FATEHEX Денний виклик [%s] | %s | %s | Очки: %d (Раундів: %d, Вціліло стеків: %d)",
+		"FATEHEX Daily Challenge [%s] | %s | %s | Score: %d (Rounds: %d, Stacks left: %d)"
+	) % [
 		ds, mod_name, res_s, score, rounds, surviving_stacks
 	]
 
@@ -632,6 +693,10 @@ static func record_run_end(won: bool, battles_won: int, difficulty: String = "no
 ## Everything that opens at this exact Glory level, as short text lines (for level-up messages).
 static func unlocks_at_level(lvl: int, loader: DataLoader) -> Array:
 	var out: Array = []
+	var hero_idx: int = lvl - 2
+	if hero_idx >= 0 and hero_idx < UNLOCK_ORDER.size():
+		var hid: String = UNLOCK_ORDER[hero_idx]
+		out.append(Loc.tr_pair("👑 Герой: ", "👑 Hero: ") + str(loader.get_hero(hid).get("name", hid)))
 	for uid in UNIT_UNLOCKS.keys():
 		if int(UNIT_UNLOCKS[uid]) == lvl:
 			out.append("⚔️ " + str(loader.get_unit(str(uid)).get("name", uid)))

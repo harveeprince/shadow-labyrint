@@ -40,6 +40,11 @@ var path_preview: Array[Vector2i] = []
 var attack_arrow_from: Vector2i = Vector2i(-1, -1)
 var attack_arrow_to: Vector2i = Vector2i(-1, -1)
 var attack_arrow_ranged: bool = false
+# Tactical previews for Dragon Breath, Mountain Titan Cleave, and Knockback
+var breath_preview_cell: Vector2i = Vector2i(-1, -1)
+var cleave_preview_cells: Array[Vector2i] = []
+var knockback_preview_cell: Vector2i = Vector2i(-1, -1)
+var knockback_wall_slam: bool = false
 
 
 func clear_hover_arrows() -> void:
@@ -47,6 +52,10 @@ func clear_hover_arrows() -> void:
 	attack_arrow_from = Vector2i(-1, -1)
 	attack_arrow_to = Vector2i(-1, -1)
 	attack_arrow_ranged = false
+	breath_preview_cell = Vector2i(-1, -1)
+	cleave_preview_cells.clear()
+	knockback_preview_cell = Vector2i(-1, -1)
+	knockback_wall_slam = false
 
 
 func _draw() -> void:
@@ -56,8 +65,8 @@ func _draw() -> void:
 			var cell: Vector2i = Vector2i(c, r)
 			var poly: PackedVector2Array = HexMath.get_iso_hex_polygon(cell, hex_radius)
 
-			var fill_col: Color = Color(0.05, 0.05, 0.04, 0.07) if ((c + r) % 2 == 0) else Color(0.08, 0.07, 0.05, 0.12)
-			var line_col: Color = Color(0.76, 0.68, 0.48, 0.20)
+			var fill_col: Color = Color(0.04, 0.035, 0.03, 0.035) if ((c + r) % 2 == 0) else Color(0.06, 0.05, 0.04, 0.065)
+			var line_col: Color = Color(0.82, 0.72, 0.48, 0.16)
 			var line_w: float = 1.0
 
 			var pulse: float = 0.5 + 0.5 * sin(_pulse_t)
@@ -115,6 +124,19 @@ func _draw() -> void:
 				draw_colored_polygon(poly, Color(0.92, 0.16, 0.24, 0.18))
 				draw_polyline(outline, Color(1.0, 0.30, 0.34, 0.82), 2.2, true)
 
+			# Tactical previews: Dragon Breath behind-hex, Titan Cleave arc, Knockback landing
+			if cell == breath_preview_cell:
+				draw_colored_polygon(poly, Color(0.18, 0.90, 0.60, 0.30 + pulse * 0.18))
+				draw_polyline(outline, Color(0.45, 1.0, 0.78, 0.96), 3.0, true)
+			if cleave_preview_cells.has(cell):
+				draw_colored_polygon(poly, Color(1.0, 0.68, 0.16, 0.24 + pulse * 0.14))
+				draw_polyline(outline, Color(1.0, 0.86, 0.36, 0.92), 2.6, true)
+			if cell == knockback_preview_cell:
+				draw_colored_polygon(poly, Color(0.98, 0.74, 0.22, 0.22 + pulse * 0.14))
+				draw_polyline(outline, Color(1.0, 0.88, 0.42, 0.92), 2.6, true)
+			if knockback_wall_slam and cell == attack_arrow_to:
+				draw_polyline(outline, Color(1.0, 0.28, 0.16, 0.96), 3.6, true)
+
 			if hazards.has(cell):
 				_draw_hazard(cell, str(hazards[cell]))
 			if rune_hexes.has(cell):
@@ -148,6 +170,14 @@ func _draw() -> void:
 			draw_circle(p_from, 6.0, Color(1.0, 0.90, 0.32, 0.96))
 		draw_line(p_from, p_end, atk_col, 4.5, true)
 		_draw_arrowhead(p_from, p_end, atk_col, 17.0)
+		if breath_preview_cell != Vector2i(-1, -1):
+			var p_br: Vector2 = HexMath.hex_to_iso(breath_preview_cell, hex_radius)
+			draw_line(p_to, p_br, Color(0.32, 0.98, 0.70, 0.92), 4.0, true)
+			_draw_arrowhead(p_to, p_br, Color(0.32, 0.98, 0.70, 0.95), 14.0)
+		if knockback_preview_cell != Vector2i(-1, -1):
+			var p_kb: Vector2 = HexMath.hex_to_iso(knockback_preview_cell, hex_radius)
+			draw_line(p_to, p_kb, Color(1.0, 0.82, 0.30, 0.92), 3.2, true)
+			_draw_arrowhead(p_to, p_kb, Color(1.0, 0.82, 0.30, 0.95), 13.0)
 		if attack_arrow_ranged:
 			# Crisp HoMM3-style ranged target crosshair + arrow badge on target hex
 			draw_arc(p_to, 18.0, 0.0, TAU, 24, Color(0.65, 0.96, 1.0, 0.92), 2.5, true)

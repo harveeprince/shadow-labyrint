@@ -25,6 +25,7 @@ var _fade_started: bool = false
 func _ready() -> void:
 	UIFx.install(self)
 	theme = ThemeBuilder.get_theme()
+	btn_skip.text = Loc.tr_pair("Пропустити →", "Skip →") if OS.has_feature("mobile") else Loc.t("intro_skip")
 	btn_skip.pressed.connect(_finish_to_tutorial)
 
 	_spawn_cinematic_embers()
