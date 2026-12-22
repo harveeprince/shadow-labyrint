@@ -101,7 +101,7 @@ var _long_press_pos: Vector2 = Vector2.ZERO
 # Per-side resolved build state (index 0 = P1, index 1 = P2)
 var side_builds: Array[Dictionary] = [{}, {}]
 var side_stats: Array[Dictionary] = [{}, {}]
-var hero_names: Array[String] = ["Ліра Небесна", "Асмодей"]
+var hero_names: Array[String] = [Loc.s("Ліра Небесна"), Loc.s("Асмодей")]
 var side_mana: Array[int] = [100, 100]
 var side_max_mana: Array[int] = [100, 100]
 var side_spell_power: Array[int] = [5, 5]
@@ -136,19 +136,20 @@ var _autosave_turn_counter: int = 0
 
 func _ready() -> void:
 	UIFx.install(self)
+	Loc.localize_scene(self)
 	units_layer.y_sort_enabled = true
 	camera.position = Vector2(0, 8)
 	camera.zoom = Vector2(1.12, 1.12)
 
 	if not loader.load_all("res://data/game_data.json"):
-		status_label.text = "Помилка завантаження data/game_data.json"
+		status_label.text = Loc.s("Помилка завантаження data/game_data.json")
 		return
 
 	_install_arena_vignette()
 	if _is_touch_device():
 		# No keyboard on phones: drop hotkey hints from button labels.
-		$HUD/BottomBar/BtnWait.text = "⏳ Чекати"
-		$HUD/BottomBar/BtnDefend.text = "🛡️ Захист"
+		$HUD/BottomBar/BtnWait.text = Loc.s("⏳ Чекати")
+		$HUD/BottomBar/BtnDefend.text = Loc.s("🛡️ Захист")
 	$HUD/BottomBar/BtnWait.pressed.connect(_on_wait_pressed)
 	$HUD/BottomBar/BtnDefend.pressed.connect(_on_defend_pressed)
 	$HUD/BottomBar/BtnZoomIn.pressed.connect(func() -> void: _zoom_step(1.15))
@@ -167,7 +168,7 @@ func _ready() -> void:
 	btn_pause_resume.pressed.connect(func() -> void: pause_overlay.visible = false)
 	btn_pause_speed.pressed.connect(func() -> void:
 		_on_speed_toggled()
-		btn_pause_speed.text = "⏩ Швидкість бою: %s" % ("2×" if UnitNode.anim_speed > 1.5 else "1×")
+		btn_pause_speed.text = Loc.s("⏩ Швидкість бою: %s") % ("2×" if UnitNode.anim_speed > 1.5 else "1×")
 	)
 	btn_pause_restart.pressed.connect(func() -> void:
 		pause_overlay.visible = false
@@ -401,23 +402,23 @@ func _on_speed_toggled() -> void:
 
 func _on_auto_battle_toggled() -> void:
 	if _tutorial_active and _get_tutorial_stage() != "done":
-		_set_log("🎓 У навчанні Автобій вимкнено — виконай кроки вручну!")
+		_set_log(Loc.s("🎓 У навчанні Автобій вимкнено — виконай кроки вручну!"))
 		return
 	auto_battle_enabled = not auto_battle_enabled
 	_refresh_auto_button()
 	SoundFX.play(self, "click", -5.0, 0.0)
 	if auto_battle_enabled:
-		_set_log("🤖 Автобій увімкнено (Esc — зупинити)." if not _is_touch_device() else "🤖 Автобій увімкнено (натисни ще раз, щоб зупинити).")
+		_set_log(Loc.s("🤖 Автобій увімкнено (Esc — зупинити).") if not _is_touch_device() else Loc.s("🤖 Автобій увімкнено (натисни ще раз, щоб зупинити)."))
 		if not is_deploying and not is_busy and winner == -1 and active_unit != null and _is_human_turn():
 			_run_ai_turn()
 	else:
-		_set_log("🤖 Автобій вимкнено — керування у гравця.")
+		_set_log(Loc.s("🤖 Автобій вимкнено — керування у гравця."))
 
 
 func _refresh_auto_button() -> void:
 	if btn_auto == null:
 		return
-	btn_auto.text = "🤖 Авто: ON" if auto_battle_enabled else "🤖 Авто"
+	btn_auto.text = Loc.s("🤖 Авто: ON") if auto_battle_enabled else Loc.s("🤖 Авто")
 	btn_auto.modulate = Color(1.0, 0.90, 0.45, 1.0) if auto_battle_enabled else Color.WHITE
 
 
@@ -437,34 +438,34 @@ func _refresh_tutorial_banner() -> void:
 	tutorial_bar.visible = true
 	$HUD/MiniLogBg.visible = false
 	var is_mob: bool = _is_touch_device()
-	var insp_hint: String = "затисни пальцем на юніті (~0.4с)" if is_mob else "затисни ПКМ на юніті або квадраті закляття"
-	var start_hint: String = "кнопку «⚔️ Почати бій!»" if is_mob else "«⚔️ Почати бій!» (або Space)"
+	var insp_hint: String = Loc.s("затисни пальцем на юніті (~0.4с)") if is_mob else Loc.s("затисни ПКМ на юніті або квадраті закляття")
+	var start_hint: String = Loc.s("кнопку «⚔️ Почати бій!»") if is_mob else Loc.s("«⚔️ Почати бій!» (або Space)")
 
-	var spell_key_hint: String = "" if is_mob else " (або клавішу 1)"
-	var cancel_hint: String = "" if is_mob else " (Esc — скасувати)"
-	var tap: String = "торкнись" if is_mob else "клікни"
+	var spell_key_hint: String = "" if is_mob else Loc.s(" (або клавішу 1)")
+	var cancel_hint: String = "" if is_mob else Loc.s(" (Esc — скасувати)")
+	var tap: String = Loc.s("торкнись") if is_mob else Loc.s("клікни")
 	if not _tutorial_done_steps.has("deploy"):
-		tut_label.text = "🎓 Крок 1/6 — Розстановка: %s юніта і перестав у жовту зону, потім натисни %s." % [tap, start_hint]
+		tut_label.text = Loc.s("🎓 Крок 1/6 — Розстановка: %s юніта і перестав у жовту зону, потім натисни %s.") % [tap, start_hint]
 	elif not _tutorial_done_steps.has("inspect"):
-		tut_label.text = "🎓 Крок 2/6 — Інспектор: %s, щоб побачити стати й ефекти." % insp_hint
+		tut_label.text = Loc.s("🎓 Крок 2/6 — Інспектор: %s, щоб побачити стати й ефекти.") % insp_hint
 	elif not _tutorial_done_steps.has("move"):
-		tut_label.text = "🎓 Крок 3/6 — Рух: %s будь-який вільний підсвічений гекс, щоб пересунути воїна." % tap
+		tut_label.text = Loc.s("🎓 Крок 3/6 — Рух: %s будь-який вільний підсвічений гекс, щоб пересунути воїна.") % tap
 	elif not _tutorial_done_steps.has("ranged"):
-		tut_label.text = "🎓 Крок 4/6 — Постріл: на ході Штормового Стрільця %s ворога здалеку (≤5 гексів = 100%% урону!)." % tap
+		tut_label.text = Loc.s("🎓 Крок 4/6 — Постріл: на ході Штормового Стрільця %s ворога здалеку (≤5 гексів = 100%% урону!).") % tap
 	elif not _tutorial_done_steps.has("melee"):
 		if active_unit != null and active_unit.side == 0 and not _has_melee_attack_target():
-			tut_label.text = "🎓 Крок 5/6 — Ближня атака: підійди воїном ближче до ворога (%s підсвічений гекс), щоб дістати мечем!" % tap
+			tut_label.text = Loc.s("🎓 Крок 5/6 — Ближня атака: підійди воїном ближче до ворога (%s підсвічений гекс), щоб дістати мечем!") % tap
 		elif touch_aim_mode:
-			tut_label.text = "🎓 Крок 5/6 — Ближня атака: торкнись ворога, обери жовтий гекс, звідки бити, і торкнись ворога ще раз!"
+			tut_label.text = Loc.s("🎓 Крок 5/6 — Ближня атака: торкнись ворога, обери жовтий гекс, звідки бити, і торкнись ворога ще раз!")
 		else:
-			tut_label.text = "🎓 Крок 5/6 — Ближня атака: наведи курсор на край гекса ворога (обери кут удару) і клікни!"
+			tut_label.text = Loc.s("🎓 Крок 5/6 — Ближня атака: наведи курсор на край гекса ворога (обери кут удару) і клікни!")
 	elif not _tutorial_done_steps.has("spell"):
-		tut_label.text = "🎓 Крок 6/6 — Магія: натисни на квадрат Вогняної кулі знизу%s і кинь по ворогу!%s" % [spell_key_hint, cancel_hint]
+		tut_label.text = Loc.s("🎓 Крок 6/6 — Магія: натисни на квадрат Вогняної кулі знизу%s і кинь по ворогу!%s") % [spell_key_hint, cancel_hint]
 	else:
 		if is_mob:
-			tut_label.text = "🎉 Навчання пройдено! Кнопки «Чекати» і «Захист» на панелі, закляття знизу. Добивай ворога!"
+			tut_label.text = Loc.s("🎉 Навчання пройдено! Кнопки «Чекати» і «Захист» на панелі, закляття знизу. Добивай ворога!")
 		else:
-			tut_label.text = "🎉 Навчання пройдено! Гарячі клавіші: W (Чекати), D (Захист), 1–4 (Закляття), Esc (Скасувати). Добивай ворога!"
+			tut_label.text = Loc.s("🎉 Навчання пройдено! Гарячі клавіші: W (Чекати), D (Захист), 1–4 (Закляття), Esc (Скасувати). Добивай ворога!")
 
 
 ## Touch phones/tablets have no keyboard: hide hotkey hints there.
@@ -489,7 +490,7 @@ func _on_cancel_bar_pressed() -> void:
 	elif not _pending_attack.is_empty():
 		_clear_pending_attack()
 		board.queue_redraw()
-		_set_log("Атаку скасовано.")
+		_set_log(Loc.s("Атаку скасовано."))
 
 
 func _cancel_pending_spell() -> void:
@@ -545,16 +546,16 @@ func _show_hero_inspector(side: int) -> void:
 	var bld: Dictionary = side_builds[side]
 	var hero_id: String = str(st.get("hero_id", "lyra"))
 	var h_def: Dictionary = loader.get_hero(hero_id)
-	var faction_ua: Dictionary = { "humans": "Люди", "tieflings": "Тіфлінги", "elves": "Ельфи", "dwarves": "Гноми" }
-	var fac_txt: String = str(faction_ua.get(str(h_def.get("faction", "")), "Фракція"))
-	var h_title: String = str(h_def.get("title", "Герой"))
+	var faction_ua: Dictionary = { "humans": Loc.s("Люди"), "tieflings": Loc.s("Тіфлінги"), "elves": Loc.s("Ельфи"), "dwarves": Loc.s("Гноми") }
+	var fac_txt: String = str(faction_ua.get(str(h_def.get("faction", "")), Loc.s("Фракція")))
+	var h_title: String = str(h_def.get("title", Loc.s("Герой")))
 	var passive_txt: String = str(h_def.get("passiveDesc", "—"))
 	if bool(bld.get("useAltPassive", false)):
 		var alt_p: Dictionary = ProgressionSystem.get_hero_alt_passive(hero_id)
 		passive_txt = "%s: %s" % [str(alt_p.get("name", "")), str(alt_p.get("desc", ""))]
 
 	var art_id: String = str(bld.get("artifactSetId", ""))
-	var art_txt: String = "немає"
+	var art_txt: String = Loc.s("немає")
 	if art_id != "":
 		for aset in loader.raw_data.get("artifactSets", []):
 			if str((aset as Dictionary).get("id", "")) == art_id:
@@ -568,7 +569,7 @@ func _show_hero_inspector(side: int) -> void:
 			parts.append("%s %s (%s)" % [str(p.get("icon", "")), str(p.get("name", "")), ArtifactItems.describe_bonus(p.get("bonus", {}) as Dictionary)])
 		for sp_v in ArtifactItems.set_progress(worn, loader):
 			if bool(sp_v["complete"]):
-				parts.append("%s: повний сет, %s" % [str(sp_v["name"]), ArtifactItems.describe_bonus(loader.get_artifact_set(str(sp_v["set"])).get("setBonus", {}) as Dictionary)])
+				parts.append(Loc.s("%s: повний сет, %s") % [str(sp_v["name"]), ArtifactItems.describe_bonus(loader.get_artifact_set(str(sp_v["set"])).get("setBonus", {}) as Dictionary)])
 		art_txt = "; ".join(parts)
 
 	var tal_names: Array[String] = []
@@ -578,35 +579,35 @@ func _show_hero_inspector(side: int) -> void:
 			if str((t_obj as Dictionary).get("id", "")) == tid:
 				tal_names.append(str((t_obj as Dictionary).get("name", tid)))
 				break
-	var tal_txt: String = ", ".join(tal_names) if not tal_names.is_empty() else "немає"
+	var tal_txt: String = ", ".join(tal_names) if not tal_names.is_empty() else Loc.s("немає")
 
 	var sp_names: Array[String] = []
 	for sid_v in side_spell_ids[side]:
 		var sp_d: Dictionary = loader.get_spell(str(sid_v))
 		if not sp_d.is_empty():
 			sp_names.append(str(sp_d.get("name", str(sid_v))))
-	var sp_txt: String = ", ".join(sp_names) if not sp_names.is_empty() else "немає"
+	var sp_txt: String = ", ".join(sp_names) if not sp_names.is_empty() else Loc.s("немає")
 
 	insp_title.text = "👑 %s (%s • %s)" % [hero_names[side], h_title, fac_txt]
-	insp_body.text = "⚔️ Атака: +%d  •  🛡️ Захист: +%d  •  🔮 Сила магії: %d\n💧 Мана: %d / %d  •  🦅 Мораль: %d%%  •  🍀 Удача: +%d%%\n✨ Опір магії: +%d%%  •  👟 Швидкість: +%d\n\n📜 Пасивка: %s\n🧰 Артефакти: %s\n⭐ Таланти: %s\n📖 Закляття: %s" % [
+	insp_body.text = Loc.s("⚔️ Атака: +%d  •  🛡️ Захист: +%d  •  🔮 Сила магії: %d\n💧 Мана: %d / %d  •  🦅 Мораль: %d%%  •  🍀 Удача: +%d%%\n✨ Опір магії: +%d%%  •  👟 Швидкість: +%d\n\n📜 Пасивка: %s\n🧰 Артефакти: %s\n⭐ Таланти: %s\n📖 Закляття: %s") % [
 		int(st.get("attack", 0)), int(st.get("defense", 0)), int(st.get("spell_power", 4)),
 		side_mana[side], side_max_mana[side], side_morale[side], int(st.get("luck", 0)),
 		int(st.get("magic_resist", 0)), int(st.get("speed", 0)),
 		passive_txt, art_txt, tal_txt, sp_txt
 	]
-	var hero_ab: Array = StatSheet.split_ability(passive_txt) if bool(bld.get("useAltPassive", false)) else ["Пасивка", passive_txt]
+	var hero_ab: Array = StatSheet.split_ability(passive_txt) if bool(bld.get("useAltPassive", false)) else [Loc.s("Пасивка"), passive_txt]
 	_show_sheet({
 		"name": hero_names[side],
 		"subtitle": "%s · %s" % [h_title, fac_txt],
 		"stats": [
-			["Атака", "+%d" % int(st.get("attack", 0))], ["Захист", "+%d" % int(st.get("defense", 0))],
-			["Сила магії", str(int(st.get("spell_power", 4)))], ["Мана", "%d / %d" % [side_mana[side], side_max_mana[side]]],
-			["Мораль", "%d%%" % side_morale[side]], ["Удача", "+%d%%" % int(st.get("luck", 0))],
-			["Опір магії", "+%d%%" % int(st.get("magic_resist", 0))], ["Швидкість", "+%d" % int(st.get("speed", 0))],
+			[Loc.s("Атака"), "+%d" % int(st.get("attack", 0))], [Loc.s("Захист"), "+%d" % int(st.get("defense", 0))],
+			[Loc.s("Сила магії"), str(int(st.get("spell_power", 4)))], [Loc.s("Мана"), "%d / %d" % [side_mana[side], side_max_mana[side]]],
+			[Loc.s("Мораль"), "%d%%" % side_morale[side]], [Loc.s("Удача"), "+%d%%" % int(st.get("luck", 0))],
+			[Loc.s("Опір магії"), "+%d%%" % int(st.get("magic_resist", 0))], [Loc.s("Швидкість"), "+%d" % int(st.get("speed", 0))],
 		],
-		"ability_title": str(hero_ab[0]) if str(hero_ab[0]) != "" else "Пасивка",
+		"ability_title": str(hero_ab[0]) if str(hero_ab[0]) != "" else Loc.s("Пасивка"),
 		"ability": str(hero_ab[1]),
-		"extra": ["Артефакти: " + art_txt, "Таланти: " + tal_txt, "Закляття: " + sp_txt],
+		"extra": [Loc.s("Артефакти: ") + art_txt, Loc.s("Таланти: ") + tal_txt, Loc.s("Закляття: ") + sp_txt],
 	})
 	inspector_card.visible = true
 	_mark_tutorial_step("inspect")
@@ -628,36 +629,36 @@ func _show_inspector_at_screen_pos(screen_pos: Vector2) -> void:
 	var total_atk: int = int(d.get("attack", 8)) + int(st["hero_atk"]) + int(st["buff_atk"])
 	var total_def: int = int(d.get("defense", 8)) + int(st["hero_def"]) + int(st["buff_def"])
 	var owner_name: String = hero_names[u.side]
-	var status_str: String = "☠️ ЗАГИБЛИЙ (можна воскресити)" if u.count <= 0 else ("Кількість: %d / %d  •  HP: %d / %d" % [u.count, u.initial_count, u.top_hp, int(d.get("hp", 10))])
+	var status_str: String = Loc.s("☠️ ЗАГИБЛИЙ (можна воскресити)") if u.count <= 0 else (Loc.s("Кількість: %d / %d  •  HP: %d / %d") % [u.count, u.initial_count, u.top_hp, int(d.get("hp", 10))])
 	var effects: Array[String] = []
-	if u.haste_turns > 0: effects.append("💨 Прискорення (%d х.)" % u.haste_turns)
-	if u.chill_turns > 0: effects.append("❄️ Сповільнення (%d х.)" % u.chill_turns)
-	if u.buff_atk_turns > 0: effects.append("🩸 Атака +%d (%d х.)" % [u.buff_atk_val, u.buff_atk_turns])
-	if u.weakness_turns > 0: effects.append("💧 Слабкість -5 Атаки (%d х.)" % u.weakness_turns)
-	if u.buff_def_turns > 0: effects.append("🪨 Захист +%d (%d х.)" % [u.buff_def_val, u.buff_def_turns])
-	if u.prayer_turns > 0: effects.append("🙏 Молитва +3 Атака/+3 Захист/+2 Швидк. (%d х.)" % u.prayer_turns)
-	if u.shield_turns > 0: effects.append("🛡️ Кам'яний щит -25%% (%d х.)" % u.shield_turns)
-	if u.fire_shield_turns > 0: effects.append("🔥 Вогняний щит 25%% (%d х.)" % u.fire_shield_turns)
-	if u.curse_turns > 0: effects.append("☠️ Прокляття: мін. урон (%d х.)" % u.curse_turns)
-	if u.blind_turns > 0: effects.append("🙈 Осліплення (%d х.)" % u.blind_turns)
-	if u.fortune_turns > 0: effects.append("🍀 Вдалий удар +35%% (%d х.)" % u.fortune_turns)
-	if u.precision_turns > 0: effects.append("🎯 Влучність +30%% (%d х.)" % u.precision_turns)
+	if u.haste_turns > 0: effects.append(Loc.s("💨 Прискорення (%d х.)") % u.haste_turns)
+	if u.chill_turns > 0: effects.append(Loc.s("❄️ Сповільнення (%d х.)") % u.chill_turns)
+	if u.buff_atk_turns > 0: effects.append(Loc.s("🩸 Атака +%d (%d х.)") % [u.buff_atk_val, u.buff_atk_turns])
+	if u.weakness_turns > 0: effects.append(Loc.s("💧 Слабкість -5 Атаки (%d х.)") % u.weakness_turns)
+	if u.buff_def_turns > 0: effects.append(Loc.s("🪨 Захист +%d (%d х.)") % [u.buff_def_val, u.buff_def_turns])
+	if u.prayer_turns > 0: effects.append(Loc.s("🙏 Молитва +3 Атака/+3 Захист/+2 Швидк. (%d х.)") % u.prayer_turns)
+	if u.shield_turns > 0: effects.append(Loc.s("🛡️ Кам'яний щит -25%% (%d х.)") % u.shield_turns)
+	if u.fire_shield_turns > 0: effects.append(Loc.s("🔥 Вогняний щит 25%% (%d х.)") % u.fire_shield_turns)
+	if u.curse_turns > 0: effects.append(Loc.s("☠️ Прокляття: мін. урон (%d х.)") % u.curse_turns)
+	if u.blind_turns > 0: effects.append(Loc.s("🙈 Осліплення (%d х.)") % u.blind_turns)
+	if u.fortune_turns > 0: effects.append(Loc.s("🍀 Вдалий удар +35%% (%d х.)") % u.fortune_turns)
+	if u.precision_turns > 0: effects.append(Loc.s("🎯 Влучність +30%% (%d х.)") % u.precision_turns)
 	if u.active_rune != "":
 		var r_inf: Dictionary = ArenaScenarios.get_rune_info(u.active_rune)
 		if not r_inf.is_empty():
 			effects.append("%s (%s)" % [str(r_inf["name"]), str(r_inf["desc"])])
-	var eff_block: String = ("\n✨ Активні ефекти: " + ", ".join(effects)) if not effects.is_empty() else ""
+	var eff_block: String = (Loc.s("\n✨ Активні ефекти: ") + ", ".join(effects)) if not effects.is_empty() else ""
 
 	var is_ranged_u: bool = bool(d.get("isRanged", false))
 	var is_fly_u: bool = bool(d.get("isFlying", false))
-	var combat_type_s: String = ("🏹 Стрілець (стріл: %d • 100%% ≤5 гексів, 50%% далі/впритул)" % u.ammo) if is_ranged_u else "⚔️ Лише ближній бій (не стріляє)"
-	var move_type_s: String = "🦅 Літає (перелітає перешкоди)" if is_fly_u else "🥾 Наземний (обходить перешкоди)"
-	var ret_status_s: String = "♾️ Безкінечна" if bool(d.get("infiniteRetaliation", false)) else ("❌ Вже витрачена в раунді" if u.retaliated_this_round else "✅ Готова")
+	var combat_type_s: String = (Loc.s("🏹 Стрілець (стріл: %d • 100%% ≤5 гексів, 50%% далі/впритул)") % u.ammo) if is_ranged_u else Loc.s("⚔️ Лише ближній бій (не стріляє)")
+	var move_type_s: String = Loc.s("🦅 Літає (перелітає перешкоди)") if is_fly_u else Loc.s("🥾 Наземний (обходить перешкоди)")
+	var ret_status_s: String = Loc.s("♾️ Безкінечна") if bool(d.get("infiniteRetaliation", false)) else (Loc.s("❌ Вже витрачена в раунді") if u.retaliated_this_round else Loc.s("✅ Готова"))
 	var traits: Array[String] = []
 	if bool(d.get("noRetaliation", false)):
-		traits.append("⚡ Ворог не відповідає")
+		traits.append(Loc.s("⚡ Ворог не відповідає"))
 	if BattleEngine.is_morale_immune(d):
-		traits.append("🗿 Імунітет до моралі")
+		traits.append(Loc.s("🗿 Імунітет до моралі"))
 	var traits_line: String = ("\n🏷️ " + "  •  ".join(traits)) if not traits.is_empty() else ""
 
 	var min_d: int = int(d.get("minDmg", 3))
@@ -666,8 +667,8 @@ func _show_inspector_at_screen_pos(screen_pos: Vector2) -> void:
 	var atk_bonus: int = int(st["hero_atk"]) + int(st["buff_atk"])
 	var def_bonus: int = int(st["hero_def"]) + int(st["buff_def"])
 
-	insp_title.text = "%s %s  •  Рівень %d (%s)" % [str(d.get("icon", "⚔️")), str(d.get("name", "")), int(d.get("tier", 1)), owner_name]
-	insp_body.text = "%s\n%s\n↩️ Контратака: %s%s\n\n❤️ %s\n💥 Урон (1 боєць): %d–%d  •  Весь стек (×%d): %d–%d\n⚔️ Атака: %d (база %d %+d)  •  🛡️ Захист: %d (база %d %+d)\n👟 Хід: %d гексів  •  ✨ Опір магії: %d%%  •  🍀 Удача: %d%%\n📜 Особливість: %s%s" % [
+	insp_title.text = Loc.s("%s %s  •  Рівень %d (%s)") % [str(d.get("icon", "⚔️")), str(d.get("name", "")), int(d.get("tier", 1)), owner_name]
+	insp_body.text = Loc.s("%s\n%s\n↩️ Контратака: %s%s\n\n❤️ %s\n💥 Урон (1 боєць): %d–%d  •  Весь стек (×%d): %d–%d\n⚔️ Атака: %d (база %d %+d)  •  🛡️ Захист: %d (база %d %+d)\n👟 Хід: %d гексів  •  ✨ Опір магії: %d%%  •  🍀 Удача: %d%%\n📜 Особливість: %s%s") % [
 		combat_type_s, move_type_s, ret_status_s, traits_line,
 		status_str,
 		min_d, max_d, stack_cnt, min_d * stack_cnt, max_d * stack_cnt,
@@ -684,17 +685,17 @@ func _show_inspector_at_screen_pos(screen_pos: Vector2) -> void:
 		"magic_resist": u.get_effective_magic_resist(),
 		"hp": "%d / %d" % [u.top_hp, int(d.get("hp", 10))] if u.count > 0 else "—",
 		"extra_stats": [
-			["Удача", "%d%%" % u.get_effective_luck()],
-			["Контратака", "∞" if bool(d.get("infiniteRetaliation", false)) else ("вже була" if u.retaliated_this_round else "готова")],
+			[Loc.s("Удача"), "%d%%" % u.get_effective_luck()],
+			[Loc.s("Контратака"), "∞" if bool(d.get("infiniteRetaliation", false)) else (Loc.s("вже була") if u.retaliated_this_round else Loc.s("готова"))],
 		],
 	})
-	u_spec["count"] = ("×%d / %d" % [u.count, u.initial_count]) if u.count > 0 else "загинув"
-	u_spec["subtitle"] = "%s · армія %s" % [str(u_spec["subtitle"]), owner_name]
+	u_spec["count"] = ("×%d / %d" % [u.count, u.initial_count]) if u.count > 0 else Loc.s("загинув")
+	u_spec["subtitle"] = Loc.s("%s · армія %s") % [str(u_spec["subtitle"]), owner_name]
 	var u_extra: Array = []
 	if not traits.is_empty():
 		u_extra.append("  ·  ".join(traits))
 	if not effects.is_empty():
-		u_extra.append("Ефекти: " + ", ".join(effects))
+		u_extra.append(Loc.s("Ефекти: ") + ", ".join(effects))
 	u_spec["extra"] = u_extra
 	_show_sheet(u_spec)
 	inspector_card.visible = true
@@ -734,7 +735,7 @@ func _apply_resolved_side(side: int, build: Dictionary) -> void:
 		var mod_d: Dictionary = MatchState.daily_challenge.get("modifier", {})
 		MatchState.apply_daily_modifier(resolved, str(mod_d.get("id", "")))
 	side_stats[side] = resolved
-	hero_names[side] = str(resolved.get("hero_name", "Герой"))
+	hero_names[side] = str(resolved.get("hero_name", Loc.s("Герой")))
 	side_max_mana[side] = int(resolved.get("max_mana", 100))
 	if MatchState.mode == "run" and RunState.weekly_rule() == "mana_x2":
 		side_max_mana[side] *= 2
@@ -767,7 +768,7 @@ func _rebuild_spell_bar(owner_side: int) -> void:
 		btn.expand_icon = true
 		btn.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		btn.text = ""
-		btn.tooltip_text = "%s %s (%d мани)\n%s\n(ПКМ — деталі)" % [
+		btn.tooltip_text = Loc.s("%s %s (%d мани)\n%s\n(ПКМ — деталі)") % [
 			str(sp.get("icon", "🔮")), str(sp.get("name", sid)), int(sp.get("mana", 10)), str(sp.get("desc", ""))
 		]
 
@@ -818,18 +819,18 @@ func _show_spell_inspector(spell_id: String, caster_side: int) -> void:
 	var sp: Dictionary = loader.get_spell(spell_id)
 	if sp.is_empty():
 		return
-	var school_ua: Dictionary = { "fire": "🔥 Вогонь", "water": "❄️ Вода", "air": "⚡ Повітря", "earth": "🪨 Земля" }
-	var sc_txt: String = str(school_ua.get(str(sp.get("school", "")), "✨ Магія"))
+	var school_ua: Dictionary = { "fire": Loc.s("🔥 Вогонь"), "water": Loc.s("❄️ Вода"), "air": Loc.s("⚡ Повітря"), "earth": Loc.s("🪨 Земля") }
+	var sc_txt: String = str(school_ua.get(str(sp.get("school", "")), Loc.s("✨ Магія")))
 	var sp_type: String = str(sp.get("type", "damage"))
 	var power_line: String = ""
 	if sp_type in ["damage", "aoe_damage", "chain_damage", "global_damage", "enemy_global_damage", "heal", "resurrect"]:
 		var pwr: int = _compute_spell_power_value(sp, caster_side)
-		power_line = "\n💥 Сила з твоїм героєм: %d" % pwr
+		power_line = Loc.s("\n💥 Сила з твоїм героєм: %d") % pwr
 	elif sp_type == "buff" or sp_type == "debuff":
-		power_line = "\n⏱️ Тривалість: %d раунди" % int(sp.get("duration", 3))
+		power_line = Loc.s("\n⏱️ Тривалість: %d раунди") % int(sp.get("duration", 3))
 	_clear_sheet()
 	insp_title.text = "%s %s" % [str(sp.get("icon", "🔮")), str(sp.get("name", spell_id))]
-	insp_body.text = "Школа: %s  •  Рівень: %d\n💧 Вартість: %d мани%s\n\n%s" % [
+	insp_body.text = Loc.s("Школа: %s  •  Рівень: %d\n💧 Вартість: %d мани%s\n\n%s") % [
 		sc_txt, int(sp.get("level", 1)), int(sp.get("mana", 10)), power_line, str(sp.get("desc", ""))
 	]
 	inspector_card.visible = true
@@ -955,7 +956,7 @@ func _start_battle() -> void:
 	if MatchState.mode == "tutorial":
 		_play_tutorial_intro_banner()
 	else:
-		_set_log("🗺️ Арена: %s %s" % [str(scenario["icon"]), str(scenario["name"])])
+		_set_log(Loc.s("🗺️ Арена: %s %s") % [str(scenario["icon"]), str(scenario["name"])])
 
 
 func _has_melee_attack_target() -> bool:
@@ -984,14 +985,14 @@ func _is_tutorial_action_allowed(action_kind: String) -> bool:
 		return true
 	var is_mob: bool = _is_touch_device()
 	var msgs: Dictionary = {
-		"deploy": "🎓 Крок 1/6: спершу перестав юніта (або натисни «⚔️ Почати бій!»%s)." % ("" if is_mob else " / Space"),
-		"inspect": "🎓 Крок 2/6: спочатку відкрий Інспектор (ПКМ по юніту або довгий тап)!",
-		"move": "🎓 Крок 3/6: спочатку зроби рух на вільний підсвічений гекс!",
-		"ranged": "🎓 Крок 4/6: спочатку вистріли Штормовим Стрільцем по ворогу!",
-		"melee": "🎓 Крок 5/6: спочатку виконай ближню атаку під кутом по ворогу!",
-		"spell": "🎓 Крок 6/6: спочатку застосуй закляття Вогняної кулі (квадрат знизу%s)!" % ("" if is_mob else " або клавіша 1")
+		"deploy": Loc.s("🎓 Крок 1/6: спершу перестав юніта (або натисни «⚔️ Почати бій!»%s).") % ("" if is_mob else " / Space"),
+		"inspect": Loc.s("🎓 Крок 2/6: спочатку відкрий Інспектор (ПКМ по юніту або довгий тап)!"),
+		"move": Loc.s("🎓 Крок 3/6: спочатку зроби рух на вільний підсвічений гекс!"),
+		"ranged": Loc.s("🎓 Крок 4/6: спочатку вистріли Штормовим Стрільцем по ворогу!"),
+		"melee": Loc.s("🎓 Крок 5/6: спочатку виконай ближню атаку під кутом по ворогу!"),
+		"spell": Loc.s("🎓 Крок 6/6: спочатку застосуй закляття Вогняної кулі (квадрат знизу%s)!") % ("" if is_mob else Loc.s(" або клавіша 1"))
 	}
-	_set_log(str(msgs.get(stage, "🎓 Виконай поточний крок навчання!")))
+	_set_log(str(msgs.get(stage, Loc.s("🎓 Виконай поточний крок навчання!"))))
 	return false
 
 
@@ -1057,14 +1058,14 @@ func _enter_deploy_phase(side: int) -> void:
 	spell_bar.visible = false
 	deploy_bar.visible = true
 	var p_label: String = hero_names[side]
-	deploy_label.text = "🛡️ Розстановка (%s): %s юніта і перестав у жовту зону" % [p_label, "торкнись" if _is_touch_device() else "клікни"]
+	deploy_label.text = Loc.s("🛡️ Розстановка (%s): %s юніта і перестав у жовту зону") % [p_label, Loc.s("торкнись") if _is_touch_device() else Loc.s("клікни")]
 	if cols > 2:
-		deploy_label.text += "  ⚡ Тактика: зона ширша"
+		deploy_label.text += Loc.s("  ⚡ Тактика: зона ширша")
 		if side == 0:
 			Hints.show_once(self, "tactics")
-	btn_start_battle.text = "✅ Готово → Г2" if (MatchState.mode == "hotseat" and side == 0) else "⚔️ Почати бій!"
+	btn_start_battle.text = Loc.s("✅ Готово → Г2") if (MatchState.mode == "hotseat" and side == 0) else Loc.s("⚔️ Почати бій!")
 	status_label.text = Loc.tr_pair("Арена 11×9 | ФАЗА РОЗСТАНОВКИ: %s (колонки %d–%d)", "Arena 11×9 | DEPLOYMENT: %s (columns %d–%d)") % [p_label, min_col + 1, max_col + 1]
-	_set_log("🛡️ Клікни по своєму стеку, потім по жовтому гексу (або іншому стеку, щоб поміняти місцями).")
+	_set_log(Loc.s("🛡️ Клікни по своєму стеку, потім по жовтому гексу (або іншому стеку, щоб поміняти місцями)."))
 
 
 func _on_start_battle_pressed() -> void:
@@ -1084,7 +1085,7 @@ func _on_start_battle_pressed() -> void:
 	_mark_tutorial_step("deploy")
 	var p1_s: Dictionary = side_stats[0]
 	var art_info: String = (" • %s" % str(p1_s.get("artifact_name", ""))) if str(p1_s.get("artifact_name", "")) != "" else ""
-	_set_log("⚔️ %s (Атака +%d / Захист +%d / Сила магії %d%s) — Бій почався!" % [
+	_set_log(Loc.s("⚔️ %s (Атака +%d / Захист +%d / Сила магії %d%s) — Бій почався!") % [
 		hero_names[0], int(p1_s.get("attack", 0)), int(p1_s.get("defense", 0)), int(p1_s.get("spell_power", 4)), art_info
 	])
 	_start_new_round(true)
@@ -1114,18 +1115,18 @@ func _show_pass_device_overlay() -> void:
 	box.alignment = BoxContainer.ALIGNMENT_CENTER
 	center.add_child(box)
 	var title: Label = Label.new()
-	title.text = "📱 Передай пристрій Гравцю 2"
+	title.text = Loc.s("📱 Передай пристрій Гравцю 2")
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.add_theme_font_size_override("font_size", 34)
 	title.add_theme_color_override("font_color", Color(1.0, 0.86, 0.45))
 	box.add_child(title)
 	var sub: Label = Label.new()
-	sub.text = "%s, твоя черга розставляти армію.\nРозстановку Гравця 1 приховано." % hero_names[1]
+	sub.text = Loc.s("%s, твоя черга розставляти армію.\nРозстановку Гравця 1 приховано.") % hero_names[1]
 	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	sub.add_theme_font_size_override("font_size", 20)
 	box.add_child(sub)
 	var btn: Button = Button.new()
-	btn.text = "✋ Я Гравець 2, почати"
+	btn.text = Loc.s("✋ Я Гравець 2, почати")
 	btn.custom_minimum_size = Vector2(320, 72)
 	btn.add_theme_font_size_override("font_size", 22)
 	btn.pressed.connect(func() -> void:
@@ -1535,7 +1536,7 @@ func _start_new_round(is_first: bool) -> void:
 			if u.active_rune == "mana":
 				side_mana[u.side] = mini(side_max_mana[u.side], side_mana[u.side] + 10)
 				u.spawn_impact_sparks(Color(0.76, 0.42, 1.0))
-				_set_log("✨ Руна Мани: %s отримує +10 мани!" % hero_names[u.side])
+				_set_log(Loc.s("✨ Руна Мани: %s отримує +10 мани!") % hero_names[u.side])
 			u.refresh_badges()
 	if p1_held_rune_this_round:
 		p1_rune_rounds += 1
@@ -1640,7 +1641,7 @@ func _advance_turn() -> void:
 	# Blinded unit skips its turn
 	if active_unit.blind_turns > 0:
 		active_unit.acted = true
-		_set_log("🙈 %s осліплений і пропускає хід!" % str(active_unit.def.get("name", "")))
+		_set_log(Loc.s("🙈 %s осліплений і пропускає хід!") % str(active_unit.def.get("name", "")))
 		_advance_turn()
 		return
 
@@ -1687,7 +1688,7 @@ func _check_winner() -> bool:
 		board.active_cell = Vector2i(-1, -1)
 		board.active_tail = Vector2i(-1, -1)
 		board.queue_redraw()
-		var win_txt: String = hero_names[1] if MatchState.mode == "hotseat" else "ШІ (" + hero_names[1] + ")"
+		var win_txt: String = hero_names[1] if MatchState.mode == "hotseat" else Loc.s("ШІ (") + hero_names[1] + ")"
 		status_label.text = Loc.tr_pair("💀 ПЕРЕМОГА %s (Раунд %d)", "💀 VICTORY: %s (Round %d)") % [win_txt, round_num]
 		_show_end_overlay(1)
 		return true
@@ -1726,13 +1727,13 @@ func _show_end_overlay(win_side: int) -> void:
 			end_title.text = Loc.tr_pair("🏆 ПЕРЕМОГА — %s!", "🏆 VICTORY — %s!") % hero_names[0]
 		end_title.add_theme_color_override("font_color", Color(1.0, 0.92, 0.45))
 	else:
-		var lbl: String = hero_names[1] if MatchState.mode == "hotseat" else "ШІ (" + hero_names[1] + ")"
+		var lbl: String = hero_names[1] if MatchState.mode == "hotseat" else Loc.s("ШІ (") + hero_names[1] + ")"
 		end_title.text = Loc.tr_pair("💀 ПОРАЗКА — %s", "💀 DEFEAT — %s") % lbl
 		end_title.add_theme_color_override("font_color", Color(1.0, 0.45, 0.45))
 	var elapsed_sec: int = maxi(1, int((Time.get_ticks_msec() - battle_start_msec) / 1000))
 	var mins: int = int(elapsed_sec / 60)
 	var secs: int = elapsed_sec % 60
-	var dur_str: String = ("%d:%02d" % [mins, secs]) if mins > 0 else ("%dс" % secs)
+	var dur_str: String = ("%d:%02d" % [mins, secs]) if mins > 0 else (Loc.s("%dс") % secs)
 
 	var mvp_name: String = "—"
 	var mvp_dmg: int = 0
@@ -1746,7 +1747,7 @@ func _show_end_overlay(win_side: int) -> void:
 			mvp_kills = int(rec["kills"])
 			var tag_s: String = "🟡" if int(rec["side"]) == 0 else "🔴"
 			mvp_name = "%s %s" % [tag_s, str(rec["name"])]
-	var mvp_line: String = ("🏅 MVP бою: %s (%d ур., %d вбито)" % [mvp_name, mvp_dmg, mvp_kills]) if mvp_dmg > 0 else "🏅 MVP бою: —"
+	var mvp_line: String = (Loc.s("🏅 MVP бою: %s (%d ур., %d вбито)") % [mvp_name, mvp_dmg, mvp_kills]) if mvp_dmg > 0 else Loc.s("🏅 MVP бою: —")
 
 	var replay_path: String = _save_replay_file()
 	var reward_block: String = ""
@@ -1772,38 +1773,38 @@ func _show_end_overlay(win_side: int) -> void:
 		})
 		_last_end_rew = rew
 		_last_end_hero_id = p1_hid
-		var lvl_up_s: String = ("  ⬆️ РІВЕНЬ СЛАВИ %d!" % int(rew["new_glory_lvl"])) if int(rew["new_glory_lvl"]) > int(rew["prev_glory_lvl"]) else ""
-		var m_up_s: String = ("  👑 МАЙСТЕРНІСТЬ Рв.%d!" % int(rew["new_mastery_lvl"])) if int(rew["new_mastery_lvl"]) > int(rew["prev_mastery_lvl"]) else ""
-		reward_block += "\n🏅 Шлях слави: +%d Слави%s  •  Досвід героя: +%d XP%s" % [
+		var lvl_up_s: String = (Loc.s("  ⬆️ РІВЕНЬ СЛАВИ %d!") % int(rew["new_glory_lvl"])) if int(rew["new_glory_lvl"]) > int(rew["prev_glory_lvl"]) else ""
+		var m_up_s: String = (Loc.s("  👑 МАЙСТЕРНІСТЬ Рв.%d!") % int(rew["new_mastery_lvl"])) if int(rew["new_mastery_lvl"]) > int(rew["prev_mastery_lvl"]) else ""
+		reward_block += Loc.s("\n🏅 Шлях слави: +%d Слави%s  •  Досвід героя: +%d XP%s") % [
 			int(rew["glory_gain"]), lvl_up_s, int(rew["hero_xp_gain"]), m_up_s
 		]
 		var opened_now: Array = []
 		for lv in range(int(rew["prev_glory_lvl"]) + 1, int(rew["new_glory_lvl"]) + 1):
 			opened_now.append_array(ProgressionSystem.unlocks_at_level(lv, loader))
 		if not opened_now.is_empty():
-			reward_block += "\n🔓 Відкрито: " + ", ".join(opened_now)
-			_end_rows.append(["🔓 Відкрито", ", ".join(opened_now)])
+			reward_block += Loc.s("\n🔓 Відкрито: ") + ", ".join(opened_now)
+			_end_rows.append([Loc.s("🔓 Відкрито"), ", ".join(opened_now)])
 		for q_v in (rew.get("completed_quests", []) as Array):
-			_end_rows.append(["✅ Завдання", str(q_v)])
+			_end_rows.append([Loc.s("✅ Завдання"), str(q_v)])
 		var cq: Array = rew.get("completed_quests", [])
 		if not cq.is_empty():
-			reward_block += "\n✅ Завдання: " + ", ".join(cq)
+			reward_block += Loc.s("\n✅ Завдання: ") + ", ".join(cq)
 		if bool(rew.get("is_daily", false)):
 			var d_score: int = int(rew.get("daily_score", 0))
 			_last_daily_share_text = ProgressionSystem.format_daily_share_text(
 				MatchState.daily_challenge, win_side == 0, d_score, round_num, p1_stacks
 			)
-			reward_block += "\n📅 Денний виклик — Очки: %d" % d_score
-			_end_rows.append(["Денний виклик", "%d очок" % d_score])
+			reward_block += Loc.s("\n📅 Денний виклик — Очки: %d") % d_score
+			_end_rows.append([Loc.s("Денний виклик"), Loc.s("%d очок") % d_score])
 
-	end_stats.text = "⏱️ Час: %s  •  Раундів: %d  •  🔮 Заклять: %d  •  🎲 Seed: #%d\n%s\n⚔️ Шкода: %d vs %d  •  💚 Зцілення: %d vs %d\n☠️ Знищено стеків: %d vs %d\n%s: %s (%s)  |  %s: %s (%s)%s\n💾 Повтор збережено: %s" % [
+	end_stats.text = Loc.s("⏱️ Час: %s  •  Раундів: %d  •  🔮 Заклять: %d  •  🎲 Seed: #%d\n%s\n⚔️ Шкода: %d vs %d  •  💚 Зцілення: %d vs %d\n☠️ Знищено стеків: %d vs %d\n%s: %s (%s)  |  %s: %s (%s)%s\n💾 Повтор збережено: %s") % [
 		dur_str, round_num, spells_cast_count, current_match_seed,
 		mvp_line,
 		side_damage_dealt[0], side_damage_dealt[1],
 		side_healing_done[0], side_healing_done[1],
 		side_stacks_killed[0], side_stacks_killed[1],
-		hero_names[0], _plural_ua(p1_stacks, "стек", "стеки", "стеків"), _plural_ua(p1_units, "боєць", "бійці", "бійців"),
-		hero_names[1], _plural_ua(p2_stacks, "стек", "стеки", "стеків"), _plural_ua(p2_units, "боєць", "бійці", "бійців"),
+		hero_names[0], _plural_ua(p1_stacks, Loc.s("стек"), Loc.s("стеки"), Loc.s("стеків")), _plural_ua(p1_units, Loc.s("боєць"), Loc.s("бійці"), Loc.s("бійців")),
+		hero_names[1], _plural_ua(p2_stacks, Loc.s("стек"), Loc.s("стеки"), Loc.s("стеків")), _plural_ua(p2_units, Loc.s("боєць"), Loc.s("бійці"), Loc.s("бійців")),
 		reward_block,
 		replay_path.get_file()
 	]
@@ -1813,7 +1814,7 @@ func _show_end_overlay(win_side: int) -> void:
 	spell_bar.visible = false
 	$HUD/MiniLogBg.visible = false
 	btn_copy_build.visible = (_last_daily_share_text != "")
-	btn_copy_build.text = "📅 Скопіювати результат Денного виклику"
+	btn_copy_build.text = Loc.s("📅 Скопіювати результат Денного виклику")
 	btn_new_draft.visible = (MatchState.mode != "tutorial")
 	var is_run: bool = MatchState.mode == "run"
 	btn_new_draft.text = Loc.tr_pair("🗺️ До мапи Походу", "🗺️ To Run Map") if is_run else Loc.t("battle_new_draft")
@@ -1841,7 +1842,9 @@ static func _plural_ua(n: int, one: String, few: String, many: String) -> String
 	var n100: int = absi(n) % 100
 	var n10: int = absi(n) % 10
 	var word: String = many
-	if n10 == 1 and n100 != 11:
+	if Loc.is_en():
+		word = one if absi(n) == 1 else many
+	elif n10 == 1 and n100 != 11:
 		word = one
 	elif n10 >= 2 and n10 <= 4 and (n100 < 12 or n100 > 14):
 		word = few
@@ -1901,7 +1904,7 @@ func _play_tutorial_intro_banner() -> void:
 	box.add_child(top_tag)
 
 	var big_title: Label = Label.new()
-	big_title.text = "⚔️  НАВЧАННЯ  ⚔️"
+	big_title.text = Loc.s("⚔️  НАВЧАННЯ  ⚔️")
 	big_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	big_title.add_theme_font_size_override("font_size", 54)
 	big_title.add_theme_color_override("font_color", Color(1.0, 0.93, 0.48, 1.0))
@@ -1919,7 +1922,7 @@ func _play_tutorial_intro_banner() -> void:
 	box.add_child(line_lbl)
 
 	var sub_lbl: Label = Label.new()
-	sub_lbl.text = "6 швидких кроків — і ти готовий до дуелі!"
+	sub_lbl.text = Loc.s("6 швидких кроків — і ти готовий до дуелі!")
 	sub_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	sub_lbl.add_theme_font_size_override("font_size", 17)
 	sub_lbl.add_theme_color_override("font_color", Color(0.94, 0.91, 0.82, 0.96))
@@ -1967,7 +1970,7 @@ func _select_spell(spell_id: String) -> void:
 		return
 	var cost: int = int(sp.get("mana", 10))
 	if side_mana[s] < cost:
-		_set_log("⚠️ Недостатньо мани для %s!" % str(sp.get("name", spell_id)))
+		_set_log(Loc.s("⚠️ Недостатньо мани для %s!") % str(sp.get("name", spell_id)))
 		return
 
 	_clear_pending_attack()
@@ -1982,7 +1985,7 @@ func _select_spell(spell_id: String) -> void:
 		pending_spell = ""
 		board.aoe_preview.clear()
 		_refresh_highlights()
-		_set_log("Каст скасовано.")
+		_set_log(Loc.s("Каст скасовано."))
 		return
 
 	pending_spell = spell_id
@@ -2007,11 +2010,11 @@ func _select_spell(spell_id: String) -> void:
 				if not board.obstacles.has(hc) and _get_unit_at(hc) == null:
 					board.spell_targets[hc] = true
 	board.queue_redraw()
-	confirm_label.text = "%s %s (%d мани): обери підсвічену ціль!" % [str(sp.get("icon", "🔮")), str(sp.get("name", "")), cost]
+	confirm_label.text = Loc.s("%s %s (%d мани): обери підсвічену ціль!") % [str(sp.get("icon", "🔮")), str(sp.get("name", "")), cost]
 	btn_cancel_attack.text = Loc.tr_pair("✕ Скасувати", "✕ Cancel")
 	btn_cancel_attack.visible = true
 	confirm_bar.visible = true
-	_set_log("%s %s (%d мани): %s" % [str(sp.get("icon", "🔮")), str(sp.get("name", "")), cost, str(sp.get("desc", "Оберіть ціль"))])
+	_set_log(Loc.s("%s %s (%d мани): %s") % [str(sp.get("icon", "🔮")), str(sp.get("name", "")), cost, str(sp.get("desc", Loc.s("Оберіть ціль")))])
 
 
 func _get_blocked_cells(exclude: UnitNode) -> Dictionary:
@@ -2234,7 +2237,7 @@ func _set_turn_order_overlay(show: bool) -> void:
 	for u in units:
 		u.set_turn_order_badge(int(idx_map.get(u, 0)))
 	if not names.is_empty():
-		confirm_label.text = "📋 Черга раунду %d: %s" % [round_num, " → ".join(names)]
+		confirm_label.text = Loc.s("📋 Черга раунду %d: %s") % [round_num, " → ".join(names)]
 		confirm_bar.visible = true
 
 
@@ -2423,7 +2426,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				if pending_spell == "" and not _tab_order_shown:
 					var hov_hero: int = _get_flank_hero_side_at_world(get_global_mouse_position())
 					if hov_hero != -1:
-						confirm_label.text = "👑 %s — клікни (або ПКМ), щоб відкрити картку героя" % hero_names[hov_hero]
+						confirm_label.text = Loc.s("👑 %s — клікни (або ПКМ), щоб відкрити картку героя") % hero_names[hov_hero]
 						confirm_bar.visible = true
 					else:
 						confirm_bar.visible = false
@@ -2435,7 +2438,7 @@ func _unhandled_input(event: InputEvent) -> void:
 						for n in HexMath.get_neighbors(h):
 							board.aoe_preview[n] = true
 					if hov_u != null:
-						confirm_label.text = "%s %s → Ціль: %s (×%d)" % [str(sp.get("icon", "🔮")), str(sp.get("name", "")), str(hov_u.def.get("name", "")), hov_u.count]
+						confirm_label.text = Loc.s("%s %s → Ціль: %s (×%d)") % [str(sp.get("icon", "🔮")), str(sp.get("name", "")), str(hov_u.def.get("name", "")), hov_u.count]
 						confirm_bar.visible = true
 				elif not is_busy and winner == -1 and _is_human_turn() and HexMath.in_bounds(h):
 					var hovered_enemy: UnitNode = _get_unit_at(h)
@@ -2450,11 +2453,11 @@ func _unhandled_input(event: InputEvent) -> void:
 						board.attack_arrow_ranged = is_ranged
 						_update_attack_tactical_preview(active_unit, hovered_enemy, move_cell, is_ranged)
 						var est: Dictionary = CombatRules.estimate_attack(active_unit.to_rule_state(), _cover_state(hovered_enemy), is_ranged)
-						var mode_lbl: String = ("🏹 Постріл (50% дальн.)" if bool(est.get("is_half_range", false)) else "🏹 Постріл (100%)") if is_ranged else ("⚔️ Удар впритул" if move_cell == active_unit.cell else "⚔️ Ближня атака")
-						var ret_s: String = " • ↩️ Буде відповідь!" if bool(est.get("retaliates", false)) else " • ✅ Без відповіді"
+						var mode_lbl: String = (Loc.s("🏹 Постріл (50% дальн.)") if bool(est.get("is_half_range", false)) else Loc.s("🏹 Постріл (100%)")) if is_ranged else (Loc.s("⚔️ Удар впритул") if move_cell == active_unit.cell else Loc.s("⚔️ Ближня атака"))
+						var ret_s: String = Loc.s(" • ↩️ Буде відповідь!") if bool(est.get("retaliates", false)) else Loc.s(" • ✅ Без відповіді")
 						if is_ranged and _in_forest(hovered_enemy):
-							ret_s += " • 🌲 ліс: -%d%%" % int(round(ArenaScenarios.FOREST_COVER_PCT * 100.0))
-						confirm_label.text = "%s → %s: %d–%d ур. (☠ %d–%d)%s" % [
+							ret_s += Loc.s(" • 🌲 ліс: -%d%%") % int(round(ArenaScenarios.FOREST_COVER_PCT * 100.0))
+						confirm_label.text = Loc.s("%s → %s: %d–%d ур. (☠ %d–%d)%s") % [
 							mode_lbl, str(hovered_enemy.def.get("name", "")),
 							int(est["min_dmg"]), int(est["max_dmg"]),
 							int(est["min_kills"]), int(est["max_kills"]),
@@ -2700,7 +2703,7 @@ func _handle_deploy_click_at_world(world_pos: Vector2) -> void:
 			board.active_cell = clicked_u.cell
 			board.active_tail = clicked_u.cell + HexMath.tail_offset(clicked_u.size, clicked_u.side) if clicked_u.is_big() else Vector2i(-1, -1)
 			board.queue_redraw()
-			_set_log("🛡️ Обрано %s — %s вільний жовтий гекс або інший стек для обміну." % [str(clicked_u.def.get("name", "")), "торкнись" if _is_touch_device() else "клікни"])
+			_set_log(Loc.s("🛡️ Обрано %s — %s вільний жовтий гекс або інший стек для обміну.") % [str(clicked_u.def.get("name", "")), Loc.s("торкнись") if _is_touch_device() else Loc.s("клікни")])
 		return
 
 	if clicked_u == deploy_selected_unit:
@@ -2723,18 +2726,18 @@ func _handle_deploy_click_at_world(world_pos: Vector2) -> void:
 				if other != null and other != deploy_selected_unit:
 					row_busy = true
 			if row_busy:
-				_set_log("🐉 %s займає 2 клітинки: обери ряд, де обидві жовті клітинки вільні." % str(deploy_selected_unit.def.get("name", "")))
+				_set_log(Loc.s("🐉 %s займає 2 клітинки: обери ряд, де обидві жовті клітинки вільні.") % str(deploy_selected_unit.def.get("name", "")))
 				return
 		deploy_selected_unit.place_at_cell(dest, board.hex_radius)
-		_set_log("🛡️ %s переставлено на (%d, %d)." % [str(deploy_selected_unit.def.get("name", "")), dest.x + 1, dest.y + 1])
+		_set_log(Loc.s("🛡️ %s переставлено на (%d, %d).") % [str(deploy_selected_unit.def.get("name", "")), dest.x + 1, dest.y + 1])
 	elif clicked_u.side == deploy_side and (deploy_selected_unit.is_big() != clicked_u.is_big()):
-		_set_log("🐉 Велику істоту (2 клітинки) не можна обміняти зі звичайним стеком: постав її у вільний ряд.")
+		_set_log(Loc.s("🐉 Велику істоту (2 клітинки) не можна обміняти зі звичайним стеком: постав її у вільний ряд."))
 		return
 	elif clicked_u.side == deploy_side:
 		var old_cell: Vector2i = deploy_selected_unit.cell
 		deploy_selected_unit.place_at_cell(clicked_u.cell, board.hex_radius)
 		clicked_u.place_at_cell(old_cell, board.hex_radius)
-		_set_log("🔄 %s та %s помінялися місцями." % [str(deploy_selected_unit.def.get("name", "")), str(clicked_u.def.get("name", ""))])
+		_set_log(Loc.s("🔄 %s та %s помінялися місцями.") % [str(deploy_selected_unit.def.get("name", "")), str(clicked_u.def.get("name", ""))])
 
 	deploy_selected_unit = null
 	for u in units:
@@ -2869,22 +2872,22 @@ func _apply_status_effect(u: UnitNode, effect: String, duration: int, col: Color
 			label_txt = "🐌 -2 SPD"
 		"curse":
 			u.curse_turns = maxi(u.curse_turns, duration)
-			label_txt = "☠️ Прокляття"
+			label_txt = Loc.s("☠️ Прокляття")
 		"blind":
 			u.blind_turns = maxi(u.blind_turns, duration)
-			label_txt = "🙈 Осліплення"
+			label_txt = Loc.s("🙈 Осліплення")
 		"fire_shield":
 			u.fire_shield_turns = maxi(u.fire_shield_turns, duration)
-			label_txt = "🔥 Щит"
+			label_txt = Loc.s("🔥 Щит")
 		"fortune":
 			u.fortune_turns = maxi(u.fortune_turns, duration)
-			label_txt = "🍀 +35% Удача"
+			label_txt = Loc.s("🍀 +35% Удача")
 		"precision":
 			u.precision_turns = maxi(u.precision_turns, duration)
-			label_txt = "🎯 +30% Стріл."
+			label_txt = Loc.s("🎯 +30% Стріл.")
 		"shield":
 			u.shield_turns = maxi(u.shield_turns, duration)
-			label_txt = "🛡️ -25% ур."
+			label_txt = Loc.s("🛡️ -25% ур.")
 	u.refresh_badges()
 	u.spawn_impact_sparks(col)
 	u.animate_hit_flash(label_txt, col)
@@ -2910,13 +2913,13 @@ func _cast_pending_spell(cell: Vector2i) -> void:
 
 	# Validate target before consuming mana
 	if target_mode == "enemy" and (target == null or target.side == caster_side):
-		_set_log("⚠️ Оберіть ворожий стек для %s!" % sp_name)
+		_set_log(Loc.s("⚠️ Оберіть ворожий стек для %s!") % sp_name)
 		return
 	if target_mode == "ally" and (target == null or target.side != caster_side):
-		_set_log("⚠️ Оберіть союзний стек для %s!" % sp_name)
+		_set_log(Loc.s("⚠️ Оберіть союзний стек для %s!") % sp_name)
 		return
 	if target_mode == "empty_hex" and (target != null or board.obstacles.has(cell)):
-		_set_log("⚠️ Оберіть вільний гекс для призову!")
+		_set_log(Loc.s("⚠️ Оберіть вільний гекс для призову!"))
 		return
 
 	is_busy = true
@@ -2948,7 +2951,7 @@ func _cast_pending_spell(cell: Vector2i) -> void:
 		_shake_camera(9.0 if spell_id == "implosion" else 7.0)
 		var sp_res: Dictionary = _apply_spell_damage_to_unit(target, power, col, str(sp.get("school", "")))
 		await get_tree().create_timer(0.35).timeout
-		_set_log("%s %s → %s (%s): %d урону (вбито %d)!" % [sp_icon, caster_name, str(target.def.get("name", "")), sp_name, int(sp_res["dmg"]), int(sp_res["killed"])])
+		_set_log(Loc.s("%s %s → %s (%s): %d урону (вбито %d)!") % [sp_icon, caster_name, str(target.def.get("name", "")), sp_name, int(sp_res["dmg"]), int(sp_res["killed"])])
 
 	elif sp_type == "aoe_damage":
 		var center_pos: Vector2 = HexMath.hex_to_iso(cell, board.hex_radius)
@@ -2978,7 +2981,7 @@ func _cast_pending_spell(cell: Vector2i) -> void:
 				tot_kills += int(r_aoe["killed"])
 				hits += 1
 		await get_tree().create_timer(0.45).timeout
-		_set_log("%s %s → %s: %d урону по %d стеках (вбито %d)!" % [sp_icon, caster_name, sp_name, tot_dmg, hits, tot_kills])
+		_set_log(Loc.s("%s %s → %s: %d урону по %d стеках (вбито %d)!") % [sp_icon, caster_name, sp_name, tot_dmg, hits, tot_kills])
 
 	elif sp_type == "chain_damage":
 		var jumps: int = int(sp.get("jumps", 3))
@@ -3008,7 +3011,7 @@ func _cast_pending_spell(cell: Vector2i) -> void:
 			cur_target = next_u
 			await get_tree().create_timer(0.14).timeout
 		_shake_camera(8.0)
-		_set_log("%s %s → %s: %d урону по %d цілях (вбито %d)!" % [sp_icon, caster_name, sp_name, tot_dmg, hit_list.size(), tot_kills])
+		_set_log(Loc.s("%s %s → %s: %d урону по %d цілях (вбито %d)!") % [sp_icon, caster_name, sp_name, tot_dmg, hit_list.size(), tot_kills])
 
 	elif sp_type == "global_damage" or sp_type == "enemy_global_damage":
 		_shake_camera(10.0)
@@ -3026,7 +3029,7 @@ func _cast_pending_spell(cell: Vector2i) -> void:
 			tot_kills += int(r_gl["killed"])
 			hits += 1
 		await get_tree().create_timer(0.45).timeout
-		_set_log("%s %s → %s: %d урону по %d стеках (вбито %d)!" % [sp_icon, caster_name, sp_name, tot_dmg, hits, tot_kills])
+		_set_log(Loc.s("%s %s → %s: %d урону по %d стеках (вбито %d)!") % [sp_icon, caster_name, sp_name, tot_dmg, hits, tot_kills])
 
 	elif sp_type == "heal" or sp_type == "resurrect":
 		SoundFX.play(self, "buff", -3.5)
@@ -3063,7 +3066,7 @@ func _cast_pending_spell(cell: Vector2i) -> void:
 			u.animate_hit_flash("+%d HP" % actual_heal, Color(0.35, 0.95, 0.55))
 		side_healing_done[caster_side] += total_healed_all
 		await get_tree().create_timer(0.35).timeout
-		_set_log("%s %s застосував %s (+%d HP)!" % [sp_icon, caster_name, sp_name, total_healed_all])
+		_set_log(Loc.s("%s %s застосував %s (+%d HP)!") % [sp_icon, caster_name, sp_name, total_healed_all])
 
 	elif sp_type == "buff" or sp_type == "debuff":
 		SoundFX.play(self, "buff", -4.0)
@@ -3085,7 +3088,7 @@ func _cast_pending_spell(cell: Vector2i) -> void:
 			if effect == "prayer":
 				_spawn_light_pillar_vfx(u.position, Color(1.0, 0.94, 0.50))
 		await get_tree().create_timer(0.35).timeout
-		_set_log("%s %s наклав %s (%d ціл.)!" % [sp_icon, caster_name, sp_name, targets.size()])
+		_set_log(Loc.s("%s %s наклав %s (%d ціл.)!") % [sp_icon, caster_name, sp_name, targets.size()])
 
 	elif sp_type == "summon":
 		var cnt: int = maxi(1, int(round(float(sp.get("basePower", 2)) + float(side_spell_power[caster_side]) * float(sp.get("spMult", 0.6)))))
@@ -3093,7 +3096,7 @@ func _cast_pending_spell(cell: Vector2i) -> void:
 		if summoned:
 			summoned.acted = true # Newly summoned stack acts starting next round
 			summoned.spawn_impact_sparks(col)
-		_set_log("%s %s прикликав Елементалів Землі (×%d)!" % [sp_icon, caster_name, cnt])
+		_set_log(Loc.s("%s %s прикликав Елементалів Землі (×%d)!") % [sp_icon, caster_name, cnt])
 		# A summon works once per battle for each side (no army of summoned golems).
 		var left: Array = (side_spell_ids[caster_side] as Array).duplicate()
 		left.erase(spell_id)
@@ -3489,7 +3492,7 @@ func _execute_move(unit: UnitNode, dest: Vector2i) -> void:
 	unit.acted = true
 	if unit.side == 0:
 		_mark_tutorial_step("move")
-	_set_log("👣 %s перемістився на (%d, %d)." % [str(unit.def.get("name", "")), dest.x + 1, dest.y + 1])
+	_set_log(Loc.s("👣 %s перемістився на (%d, %d).") % [str(unit.def.get("name", "")), dest.x + 1, dest.y + 1])
 	is_busy = false
 	_advance_turn()
 
@@ -3532,7 +3535,7 @@ func _apply_thorns(u: UnitNode) -> void:
 	var killed: int = int(res["killed"])
 	var tag: String = "🌵 -%d%s" % [dmg, " (☠%d)" % killed if killed > 0 else ""]
 	u.animate_hit_flash(tag, Color(0.86, 0.36, 0.22))
-	_set_log("🌵 %s поранився об терни: -%d здоров'я%s." % [str(u.def.get("name", "")), dmg, (", загинуло %d" % killed) if killed > 0 else ""])
+	_set_log(Loc.s("🌵 %s поранився об терни: -%d здоров'я%s.") % [str(u.def.get("name", "")), dmg, (Loc.s(", загинуло %d") % killed) if killed > 0 else ""])
 
 
 ## Terrain & hazard types under a unit's footprint (for terrain + magic combos).
@@ -3581,7 +3584,7 @@ func _trigger_overwatch(mover: UnitNode) -> void:
 		if mover.count <= 0:
 			SoundFX.play(self, "death", -2.5)
 		await mover.animate_hit_flash("🛡️ -%d" % ow_dmg, Color(0.95, 0.80, 0.35))
-		_set_log("🛡️ Перехоплення! %s вдарив %s: %d урону (вбито %d)" % [
+		_set_log(Loc.s("🛡️ Перехоплення! %s вдарив %s: %d урону (вбито %d)") % [
 			str(guard.def.get("name", "")), str(mover.def.get("name", "")), ow_dmg, ow_killed
 		])
 		if mover.count <= 0:
@@ -3674,19 +3677,19 @@ func _execute_attack(attacker: UnitNode, defender: UnitNode, move_cell: Vector2i
 	var destroyed: bool = bool(res["destroyed"])
 	_record_combat_damage(attacker.side, str(attacker.def.get("name", "")), dmg, killed, destroyed)
 	_record_replay_action("attack", { "side": attacker.side, "unit": attacker.unit_id, "target": defender.unit_id, "ranged": is_ranged, "dmg": dmg, "killed": killed, "lucky": lucky })
-	var tag: String = "%s-%d%s" % ["🍀 КРІТ! " if lucky else "", dmg, " (☠%d)" % killed if killed > 0 else ""]
+	var tag: String = "%s-%d%s" % [Loc.s("🍀 КРІТ! ") if lucky else "", dmg, " (☠%d)" % killed if killed > 0 else ""]
 	if lucky:
 		SoundFX.play(self, "crit", -2.0, 0.05)
 		SoundFX.haptic(28)
 	await defender.animate_hit_flash(tag, Color(1.0, 0.92, 0.30) if lucky else Color(1.0, 0.35, 0.30), lucky)
 	if destroyed and attacker.count > 0:
 		attacker.animate_victory_cheer()
-	_set_log("%s %s → %s: %d урону%s (вбито %d)" % [
+	_set_log(Loc.s("%s %s → %s: %d урону%s (вбито %d)") % [
 		"🏹" if is_ranged else "⚔️",
 		str(attacker.def.get("name", "")),
 		str(defender.def.get("name", "")),
 		dmg,
-		" 🍀УДАЧА!" if lucky else "",
+		Loc.s(" 🍀УДАЧА!") if lucky else "",
 		killed
 	])
 
@@ -3712,7 +3715,7 @@ func _execute_attack(attacker: UnitNode, defender: UnitNode, move_cell: Vector2i
 				var br_killed: int = int(br_res["killed"])
 				_record_combat_damage(attacker.side, str(attacker.def.get("name", "")), br_dmg, br_killed, bool(br_res["destroyed"]))
 				await second_u.animate_hit_flash("🐉 -%d" % br_dmg, Color(0.35, 0.95, 0.72))
-				_set_log("🐉 Дихання %s зачепило %s: %d урону (вбито %d)" % [
+				_set_log(Loc.s("🐉 Дихання %s зачепило %s: %d урону (вбито %d)") % [
 					str(attacker.def.get("name", "")), str(second_u.def.get("name", "")), br_dmg, br_killed
 				])
 
@@ -3739,7 +3742,7 @@ func _execute_attack(attacker: UnitNode, defender: UnitNode, move_cell: Vector2i
 			_record_combat_damage(attacker.side, str(attacker.def.get("name", "")), cl_dmg, cl_killed, bool(cl_res["destroyed"]))
 			_spawn_slash_vfx(cu.position, attacker.position.x < cu.position.x)
 			await cu.animate_hit_flash("🔨 -%d" % cl_dmg, Color(1.0, 0.72, 0.25))
-			_set_log("🔨 Дуговий удар %s → %s: %d урону (вбито %d)" % [
+			_set_log(Loc.s("🔨 Дуговий удар %s → %s: %d урону (вбито %d)") % [
 				str(attacker.def.get("name", "")), str(cu.def.get("name", "")), cl_dmg, cl_killed
 			])
 
@@ -3757,7 +3760,7 @@ func _execute_attack(attacker: UnitNode, defender: UnitNode, move_cell: Vector2i
 			_apply_thorns(defender)
 			if defender.count <= 0:
 				destroyed = true
-			_set_log("💥 %s відкинув %s на 1 гекс!" % [str(attacker.def.get("name", "")), str(defender.def.get("name", ""))])
+			_set_log(Loc.s("💥 %s відкинув %s на 1 гекс!") % [str(attacker.def.get("name", "")), str(defender.def.get("name", ""))])
 		else:
 			var slam_dmg: int = maxi(1, int(round(float(dmg) * CombatRules.KNOCKBACK_COLLISION_BONUS)))
 			SoundFX.play(self, "knockback_slam", -1.5)
@@ -3769,7 +3772,7 @@ func _execute_attack(attacker: UnitNode, defender: UnitNode, move_cell: Vector2i
 				destroyed = true
 			_record_combat_damage(attacker.side, str(attacker.def.get("name", "")), slam_dmg, slam_killed, bool(slam_res["destroyed"]))
 			await defender.animate_hit_flash("💥 -%d" % slam_dmg, Color(1.0, 0.55, 0.20))
-			_set_log("💥 Удар об перешкоду: +%d урону по %s!" % [slam_dmg, str(defender.def.get("name", ""))])
+			_set_log(Loc.s("💥 Удар об перешкоду: +%d урону по %s!") % [slam_dmg, str(defender.def.get("name", ""))])
 
 	# Fire Shield (buff 25% or Fire Elemental passive 15%)
 	if not is_ranged and not destroyed and attacker.count > 0:
@@ -3797,7 +3800,7 @@ func _execute_attack(attacker: UnitNode, defender: UnitNode, move_cell: Vector2i
 		if attacker.count <= 0:
 			SoundFX.play(self, "death", -2.5)
 		await attacker.animate_hit_flash("-%d" % ret_dmg, Color(1.0, 0.6, 0.2))
-		_set_log("↩️ %s відповів: %d урону (вбито %d)" % [str(defender.def.get("name", "")), ret_dmg, ret_killed])
+		_set_log(Loc.s("↩️ %s відповів: %d урону (вбито %d)") % [str(defender.def.get("name", "")), ret_dmg, ret_killed])
 
 	# HoMM3 Morale check: extra turn once per round (disabled during scripted tutorial steps so RNG never breaks step order!)
 	var allow_morale: bool = (not _tutorial_active) or (_get_tutorial_stage() == "done")
@@ -3807,8 +3810,8 @@ func _execute_attack(attacker: UnitNode, defender: UnitNode, move_cell: Vector2i
 			attacker.acted = false
 			SoundFX.play(self, "buff", -3.0)
 			attacker.spawn_impact_sparks(Color(1.0, 0.92, 0.35))
-			await attacker.animate_hit_flash("🦅 МОРАЛЬ!", Color(1.0, 0.94, 0.38))
-			_set_log("🦅 Висока мораль! %s отримує додатковий хід!" % str(attacker.def.get("name", "")))
+			await attacker.animate_hit_flash(Loc.s("🦅 МОРАЛЬ!"), Color(1.0, 0.94, 0.38))
+			_set_log(Loc.s("🦅 Висока мораль! %s отримує додатковий хід!") % str(attacker.def.get("name", "")))
 			is_busy = false
 			_advance_turn()
 			return
@@ -3862,7 +3865,7 @@ func _run_ai_turn() -> void:
 			active_unit.defending = true
 			active_unit.overwatch_ready = CombatRules.can_overwatch_defend(active_unit.def)
 			active_unit.acted = true
-			_set_log("🛡️ %s зайняв охоронну стійку (перехоплення)." % str(active_unit.def.get("name", "")) if active_unit.overwatch_ready else "🛡️ %s зайняв оборону." % str(active_unit.def.get("name", "")))
+			_set_log(Loc.s("🛡️ %s зайняв охоронну стійку (перехоплення).") % str(active_unit.def.get("name", "")) if active_unit.overwatch_ready else Loc.s("🛡️ %s зайняв оборону.") % str(active_unit.def.get("name", "")))
 			await _play_stance_anim(active_unit, "defend")
 			is_busy = false
 			_advance_turn()
@@ -3874,7 +3877,7 @@ func _on_wait_pressed() -> void:
 	_clear_pending_attack()
 	_record_replay_action("wait", { "side": active_unit.side, "unit": active_unit.unit_id })
 	active_unit.waited = true
-	_set_log("⏳ %s очікує." % str(active_unit.def.get("name", "")))
+	_set_log(Loc.s("⏳ %s очікує.") % str(active_unit.def.get("name", "")))
 	is_busy = true
 	await _play_stance_anim(active_unit, "wait")
 	is_busy = false
@@ -3891,7 +3894,7 @@ func _on_defend_pressed() -> void:
 	if active_unit.overwatch_ready:
 		SoundFX.play(self, "overwatch_arm", -4.0)
 	active_unit.acted = true
-	_set_log("🛡️ %s зайняв охоронну стійку (+25%% захисту, перехоплення)." % str(active_unit.def.get("name", "")) if active_unit.overwatch_ready else "🛡️ %s зайняв оборону (+25%% захисту)." % str(active_unit.def.get("name", "")))
+	_set_log(Loc.s("🛡️ %s зайняв охоронну стійку (+25%% захисту, перехоплення).") % str(active_unit.def.get("name", "")) if active_unit.overwatch_ready else Loc.s("🛡️ %s зайняв оборону (+25%% захисту).") % str(active_unit.def.get("name", "")))
 	is_busy = true
 	await _play_stance_anim(active_unit, "defend")
 	is_busy = false
@@ -3970,14 +3973,14 @@ static func _prune_old_replays(keep: int) -> void:
 func _on_copy_my_build_code() -> void:
 	if _last_daily_share_text != "":
 		DisplayServer.clipboard_set(_last_daily_share_text)
-		btn_copy_build.text = "✅ Результат виклику скопійовано! (Ctrl+V)"
+		btn_copy_build.text = Loc.s("✅ Результат виклику скопійовано! (Ctrl+V)")
 		SoundFX.play(self, "click", -4.0)
 		return
 	var code: String = MatchState.encode_build_code(side_builds[0])
 	if code == "":
 		return
 	DisplayServer.clipboard_set(code)
-	btn_copy_build.text = "✅ Код армії скопійовано! (Ctrl+V другу)"
+	btn_copy_build.text = Loc.s("✅ Код армії скопійовано! (Ctrl+V другу)")
 	SoundFX.play(self, "click", -4.0)
 
 
@@ -3987,12 +3990,12 @@ func _open_pause_menu() -> void:
 	SoundFX.load_settings()
 	var pct: float = round(SoundFX.master_volume * 100.0)
 	pause_vol_slider.set_value_no_signal(pct)
-	pause_vol_label.text = "%s Ефекти: %d%%" % ["🔇" if pct <= 1.0 else "🔊", int(pct)]
+	pause_vol_label.text = Loc.s("%s Ефекти: %d%%") % ["🔇" if pct <= 1.0 else "🔊", int(pct)]
 	var mpct: float = round(SoundFX.music_volume * 100.0)
 	pause_music_slider.set_value_no_signal(mpct)
-	pause_music_label.text = "%s Музика: %d%%" % ["🔇" if mpct <= 1.0 else "🎵", int(mpct)]
-	btn_pause_speed.text = "⏩ Швидкість бою: %s" % ("2×" if UnitNode.anim_speed > 1.5 else "1×")
-	btn_pause_exit.text = "🚪 В меню (бій збережено)" if _can_autosave() else "🚪 Вийти в Головне Меню"
+	pause_music_label.text = Loc.s("%s Музика: %d%%") % ["🔇" if mpct <= 1.0 else "🎵", int(mpct)]
+	btn_pause_speed.text = Loc.s("⏩ Швидкість бою: %s") % ("2×" if UnitNode.anim_speed > 1.5 else "1×")
+	btn_pause_exit.text = Loc.s("🚪 В меню (бій збережено)") if _can_autosave() else Loc.s("🚪 Вийти в Головне Меню")
 	btn_pause_restart.visible = MatchState.mode != "run"
 	UIFx.show_overlay(pause_overlay)
 	SoundFX.play(self, "click", -5.0, 0.0)
@@ -4001,7 +4004,7 @@ func _open_pause_menu() -> void:
 func _open_feedback_modal() -> void:
 	if feedback_overlay == null:
 		return
-	fb_meta.text = "Режим: %s  •  Арена: %s  •  ШІ: %s  •  Раунд: %d  •  Seed: #%d" % [
+	fb_meta.text = Loc.s("Режим: %s  •  Арена: %s  •  ШІ: %s  •  Раунд: %d  •  Seed: #%d") % [
 		MatchState.mode, active_scenario_id, SimpleAI.get_difficulty_label(MatchState.ai_difficulty),
 		round_num, current_match_seed
 	]
@@ -4020,18 +4023,18 @@ func _on_feedback_screenshot() -> void:
 		var path: String = "user://feedback/shot_%d.png" % current_match_seed
 		img.save_png(path)
 		_last_feedback_shot = ProjectSettings.globalize_path(path)
-		fb_status.text = "📸 Скріншот збережено: %s" % _last_feedback_shot
+		fb_status.text = Loc.s("📸 Скріншот збережено: %s") % _last_feedback_shot
 
 
 func _on_feedback_save() -> void:
 	DirAccess.make_dir_recursive_absolute("user://feedback")
 	var replay_p: String = _save_replay_file()
 	var comment: String = fb_text.text.strip_edges()
-	var report: String = "=== FATEHEX ВІДГУК ТЕСТУВАЛЬНИКА ===\nРежим: %s | Арена: %s | ШІ: %s | Раунд: %d | Seed: #%d\nКоментар: %s\nПовтор: %s%s\n" % [
+	var report: String = Loc.s("=== FATEHEX ВІДГУК ТЕСТУВАЛЬНИКА ===\nРежим: %s | Арена: %s | ШІ: %s | Раунд: %d | Seed: #%d\nКоментар: %s\nПовтор: %s%s\n") % [
 		MatchState.mode, active_scenario_id, MatchState.ai_difficulty, round_num, current_match_seed,
-		comment if comment != "" else "(без коментаря)",
+		comment if comment != "" else Loc.s("(без коментаря)"),
 		ProjectSettings.globalize_path(replay_p),
-		("\nСкріншот: " + _last_feedback_shot) if _last_feedback_shot != "" else ""
+		(Loc.s("\nСкріншот: ") + _last_feedback_shot) if _last_feedback_shot != "" else ""
 	]
 	var out_path: String = "user://feedback/feedback_%d.txt" % current_match_seed
 	var f: FileAccess = FileAccess.open(out_path, FileAccess.WRITE)
@@ -4039,7 +4042,7 @@ func _on_feedback_save() -> void:
 		f.store_string(report)
 		f.close()
 	DisplayServer.clipboard_set(report)
-	fb_status.text = "✅ Збережено та скопійовано в буфер! (Ctrl+V у чат)"
+	fb_status.text = Loc.s("✅ Збережено та скопійовано в буфер! (Ctrl+V у чат)")
 	SoundFX.play(self, "click", -4.0)
 
 
@@ -4164,7 +4167,7 @@ func _restore_from_snapshot(snap: Dictionary, scenario: Dictionary) -> void:
 	_rebuild_spell_bar(0)
 	_sync_unit_runes()
 	_refresh_tutorial_banner()
-	_set_log("💾 Бій відновлено: раунд %d, арена %s %s" % [round_num, str(scenario.get("icon", "")), str(scenario.get("name", ""))])
+	_set_log(Loc.s("💾 Бій відновлено: раунд %d, арена %s %s") % [round_num, str(scenario.get("icon", "")), str(scenario.get("name", ""))])
 	# The turn starts on the next frame, once the scene is fully in the tree.
 	call_deferred("_advance_turn")
 
@@ -4205,7 +4208,7 @@ func _handle_back(from_system_back: bool) -> void:
 	elif auto_battle_enabled:
 		auto_battle_enabled = false
 		_refresh_auto_button()
-		_set_log("🤖 Автобій зупинено.")
+		_set_log(Loc.s("🤖 Автобій зупинено."))
 	elif inspector_card.visible:
 		_hide_inspector()
 	elif pending_spell != "":
@@ -4228,45 +4231,45 @@ func _apply_run_result(won: bool) -> String:
 		if u.side == 0 and u.count > 0:
 			survivors.append({ "unitId": u.unit_id, "count": u.count })
 	var res: Dictionary = RunState.finish_battle(won, survivors, round_num)
-	var run_val: String = "Бій %d/%d  •  💀 -%d" % [int(RunState.data.get("battles_won", 0)), RunState.total_battles(), int(res.get("lost_units", 0))]
+	var run_val: String = Loc.s("Бій %d/%d  •  💀 -%d") % [int(RunState.data.get("battles_won", 0)), RunState.total_battles(), int(res.get("lost_units", 0))]
 	if int(res.get("gold", 0)) > 0:
 		run_val += "  •  💰 +%d" % int(res["gold"])
-	_end_rows.append(["🗺️ Похід", run_val])
+	_end_rows.append([Loc.s("🗺️ Похід"), run_val])
 	var joined: Dictionary = res.get("joined", {}) as Dictionary
 	if not joined.is_empty():
 		var ju: Dictionary = loader.get_unit(str(joined["unitId"]))
-		_end_rows.append(["⚔️ Новий загін", "%s %s ×%d" % [str(ju.get("icon", "")), str(ju.get("name", "")), int(joined["count"])]])
+		_end_rows.append([Loc.s("⚔️ Новий загін"), "%s %s ×%d" % [str(ju.get("icon", "")), str(ju.get("name", "")), int(joined["count"])]])
 	if int(res.get("gold_glory", 0)) > 0:
-		_end_rows.append(["💰 Золото → Слава", "+%d Слави" % int(res["gold_glory"])])
+		_end_rows.append([Loc.s("💰 Золото → Слава"), Loc.s("+%d Слави") % int(res["gold_glory"])])
 	if str(res.get("floor_cleared", "")) != "":
-		_end_rows.append(["🏅 Поверх", "%s +%d Слави" % [str(res["floor_cleared"]), int(res["floor_glory"])]])
+		_end_rows.append([Loc.s("🏅 Поверх"), Loc.s("%s +%d Слави") % [str(res["floor_cleared"]), int(res["floor_glory"])]])
 	match str(res.get("status", "")):
-		"won": _end_rows.append(["", "🏆 Лабіринт пройдено!"])
-		"lost": _end_rows.append(["", "💀 Похід завершено"])
+		"won": _end_rows.append(["", Loc.s("🏆 Лабіринт пройдено!")])
+		"lost": _end_rows.append(["", Loc.s("💀 Похід завершено")])
 	if RunState.is_weekly() and str(res.get("status", "")) != "active":
-		_end_rows.append(["🗓️ Тижневий виклик", "%d очок" % int(RunState.data.get("weekly_score", 0))])
-	var line: String = "\n🗺️ Похід: пройдено боїв %d / %d  •  загинуло наших: %d" % [
+		_end_rows.append([Loc.s("🗓️ Тижневий виклик"), Loc.s("%d очок") % int(RunState.data.get("weekly_score", 0))])
+	var line: String = Loc.s("\n🗺️ Похід: пройдено боїв %d / %d  •  загинуло наших: %d") % [
 		int(RunState.data.get("battles_won", 0)), RunState.total_battles(), int(res.get("lost_units", 0))
 	]
 	if int(res.get("gold", 0)) > 0:
-		line += "  •  💰 +%d золота" % int(res["gold"])
+		line += Loc.s("  •  💰 +%d золота") % int(res["gold"])
 	if not joined.is_empty():
-		line += "\n🛡️ До армії приєдналися: %s ×%d" % [str(loader.get_unit(str(joined["unitId"])).get("name", "")), int(joined["count"])]
+		line += Loc.s("\n🛡️ До армії приєдналися: %s ×%d") % [str(loader.get_unit(str(joined["unitId"])).get("name", "")), int(joined["count"])]
 	if RunState.has_pending_reward():
-		line += "\n🎁 На мапі чекає нагорода на вибір"
+		line += Loc.s("\n🎁 На мапі чекає нагорода на вибір")
 	if str(res.get("floor_cleared", "")) != "":
-		line += "\n%s Поверх пройдено!  •  📚 +%d Слави" % [str(res["floor_cleared"]), int(res.get("floor_glory", 0))]
+		line += Loc.s("\n%s Поверх пройдено!  •  📚 +%d Слави") % [str(res["floor_cleared"]), int(res.get("floor_glory", 0))]
 		if int(res.get("floor_lvl_up", 0)) > 0:
 			var opened: Array = ProgressionSystem.unlocks_at_level(int(res["floor_lvl_up"]), loader)
 			if not opened.is_empty():
-				line += "\n🔓 Відкрито для нагород: " + ", ".join(opened)
+				line += Loc.s("\n🔓 Відкрито для нагород: ") + ", ".join(opened)
 	match str(res.get("status", "")):
 		"won":
-			line += "\n🏆 Лабіринт пройдено!"
+			line += Loc.s("\n🏆 Лабіринт пройдено!")
 		"lost":
-			line += "\n💀 Похід завершено: армія не встояла."
+			line += Loc.s("\n💀 Похід завершено: армія не встояла.")
 	if RunState.is_weekly() and str(res.get("status", "")) != "active":
-		line += "\n🗓️ Тижневий виклик: %d очок" % int(RunState.data.get("weekly_score", 0))
+		line += Loc.s("\n🗓️ Тижневий виклик: %d очок") % int(RunState.data.get("weekly_score", 0))
 	return line
 
 
@@ -4306,21 +4309,21 @@ func _build_end_sheet(win_side: int, dur_str: String, mvp_name: String, mvp_dmg:
 	vbox.add_child(sheet)
 	vbox.move_child(sheet, end_title.get_index() + 1)
 
-	var title_s: String = "Перемога"
+	var title_s: String = Loc.s("Перемога")
 	var col: Color = Color(0.97, 0.82, 0.45)
 	if win_side == 2:
-		title_s = "Нічия"
+		title_s = Loc.s("Нічия")
 		col = Color(0.88, 0.84, 0.70)
 	elif win_side == 1:
-		title_s = "Поразка"
+		title_s = Loc.s("Поразка")
 		col = Color(0.92, 0.42, 0.36)
 	elif MatchState.mode == "tutorial":
-		title_s = "Навчання пройдено"
+		title_s = Loc.s("Навчання пройдено")
 	var t: Label = _end_label(title_s, 46, col, MenuStyle.display_font(3))
 	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	sheet.add_child(t)
-	var who: String = hero_names[0] if win_side != 1 else (hero_names[1] if MatchState.mode == "hotseat" else "ШІ · " + hero_names[1])
-	var sub: Label = _end_label("%s  ·  раунд %d  ·  %s" % [who, round_num, dur_str], 16, Color(0.72, 0.67, 0.58))
+	var who: String = hero_names[0] if win_side != 1 else (hero_names[1] if MatchState.mode == "hotseat" else Loc.s("ШІ · ") + hero_names[1])
+	var sub: Label = _end_label(Loc.s("%s  ·  раунд %d  ·  %s") % [who, round_num, dur_str], 16, Color(0.72, 0.67, 0.58))
 	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	sheet.add_child(sub)
 	var line: TextureRect = MenuStyle.fade_line(560.0, 0.55)
@@ -4340,9 +4343,9 @@ func _build_end_sheet(win_side: int, dur_str: String, mvp_name: String, mvp_dmg:
 		grid.add_child(hl)
 	var rows: Array = [
 		[Loc.tr_pair("Шкода", "Damage"), str(side_damage_dealt[0]), str(side_damage_dealt[1])],
-		["Зцілення", str(side_healing_done[0]), str(side_healing_done[1])],
-		["Знищено загонів", str(side_stacks_killed[0]), str(side_stacks_killed[1])],
-		["Лишилось", "%d загонів · %d" % [p1_stacks, p1_units], "%d загонів · %d" % [p2_stacks, p2_units]],
+		[Loc.s("Зцілення"), str(side_healing_done[0]), str(side_healing_done[1])],
+		[Loc.s("Знищено загонів"), str(side_stacks_killed[0]), str(side_stacks_killed[1])],
+		[Loc.s("Лишилось"), Loc.s("%d загонів · %d") % [p1_stacks, p1_units], Loc.s("%d загонів · %d") % [p2_stacks, p2_units]],
 	]
 	for r in rows:
 		for i in range(3):
@@ -4351,7 +4354,7 @@ func _build_end_sheet(win_side: int, dur_str: String, mvp_name: String, mvp_dmg:
 			l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			grid.add_child(l)
 	if mvp_dmg > 0:
-		var mvp: Label = _end_label("Найкращий загін бою: %s — %d урону, %d вбито" % [mvp_name.substr(2) if mvp_name.length() > 2 else mvp_name, mvp_dmg, mvp_kills], 15, Color(0.72, 0.67, 0.58))
+		var mvp: Label = _end_label(Loc.s("Найкращий загін бою: %s — %d урону, %d вбито") % [mvp_name.substr(2) if mvp_name.length() > 2 else mvp_name, mvp_dmg, mvp_kills], 15, Color(0.72, 0.67, 0.58))
 		sheet.add_child(mvp)
 
 	if not _end_rows.is_empty() or not _last_end_rew.is_empty():
@@ -4384,8 +4387,8 @@ func _build_end_sheet(win_side: int, dur_str: String, mvp_name: String, mvp_dmg:
 			var g_is_max: bool = glvl >= ProgressionSystem.MAX_GLORY_LEVEL
 			var g_from_pct: float = 1.0 if (g_is_max and not g_up) else float(g_prev_in) / float(ProgressionSystem.GLORY_PER_LEVEL)
 			var g_to_pct: float = 1.0 if g_is_max else float(g_in) / float(ProgressionSystem.GLORY_PER_LEVEL)
-			var g_lbl: String = "🏅 Шлях слави · Рв.%d  (+%d)%s" % [glvl, g_gain, "  ⬆️ НОВИЙ РІВЕНЬ!" if g_up else ""]
-			var g_bar_txt: String = "👑 МАКС" if g_is_max else "%d / %d" % [g_in, ProgressionSystem.GLORY_PER_LEVEL]
+			var g_lbl: String = Loc.s("🏅 Шлях слави · Рв.%d  (+%d)%s") % [glvl, g_gain, Loc.s("  ⬆️ НОВИЙ РІВЕНЬ!") if g_up else ""]
+			var g_bar_txt: String = Loc.s("👑 МАКС") if g_is_max else "%d / %d" % [g_in, ProgressionSystem.GLORY_PER_LEVEL]
 			rv.add_child(_make_end_xp_bar(g_from_pct, g_to_pct, g_up, Color(0.90, 0.68, 0.18, 0.96), g_lbl, g_bar_txt))
 			if _last_end_hero_id != "":
 				var mp: Dictionary = ProgressionSystem.get_hero_mastery_progress(_last_end_hero_id, prof_now)
@@ -4397,8 +4400,8 @@ func _build_end_sheet(win_side: int, dur_str: String, mvp_name: String, mvp_dmg:
 				var prev_floor: int = ProgressionSystem.MASTERY_THRESHOLDS[clampi(prev_mlvl - 1, 0, ProgressionSystem.MASTERY_THRESHOLDS.size() - 1)]
 				var prev_next: int = ProgressionSystem.MASTERY_THRESHOLDS[clampi(prev_mlvl, 0, ProgressionSystem.MASTERY_THRESHOLDS.size() - 1)]
 				var m_from_pct: float = 1.0 if prev_mlvl >= ProgressionSystem.MASTERY_THRESHOLDS.size() else clampf(float(prev_xp - prev_floor) / float(maxi(1, prev_next - prev_floor)), 0.0, 1.0)
-				var m_lbl: String = "👑 %s · Рв.%d  (+%d XP)%s" % [hero_names[0], mlvl, h_gain, "  ⭐ НОВИЙ РІВЕНЬ!" if m_up else ""]
-				var m_bar_txt: String = "👑 МАКС" if bool(mp["is_max"]) else "%d / %d XP" % [int(mp["cur"]), int(mp["need"])]
+				var m_lbl: String = Loc.s("👑 %s · Рв.%d  (+%d XP)%s") % [hero_names[0], mlvl, h_gain, Loc.s("  ⭐ НОВИЙ РІВЕНЬ!") if m_up else ""]
+				var m_bar_txt: String = Loc.s("👑 МАКС") if bool(mp["is_max"]) else "%d / %d XP" % [int(mp["cur"]), int(mp["need"])]
 				rv.add_child(_make_end_xp_bar(m_from_pct, float(mp["pct"]), m_up, Color(0.28, 0.60, 0.95, 0.96) if mlvl < 3 else Color(0.95, 0.76, 0.24, 0.96), m_lbl, m_bar_txt))
 		for row_v in _end_rows:
 			var row: Array = row_v as Array
@@ -4419,9 +4422,9 @@ func _build_end_sheet(win_side: int, dur_str: String, mvp_name: String, mvp_dmg:
 	# Buttons: the next step first and bright, the rest quiet.
 	var is_run: bool = MatchState.mode == "run"
 	btn_new_draft.text = Loc.tr_pair("До мапи Походу", "To Run Map") if is_run else Loc.tr_pair("Новий драфт", "New Draft")
-	btn_rematch.text = "Реванш (ті ж армії)"
-	btn_end_menu.text = "Головне меню"
-	btn_end_feedback.text = "Залишити відгук"
+	btn_rematch.text = Loc.s("Реванш (ті ж армії)")
+	btn_end_menu.text = Loc.s("Головне меню")
+	btn_end_feedback.text = Loc.s("Залишити відгук")
 	btn_copy_build.text = btn_copy_build.text.substr(2).strip_edges() if btn_copy_build.text.begins_with("📋") or btn_copy_build.text.begins_with("📅") else btn_copy_build.text
 	MenuStyle.style_primary(btn_new_draft if btn_new_draft.visible else btn_end_menu, 22)
 	(btn_new_draft if btn_new_draft.visible else btn_end_menu).alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -4446,7 +4449,7 @@ func _build_end_sheet(win_side: int, dur_str: String, mvp_name: String, mvp_dmg:
 	vbox.move_child(row, vbox.get_child_count() - 1)
 	btn_end_feedback.add_theme_font_size_override("font_size", 14)
 	btn_copy_build.add_theme_font_size_override("font_size", 14)
-	btn_copy_build.text = "Скопіювати результат" if _last_daily_share_text != "" else "Код армії для друга"
+	btn_copy_build.text = Loc.s("Скопіювати результат") if _last_daily_share_text != "" else Loc.s("Код армії для друга")
 
 
 func _make_end_xp_bar(from_pct: float, to_pct: float, leveled_up: bool, fill_col: Color, title_txt: String, bar_txt: String) -> VBoxContainer:

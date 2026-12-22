@@ -544,7 +544,7 @@ static func finish_battle(won: bool, survivors: Array, rounds: int = 0) -> Dicti
 				_spell_option(loader_ref(), arng, 2)
 			]
 			data["pending_reward"] = {
-				"title": "🗿 Трофей Древнього Колоса (+180 золота, +80 Слави!)",
+				"title": Loc.s("🗿 Трофей Древнього Колоса (+180 золота, +80 Слави!)"),
 				"tier": "gold",
 				"options": _fill_options(aopts, arng, 1.5)
 			}
@@ -887,22 +887,22 @@ static func worn_artifacts() -> Array:
 static func describe_option(opt: Dictionary, loader: DataLoader) -> String:
 	match str(opt.get("type", "")):
 		"gold":
-			return "💰 Золото походу +%d" % int(opt.get("amount", 0))
+			return Loc.s("💰 Золото походу +%d") % int(opt.get("amount", 0))
 		"reinforce":
 			var u: Dictionary = loader.get_unit(str(opt.get("unitId", "")))
-			return "➕ Підкріплення: %s %s +%d" % [str(u.get("icon", "")), str(u.get("name", "")), int(opt.get("count", 0))]
+			return Loc.s("➕ Підкріплення: %s %s +%d") % [str(u.get("icon", "")), str(u.get("name", "")), int(opt.get("count", 0))]
 		"spell":
 			var sp: Dictionary = loader.get_spell(str(opt.get("spellId", "")))
-			return "📜 Нове закляття: %s %s\n%s" % [str(sp.get("icon", "🔮")), str(sp.get("name", "")), str(sp.get("desc", ""))]
+			return Loc.s("📜 Нове закляття: %s %s\n%s") % [str(sp.get("icon", "🔮")), str(sp.get("name", "")), str(sp.get("desc", ""))]
 		"talent":
 			var t: Dictionary = loader.get_talent(str(opt.get("talentId", "")))
-			return "⭐ Талант: %s %s\n%s" % [str(t.get("icon", "")), str(t.get("name", "")), str(t.get("desc", ""))]
+			return Loc.s("⭐ Талант: %s %s\n%s") % [str(t.get("icon", "")), str(t.get("name", "")), str(t.get("desc", ""))]
 		"elite":
 			var base_u: Dictionary = loader.get_unit(str(opt.get("unitId", "")))
 			var el: Dictionary = loader.get_unit(EliteUnits.elite_id(str(opt.get("unitId", ""))))
 			var spec: Dictionary = EliteUnits.ELITES.get(str(opt.get("unitId", "")), {}) as Dictionary
-			return "★ Елітний загін: %s %s стає «%s»\n+1 атака, +1 захист, +10%% здоров'я. %s" % [
-				str(base_u.get("icon", "")), str(base_u.get("name", "")), str(el.get("name", "")), str(spec.get("text", ""))
+			return Loc.s("★ Елітний загін: %s %s стає «%s»\n+1 атака, +1 захист, +10%% здоров'я. %s") % [
+				str(base_u.get("icon", "")), str(base_u.get("name", "")), str(el.get("name", "")), Loc.s(str(spec.get("text", "")))
 			]
 		"artifact":
 			var p: Dictionary = ArtifactItems.get_piece(str(opt.get("pieceId", "")), loader)
@@ -913,7 +913,7 @@ static func describe_option(opt: Dictionary, loader: DataLoader) -> String:
 			for pid_v in worn:
 				var o: Dictionary = ArtifactItems.get_piece(str(pid_v), loader)
 				if str(o.get("slot", "")) == str(p["slot"]):
-					swap = " (замість «%s»)" % str(o.get("name", ""))
+					swap = Loc.s(" (замість «%s»)") % str(o.get("name", ""))
 			var after: Array = worn.duplicate()
 			ArtifactItems.equip(after, str(p["id"]), loader)
 			var set_line: String = ""
@@ -921,7 +921,7 @@ static func describe_option(opt: Dictionary, loader: DataLoader) -> String:
 				if str(sp_v["set"]) == str(p["set"]):
 					var sb: Dictionary = loader.get_artifact_set(str(p["set"])).get("setBonus", {}) as Dictionary
 					set_line = "%s: %d/%d%s" % [str(sp_v["name"]), int(sp_v["have"]), int(sp_v["total"]),
-						(" — повний сет! " + ArtifactItems.describe_bonus(sb)) if bool(sp_v["complete"]) else (" (повний сет: " + ArtifactItems.describe_bonus(sb) + ")")]
+						(Loc.s(" — повний сет! ") + ArtifactItems.describe_bonus(sb)) if bool(sp_v["complete"]) else (Loc.s(" (повний сет: ") + ArtifactItems.describe_bonus(sb) + ")")]
 			return "%s %s · %s%s\n%s\n%s" % [str(p.get("icon", "🗡️")), str(p.get("name", "")), ArtifactItems.slot_name(str(p["slot"])), swap,
 				ArtifactItems.describe_bonus(p.get("bonus", {}) as Dictionary), set_line]
 	return "?"
@@ -1078,13 +1078,13 @@ static func visit_event(node_id: String) -> String:
 			var rng: RandomNumberGenerator = _node_rng(node_id, 3)
 			var g: int = int(round(float(rng.randi_range(60, 90)) * mult))
 			data["gold"] = gold() + g
-			msg = "💰 Скарбниця: +%d золота походу" % g
+			msg = Loc.s("💰 Скарбниця: +%d золота походу") % g
 		"altar":
 			data["pending_reward"] = make_altar_reward(node, loader_ref())
-			msg = "🕯️ Вівтар: обери дар"
+			msg = Loc.s("🕯️ Вівтар: обери дар")
 		"riddle":
 			data["pending_riddle"] = make_riddle(node)
-			msg = "❓ Загадка"
+			msg = Loc.s("❓ Загадка")
 	(data["history"] as Array).append({ "node": node_id, "won": true })
 	_advance_step()
 	_maybe_roll_ambush(node_id)
@@ -1162,7 +1162,7 @@ static func make_riddle(node: Dictionary) -> Dictionary:
 		if c > best:
 			best = c
 			biggest = str((slot_v as Dictionary).get("unitId", ""))
-	var u_name: String = str(loader_ref().get_unit(biggest).get("name", "загін"))
+	var u_name: String = str(loader_ref().get_unit(biggest).get("name", Loc.s("загін")))
 	var loss20: int = maxi(1, int(ceil(float(maxi(best, 1)) * 0.2)))
 	var loss15: int = maxi(1, int(ceil(float(maxi(best, 1)) * 0.15)))
 	var kind_i: int = rng.randi() % 8
@@ -1457,8 +1457,8 @@ static func weekly_config(week: int = -1) -> Dictionary:
 		"seed": 100000 + (w * 7919) % 900000,
 		"rule": str(rule["id"]),
 		"rule_icon": str(rule["icon"]),
-		"rule_name": str(rule["name"]),
-		"rule_desc": str(rule["desc"]),
+		"rule_name": Loc.s(str(rule["name"])),
+		"rule_desc": Loc.s(str(rule["desc"])),
 		"from": Time.get_date_string_from_unix_time(monday),
 		"to": Time.get_date_string_from_unix_time(monday + 6 * 86400),
 	}
@@ -1488,7 +1488,7 @@ static func weekly_score() -> int:
 
 static func weekly_share_text() -> String:
 	var w: Dictionary = data.get("weekly", {}) as Dictionary
-	return "FATEHEX • Тижневий виклик %s–%s\n%s %s\nБоїв: %d / %d • Очки: %d" % [
+	return Loc.s("FATEHEX • Тижневий виклик %s–%s\n%s %s\nБоїв: %d / %d • Очки: %d") % [
 		str(w.get("from", "")), str(w.get("to", "")), str(w.get("rule_icon", "")), str(w.get("rule_name", "")),
 		int(data.get("battles_won", 0)), total_battles(), int(data.get("weekly_score", weekly_score()))
 	]

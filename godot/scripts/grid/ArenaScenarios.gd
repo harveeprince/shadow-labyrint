@@ -143,9 +143,9 @@ static func get_scenario(scenario_id: String) -> Dictionary:
 		"pass":
 			return {
 				"id": "pass",
-				"name": "Кам'яний перевал",
+				"name": Loc.s("Кам'яний перевал"),
 				"icon": "⛰️",
-				"desc": "Вузький прохід у центрі: ідеально для танків і стрільців.",
+				"desc": Loc.s("Вузький прохід у центрі: ідеально для танків і стрільців."),
 				"bg_path": "res://assets/environments/mountain_pass_arena.png",
 				"bg_tint": Color(0.94, 0.96, 1.0, 1.0),
 				"obstacles": [
@@ -157,9 +157,9 @@ static func get_scenario(scenario_id: String) -> Dictionary:
 		"swamp":
 			return {
 				"id": "swamp",
-				"name": "Багнисті топи",
+				"name": Loc.s("Багнисті топи"),
 				"icon": "🟫",
-				"desc": "Болото зупиняє наземні загони: шукай сухі стежки або бери літунів.",
+				"desc": Loc.s("Болото зупиняє наземні загони: шукай сухі стежки або бери літунів."),
 				"bg_path": "res://assets/environments/open_plains_arena.png",
 				"bg_tint": Color(0.78, 0.88, 0.74, 1.0),
 				"obstacles": [
@@ -174,9 +174,9 @@ static func get_scenario(scenario_id: String) -> Dictionary:
 		"canyon":
 			return {
 				"id": "canyon",
-				"name": "Звивиста ущелина",
+				"name": Loc.s("Звивиста ущелина"),
 				"icon": "🏜️",
-				"desc": "Дві стіни зі зсувом і терни в проходах: обхід займає час.",
+				"desc": Loc.s("Дві стіни зі зсувом і терни в проходах: обхід займає час."),
 				"bg_path": "res://assets/environments/mountain_pass_arena.png",
 				"bg_tint": Color(1.0, 0.92, 0.82, 1.0),
 				"obstacles": [
@@ -192,9 +192,9 @@ static func get_scenario(scenario_id: String) -> Dictionary:
 		"bramble":
 			return {
 				"id": "bramble",
-				"name": "Терновий гай",
+				"name": Loc.s("Терновий гай"),
 				"icon": "🌵",
-				"desc": "Кільце тернів довкола каменя: хто лізе в центр, той платить кров'ю.",
+				"desc": Loc.s("Кільце тернів довкола каменя: хто лізе в центр, той платить кров'ю."),
 				"bg_path": "res://assets/environments/forest_ruins_arena.png",
 				"bg_tint": Color(1.0, 0.88, 0.84, 1.0),
 				"obstacles": [
@@ -211,9 +211,9 @@ static func get_scenario(scenario_id: String) -> Dictionary:
 		"river":
 			return {
 				"id": "river",
-				"name": "Річкові броди",
+				"name": Loc.s("Річкові броди"),
 				"icon": "🌊",
-				"desc": "Річка ділить поле навпіл: пішки її переходять лише двома бродами. Ліс на берегах ховає від стріл.",
+				"desc": Loc.s("Річка ділить поле навпіл: пішки її переходять лише двома бродами. Ліс на берегах ховає від стріл."),
 				"bg_path": "res://assets/environments/open_plains_arena.png",
 				"bg_tint": Color(0.86, 0.95, 0.88, 1.0),
 				"obstacles": [],
@@ -227,9 +227,9 @@ static func get_scenario(scenario_id: String) -> Dictionary:
 		"chasm":
 			return {
 				"id": "chasm",
-				"name": "Розлом",
+				"name": Loc.s("Розлом"),
 				"icon": "🕳️",
-				"desc": "Земля тріснула: розлом пропускає лише в центрі та знизу. Скелі й гайки ламають прямі шляхи.",
+				"desc": Loc.s("Земля тріснула: розлом пропускає лише в центрі та знизу. Скелі й гайки ламають прямі шляхи."),
 				"bg_path": "res://assets/environments/mountain_pass_arena.png",
 				"bg_tint": Color(0.96, 0.90, 0.86, 1.0),
 				"obstacles": [],
@@ -243,9 +243,9 @@ static func get_scenario(scenario_id: String) -> Dictionary:
 		"forest":
 			return {
 				"id": "forest",
-				"name": "Старий ліс",
+				"name": Loc.s("Старий ліс"),
 				"icon": "🌲",
-				"desc": "Гаї ховають від стріл: стрільцям важче, піхоті легше підійти. Скелі перекривають стежки.",
+				"desc": Loc.s("Гаї ховають від стріл: стрільцям важче, піхоті легше підійти. Скелі перекривають стежки."),
 				"bg_path": "res://assets/environments/forest_ruins_arena.png",
 				"bg_tint": Color(0.82, 0.92, 0.80, 1.0),
 				"obstacles": [],
@@ -258,9 +258,9 @@ static func get_scenario(scenario_id: String) -> Dictionary:
 		"plains":
 			return {
 				"id": "plains",
-				"name": "Відкрите поле",
+				"name": Loc.s("Відкрите поле"),
 				"icon": "🌾",
-				"desc": "Майже без перешкод: простір для швидких флангових атак.",
+				"desc": Loc.s("Майже без перешкод: простір для швидких флангових атак."),
 				"bg_path": "res://assets/environments/open_plains_arena.png",
 				"bg_tint": Color(0.96, 0.95, 0.92, 1.0),
 				"obstacles": [
@@ -274,9 +274,9 @@ static func get_scenario(scenario_id: String) -> Dictionary:
 		"altar":
 			return {
 				"id": "altar",
-				"name": "Рунічний вівтар",
+				"name": Loc.s("Рунічний вівтар"),
 				"icon": "🔮",
-				"desc": "3 рунічні гекси в центрі дають бонуси стекам, що їх утримують!",
+				"desc": Loc.s("3 рунічні гекси в центрі дають бонуси стекам, що їх утримують!"),
 				"bg_path": "res://assets/environments/runic_altar_arena.png",
 				"bg_tint": Color(0.96, 0.94, 1.0, 1.0),
 				"obstacles": [
@@ -292,9 +292,9 @@ static func get_scenario(scenario_id: String) -> Dictionary:
 		_:
 			return {
 				"id": "ruins",
-				"name": "Лісові руїни",
+				"name": Loc.s("Лісові руїни"),
 				"icon": "🏛️",
-				"desc": "Класичний баланс із 4 стародавніми руїнами в центрі.",
+				"desc": Loc.s("Класичний баланс із 4 стародавніми руїнами в центрі."),
 				"bg_path": "res://assets/environments/forest_ruins_arena.png",
 				"bg_tint": Color(0.92, 0.94, 0.92, 1.0),
 				"obstacles": [

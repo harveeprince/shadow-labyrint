@@ -131,21 +131,21 @@ func _play_engine_cinematic() -> void:
 	var slides: Array[Dictionary] = [
 		{
 			"bg": "res://assets/environments/runic_altar_arena.png",
-			"kicker": "✦   Е П О Х А   Р О З К О Л У   ✦",
+			"kicker": Loc.s("✦   Е П О Х А   Р О З К О Л У   ✦"),
 			"title": "",
-			"lore": "Чотири народи зійшлися на древній Рунічній Арені..."
+			"lore": Loc.s("Чотири народи зійшлися на древній Рунічній Арені...")
 		},
 		{
 			"bg": "res://assets/environments/mountain_pass_arena.png",
-			"kicker": "✦   М А Г І Я   Т А   С Т А Л Ь   ✦",
+			"kicker": Loc.s("✦   М А Г І Я   Т А   С Т А Л Ь   ✦"),
 			"title": "",
-			"lore": "Лише тактика, закляття й вірний стрій принесуть перемогу."
+			"lore": Loc.s("Лише тактика, закляття й вірний стрій принесуть перемогу.")
 		},
 		{
 			"bg": "res://assets/environments/forest_ruins_arena.png",
-			"kicker": "✦   Т В І Й   П Е Р Ш И Й   Б І Й   ✦",
+			"kicker": Loc.s("✦   Т В І Й   П Е Р Ш И Й   Б І Й   ✦"),
 			"title": "FATEHEX",
-			"lore": "Підготуйся до короткого тренування перед дуеллю!"
+			"lore": Loc.s("Підготуйся до короткого тренування перед дуеллю!")
 		}
 	]
 

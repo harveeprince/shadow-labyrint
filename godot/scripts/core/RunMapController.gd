@@ -187,7 +187,7 @@ func _refresh() -> void:
 	var won: int = int(d.get("battles_won", 0))
 	_title_label.text = Loc.tr_pair("🗺️ Похід Лабіринтом — пройдено боїв: %d / %d", "🗺️ Labyrinth Run — battles won: %d / %d") % [won, total]
 	if RunState.difficulty() != "normal":
-		_title_label.text = Loc.tr_pair("%s %s — пройдено боїв: %d / %d", "%s %s — battles won: %d / %d") % [str(RunState.diff()["icon"]), str(RunState.diff()["name"]), won, total]
+		_title_label.text = Loc.tr_pair("%s %s — пройдено боїв: %d / %d", "%s %s — battles won: %d / %d") % [str(RunState.diff()["icon"]), Loc.s(str(RunState.diff()["name"])), won, total]
 	if RunState.is_weekly():
 		var wk: Dictionary = d["weekly"] as Dictionary
 		_title_label.text = Loc.tr_pair("🗓️ Тижневий виклик • %s %s — боїв: %d / %d", "🗓️ Weekly Challenge • %s %s — battles: %d / %d") % [str(wk.get("rule_icon", "")), str(wk.get("rule_name", "")), won, total]
@@ -291,7 +291,7 @@ func _rebuild_floors() -> void:
 		v.add_theme_constant_override("separation", 10)
 		panel.add_child(v)
 		var hdr: Label = Label.new()
-		hdr.text = "%s %s · %s" % [str(layout["medal"]), str(layout["name"]), str(layout["difficulty"])]
+		hdr.text = "%s %s · %s" % [str(layout["medal"]), Loc.s(str(layout["name"])), Loc.s(str(layout["difficulty"]))]
 		hdr.add_theme_font_override("font", MenuStyle.item_font())
 		hdr.add_theme_font_size_override("font_size", 20)
 		hdr.add_theme_color_override("font_color", Color(0.96, 0.82, 0.42))
@@ -323,7 +323,7 @@ func _make_node_button(node: Dictionary) -> Button:
 		"lost": mark = "💀 "
 		"fighting": mark = "⏳ "
 	if RunState.is_battle_kind(str(node.get("kind", "battle"))):
-		b.text = "%s%s\n%s • %s\n👥 %d ворогів • %s" % [
+		b.text = Loc.s("%s%s\n%s • %s\n👥 %d ворогів • %s") % [
 			mark, RunState.node_title(node), fac_name, str(e_hero.get("name", "?")),
 			RunState.army_size_of(eb), arena_lbl
 		]
@@ -460,12 +460,12 @@ func _show_result() -> void:
 	var info: Label = Label.new()
 	info.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	info.text = "Пройдено боїв: %d з %d\nПоверхи: %s\nСлава за кожен бій уже зарахована." % [
+	info.text = Loc.s("Пройдено боїв: %d з %d\nПоверхи: %s\nСлава за кожен бій уже зарахована.") % [
 		int(RunState.data.get("battles_won", 0)), RunState.total_battles(),
-		(" ".join(medals)) if not medals.is_empty() else "жодного"
+		(" ".join(medals)) if not medals.is_empty() else Loc.s("жодного")
 	]
 	if int(RunState.data.get("gold_glory", 0)) > 0:
-		info.text += "\nЗалишок золота (%d) перетворився на +%d Слави." % [RunState.gold(), int(RunState.data["gold_glory"])]
+		info.text += Loc.s("\nЗалишок золота (%d) перетворився на +%d Слави.") % [RunState.gold(), int(RunState.data["gold_glory"])]
 	v.add_child(info)
 	if RunState.is_weekly():
 		var wr: Dictionary = RunState.data.get("weekly_result", {}) as Dictionary
@@ -475,19 +475,19 @@ func _show_result() -> void:
 		wl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		wl.add_theme_font_size_override("font_size", 20)
 		wl.add_theme_color_override("font_color", Color(1.0, 0.88, 0.5))
-		var wtxt: String = "🗓️ Тижневий виклик: %d очок" % int(RunState.data.get("weekly_score", RunState.weekly_score()))
-		wtxt += ("  •  🆕 новий рекорд тижня!" if bool(wr.get("new_best", false)) else "  •  рекорд тижня %d" % int(wr.get("best", 0)))
+		var wtxt: String = Loc.s("🗓️ Тижневий виклик: %d очок") % int(RunState.data.get("weekly_score", RunState.weekly_score()))
+		wtxt += (Loc.s("  •  🆕 новий рекорд тижня!") if bool(wr.get("new_best", false)) else Loc.s("  •  рекорд тижня %d") % int(wr.get("best", 0)))
 		if bool(wr.get("badge", false)):
-			wtxt += "\n🏵️ Знак тижня отримано: +%d Слави" % int(wr.get("glory", 0))
+			wtxt += Loc.s("\n🏵️ Знак тижня отримано: +%d Слави") % int(wr.get("glory", 0))
 		wl.text = wtxt
 		v.add_child(wl)
 		var share: Button = Button.new()
 		share.name = "BtnWeeklyShare"
-		share.text = "📋 Скопіювати результат для друзів"
+		share.text = Loc.s("📋 Скопіювати результат для друзів")
 		share.custom_minimum_size = Vector2(0, 46)
 		share.pressed.connect(func() -> void:
 			DisplayServer.clipboard_set(RunState.weekly_share_text())
-			share.text = "✅ Скопійовано"
+			share.text = Loc.s("✅ Скопійовано")
 		)
 		v.add_child(share)
 	var btn: Button = Button.new()
@@ -556,8 +556,8 @@ func _show_hero_card() -> void:
 			grid.add_child(cell)
 		for sp_v in ArtifactItems.set_progress(worn, loader):
 			var sb: Dictionary = loader.get_artifact_set(str(sp_v["set"])).get("setBonus", {}) as Dictionary
-			var l: Label = _left_text(v, "%s  %d/%d  —  повний сет: %s%s" % [str(sp_v["name"]), int(sp_v["have"]), int(sp_v["total"]),
-				ArtifactItems.describe_bonus(sb), "  ✅ діє" if bool(sp_v["complete"]) else ""])
+			var l: Label = _left_text(v, Loc.s("%s  %d/%d  —  повний сет: %s%s") % [str(sp_v["name"]), int(sp_v["have"]), int(sp_v["total"]),
+				ArtifactItems.describe_bonus(sb), Loc.s("  ✅ діє") if bool(sp_v["complete"]) else ""])
 			l.add_theme_color_override("font_color", MenuStyle.GOLD if bool(sp_v["complete"]) else MenuStyle.INK_MUTED)
 
 	_section(v, Loc.tr_pair("📜 Закляття", "📜 Spells"))
@@ -690,7 +690,7 @@ func _show_reward() -> void:
 			break
 	var r: Dictionary = RunState.pending_reward()
 	var v: VBoxContainer = _overlay_card(_camp_overlay, 640)
-	_title(v, str(r.get("title", "🎁 Нагорода")))
+	_title(v, str(r.get("title", Loc.s("🎁 Нагорода"))))
 	var opts: Array = r.get("options", []) as Array
 	for i in range(opts.size()):
 		var desc: String = RunState.describe_option(opts[i] as Dictionary, loader)
@@ -698,7 +698,7 @@ func _show_reward() -> void:
 			SoundFX.play(self, "click")
 			RunState.data["last_elite_glory"] = 0
 			if RunState.choose_reward(i):
-				_toast("🎁 Нагороду отримано:\n" + desc)
+				_toast(Loc.s("🎁 Нагороду отримано:\n") + desc)
 			_refresh()
 			_toast_new_elite()
 		, 64)
@@ -708,13 +708,13 @@ func _show_riddle() -> void:
 	_overlay_kind = "riddle"
 	var r: Dictionary = RunState.pending_riddle()
 	var v: VBoxContainer = _overlay_card(_camp_overlay, 620)
-	_title(v, str(r.get("title", "❓ Загадка")))
+	_title(v, str(r.get("title", Loc.s("❓ Загадка"))))
 	_text(v, str(r.get("text", "")))
 	var u: Dictionary = loader.get_unit(str(r.get("risky_loss_unit", "")))
-	var risky_txt: String = str(r.get("risky_label", "🗝️ Відкрити скриню: шанс на %d золота, або %s втратить до %d" % [
-		int(r.get("risky_gold", 0)), str(u.get("name", "стек")), int(r.get("risky_loss", 0))
+	var risky_txt: String = str(r.get("risky_label", Loc.s("🗝️ Відкрити скриню: шанс на %d золота, або %s втратить до %d") % [
+		int(r.get("risky_gold", 0)), str(u.get("name", Loc.s("стек"))), int(r.get("risky_loss", 0))
 	]))
-	var safe_txt: String = str(r.get("safe_label", "🚶 Обійти обережно: +%d золота" % int(r.get("safe_gold", 0))))
+	var safe_txt: String = str(r.get("safe_label", Loc.s("🚶 Обійти обережно: +%d золота") % int(r.get("safe_gold", 0))))
 	_button(v, "BtnRiddleRisky", risky_txt, _on_riddle.bind(true), 60)
 	_button(v, "BtnRiddleSafe", safe_txt, _on_riddle.bind(false))
 
@@ -767,15 +767,15 @@ func _show_camp() -> void:
 	var c1: VBoxContainer = _camp_column(cols, Loc.tr_pair("💚 Поповнення", "💚 Replenish"), col_w)
 	var healed: bool = bool(RunState.data.get("camp_healed", false))
 	if RunState.weekly_rule() == "no_heal":
-		_col_text(c1, "🩸 Тиждень без лікування: Табір не лікує.", col_w)
+		_col_text(c1, Loc.s("🩸 Тиждень без лікування: Табір не лікує."), col_w)
 		healed = true
 	elif healed:
-		_col_text(c1, "✅ Поповнення вже зроблено", col_w)
+		_col_text(c1, Loc.s("✅ Поповнення вже зроблено"), col_w)
 	if not healed:
 		var gain_all: int = RunState.camp_heal_all_gain()
 		if gain_all > 0:
-			_col_text(c1, "Одне на Табір: всім потроху або одному повністю.", col_w)
-			_col_button(c1, "BtnCampAll", "Усім: половина нестачі (+%d)" % gain_all, _on_camp_choice.bind("all", ""), col_w, 44)
+			_col_text(c1, Loc.s("Одне на Табір: всім потроху або одному повністю."), col_w)
+			_col_button(c1, "BtnCampAll", Loc.s("Усім: половина нестачі (+%d)") % gain_all, _on_camp_choice.bind("all", ""), col_w, 44)
 			for f_v in RunState.fallen_by_stack():
 				var f: Dictionary = f_v as Dictionary
 				if int(f["fallen"]) <= 0:
@@ -785,7 +785,7 @@ func _show_camp() -> void:
 					str(u.get("icon", "")), str(u.get("name", "")), int(f["now"]), int(f["start"])
 				], _on_camp_choice.bind("one", str(f["unitId"])), col_w, 36)
 		else:
-			_col_text(c1, "Усі загони повні.", col_w)
+			_col_text(c1, Loc.s("Усі загони повні."), col_w)
 
 	# 2. Hiring and elites for gold
 	var c2: VBoxContainer = _camp_column(cols, Loc.tr_pair("➕ Найм за золото", "➕ Hire for Gold"), col_w)
@@ -803,10 +803,10 @@ func _show_camp() -> void:
 		var euid: String = str(uid_v)
 		var eu: Dictionary = loader.get_unit(euid)
 		var ecost: int = RunState.elite_upgrade_cost(euid)
-		var eb: Button = _col_button(c2, "BtnEliteUp_" + euid, "⭐ %s → еліта — 💰%d" % [str(eu.get("name", "")), ecost], func() -> void:
+		var eb: Button = _col_button(c2, "BtnEliteUp_" + euid, Loc.s("⭐ %s → еліта — 💰%d") % [str(eu.get("name", "")), ecost], func() -> void:
 			if RunState.buy_elite_upgrade(euid):
 				SoundFX.play(self, "click")
-				_toast("⭐ Стек став елітним")
+				_toast(Loc.s("⭐ Стек став елітним"))
 				_refresh()
 		, col_w, 36)
 		eb.disabled = RunState.gold() < ecost
@@ -814,16 +814,16 @@ func _show_camp() -> void:
 	# 3. Hero swap (once per Camp)
 	var c3: VBoxContainer = _camp_column(cols, Loc.tr_pair("👑 Змінити героя", "👑 Switch Hero"), col_w)
 	if bool(RunState.data.get("camp_hero_swapped", false)):
-		_col_text(c3, "✅ Героя вже змінено", col_w)
+		_col_text(c3, Loc.s("✅ Героя вже змінено"), col_w)
 	else:
-		_col_text(c3, "Армія лишається з тобою.", col_w)
+		_col_text(c3, Loc.s("Армія лишається з тобою."), col_w)
 		for hid_v in RunState.hero_swap_offers(loader):
 			var hid: String = str(hid_v)
 			var h: Dictionary = loader.get_hero(hid)
 			_col_button(c3, "BtnHero_" + hid, "%s\n%s" % [str(h.get("name", hid)), _faction_short(str(h.get("faction", "")))], func() -> void:
 				if RunState.swap_hero(hid, loader):
 					SoundFX.play(self, "click")
-					_toast("👑 Новий герой: %s" % str(h.get("name", hid)))
+					_toast(Loc.s("👑 Новий герой: %s") % str(h.get("name", hid)))
 					_refresh()
 			, col_w, 52)
 
@@ -874,7 +874,7 @@ func _col_button(c: VBoxContainer, name_s: String, text: String, cb: Callable, w
 func _toast_new_elite() -> void:
 	var g: int = int(RunState.data.get("last_elite_glory", 0))
 	if g > 0:
-		_toast("📚 Нова еліта в колекції! +%d Слави. Тепер її можна купити в Таборі." % g)
+		_toast(Loc.s("📚 Нова еліта в колекції! +%d Слави. Тепер її можна купити в Таборі.") % g)
 
 
 func _on_camp_choice(choice: String, unit_id: String) -> void:

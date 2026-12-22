@@ -72,4 +72,4 @@ static func get_summary_line(loader: DataLoader = null) -> String:
 		var hd: Dictionary = loader.get_hero(top_h)
 		if not hd.is_empty():
 			top_h = str(hd.get("name", top_h))
-	return "🏆 Перемог: %d  •  💀 Поразок: %d  •  🔥 Серія: %d (рек. %d)  •  👑 Топ: %s" % [w, l, s, bs, top_h]
+	return Loc.s("🏆 Перемог: %d  •  💀 Поразок: %d  •  🔥 Серія: %d (рек. %d)  •  👑 Топ: %s") % [w, l, s, bs, top_h]

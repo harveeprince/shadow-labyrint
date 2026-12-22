@@ -145,58 +145,58 @@ static func decode_build_code(code: String) -> Dictionary:
 ## a short reason in Ukrainian for the UI.
 static func validate_build(build: Dictionary, loader: DataLoader) -> String:
 	if build.is_empty() or loader == null:
-		return "порожній код"
+		return Loc.s("порожній код")
 	if loader.get_hero(str(build.get("heroId", ""))).is_empty():
-		return "невідомий герой"
+		return Loc.s("невідомий герой")
 	var army_v: Variant = build.get("army", [])
 	if typeof(army_v) != TYPE_ARRAY:
-		return "армія пошкоджена"
+		return Loc.s("армія пошкоджена")
 	var army: Array = army_v as Array
 	if army.size() != ARMY_SLOTS:
-		return "армія має містити 7 стеків"
+		return Loc.s("армія має містити 7 стеків")
 	var seen_tiers: Dictionary = {}
 	for slot_v in army:
 		if typeof(slot_v) != TYPE_DICTIONARY:
-			return "армія пошкоджена"
+			return Loc.s("армія пошкоджена")
 		var slot: Dictionary = slot_v as Dictionary
 		var u: Dictionary = loader.get_unit(str(slot.get("unitId", "")))
 		if u.is_empty():
-			return "невідомий юніт"
+			return Loc.s("невідомий юніт")
 		var tier: int = int(u.get("tier", 0))
 		if tier < 1 or tier > ARMY_SLOTS or seen_tiers.has(tier):
-			return "по одному стеку на кожен рівень"
+			return Loc.s("по одному стеку на кожен рівень")
 		seen_tiers[tier] = true
 		var cnt: int = int(slot.get("count", 0))
 		var max_cnt: int = max_stack_count(u)
 		if cnt < 1 or cnt > max_cnt:
-			return "завелика кількість у стеку"
+			return Loc.s("завелика кількість у стеку")
 	var spells_v: Variant = build.get("spellIds", [])
 	if typeof(spells_v) != TYPE_ARRAY:
-		return "закляття пошкоджені"
+		return Loc.s("закляття пошкоджені")
 	var spells: Array = spells_v as Array
 	if spells.size() > DRAFT_SPELL_PICKS + 1:
-		return "забагато заклять"
+		return Loc.s("забагато заклять")
 	var seen_spells: Dictionary = {}
 	for sid_v in spells:
 		var sid: String = str(sid_v)
 		if loader.get_spell(sid).is_empty() or seen_spells.has(sid):
-			return "некоректні закляття"
+			return Loc.s("некоректні закляття")
 		seen_spells[sid] = true
 	var talents_v: Variant = build.get("talentIds", [])
 	if typeof(talents_v) != TYPE_ARRAY:
-		return "таланти пошкоджені"
+		return Loc.s("таланти пошкоджені")
 	var talents: Array = talents_v as Array
 	if talents.size() > DRAFT_TALENT_PICKS:
-		return "забагато талантів"
+		return Loc.s("забагато талантів")
 	var seen_talents: Dictionary = {}
 	for tid_v in talents:
 		var tid: String = str(tid_v)
 		if loader.get_talent(tid).is_empty() or seen_talents.has(tid):
-			return "некоректні таланти"
+			return Loc.s("некоректні таланти")
 		seen_talents[tid] = true
 	var art_id: String = str(build.get("artifactSetId", ""))
 	if art_id != "" and loader.get_artifact_set(art_id).is_empty():
-		return "невідомий набір артефактів"
+		return Loc.s("невідомий набір артефактів")
 	return ""
 
 
@@ -402,7 +402,7 @@ static func resolve_build_stats(build: Dictionary, loader: DataLoader) -> Dictio
 	var max_mana: int = 50 + total_kn * 10 + bonus_mana
 	return {
 		"hero_id": hero_id,
-		"hero_name": str(hero.get("name", "Герой")),
+		"hero_name": str(hero.get("name", Loc.s("Герой"))),
 		"attack": total_atk,
 		"defense": total_def,
 		"spell_power": maxi(2, total_sp),

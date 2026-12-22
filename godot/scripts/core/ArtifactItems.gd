@@ -83,12 +83,12 @@ static func describe_bonus(b: Dictionary) -> String:
 	for s in STAT_NAMES:
 		var v: int = int(b.get(s[0], 0))
 		if v != 0:
-			parts.append("%+d%s %s" % [v, s[2], s[1]])
+			parts.append("%+d%s %s" % [v, s[2], Loc.s(str(s[1]))])
 	return ", ".join(parts) if not parts.is_empty() else "—"
 
 
 static func slot_name(slot: String) -> String:
-	return str(SLOT_NAMES.get(slot, slot))
+	return Loc.s(str(SLOT_NAMES.get(slot, slot)))
 
 
 ## Wears a piece: a piece already in the same slot is taken off. Returns the piece taken off ("" if none).

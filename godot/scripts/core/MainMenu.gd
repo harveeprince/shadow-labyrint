@@ -175,7 +175,7 @@ func _ready() -> void:
 	)
 	btn_tab_collection = Button.new()
 	btn_tab_collection.name = "BtnTabCollection"
-	btn_tab_collection.text = "📚 Колекція"
+	btn_tab_collection.text = Loc.s("📚 Колекція")
 	btn_tab_collection.custom_minimum_size = btn_tab_stats.custom_minimum_size
 	btn_tab_collection.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	MenuStyle.style_quiet(btn_tab_collection, 14, true)
@@ -830,15 +830,15 @@ func _collection_lines(prof: Dictionary) -> PackedStringArray:
 	var c: Dictionary = ProgressionSystem.get_collection(prof)
 	var glvl: int = ProgressionSystem.get_glory_level(int(prof.get("glory_xp", 0)))
 	var medals: Dictionary = c["medals"] as Dictionary
-	lines.append("🗺️ ПОХІД ЛАБІРИНТОМ: походів %d, перемог %d, найкраще — %d / %d боїв" % [
+	lines.append(Loc.s("🗺️ ПОХІД ЛАБІРИНТОМ: походів %d, перемог %d, найкраще — %d / %d боїв") % [
 		int(c["runs_started"]), int(c["runs_won"]), int(c["best_battles"]), RunState.total_battles()
 	])
-	lines.append("🥉 %d   🥈 %d   🥇 %d  (медалі за поверхи)   🏵️ %d  (знаки тижня)" % [
+	lines.append(Loc.s("🥉 %d   🥈 %d   🥇 %d  (медалі за поверхи)   🏵️ %d  (знаки тижня)") % [
 		int(medals.get("bronze", 0)), int(medals.get("silver", 0)), int(medals.get("gold", 0)), ProgressionSystem.weekly_badge_count(prof)
 	])
 	lines.append("")
 	var elites: Array = c["elites"] as Array
-	lines.append("⭐ ЕЛІТА (%d / %d) — знайдена в Поході, далі купується в Таборі:" % [elites.size(), EliteUnits.ELITES.size()])
+	lines.append(Loc.s("⭐ ЕЛІТА (%d / %d) — знайдена в Поході, далі купується в Таборі:") % [elites.size(), EliteUnits.ELITES.size()])
 	for base_v in EliteUnits.ELITES.keys():
 		var eid: String = EliteUnits.elite_id(str(base_v))
 		var base_u: Dictionary = _menu_loader.get_unit(str(base_v))
@@ -847,8 +847,8 @@ func _collection_lines(prof: Dictionary) -> PackedStringArray:
 		else:
 			lines.append("   ❔ ??? (%s)" % _faction_name_short(str(base_u.get("faction", ""))))
 	lines.append("")
-	lines.append("🔓 НАГОРОДИ ПОХОДУ ЗА РІВНЕМ СЛАВИ (зараз Рв. %d):" % glvl)
-	lines.append("(⚔️ юніти закриті лише з «Поступовим відкриттям»; 💎 сет, знайдений у Поході, відкривається й у драфті)")
+	lines.append(Loc.s("🔓 НАГОРОДИ ПОХОДУ ЗА РІВНЕМ СЛАВИ (зараз Рв. %d):") % glvl)
+	lines.append(Loc.s("(⚔️ юніти закриті лише з «Поступовим відкриттям»; 💎 сет, знайдений у Поході, відкривається й у драфті)"))
 	for kind_v in [["unit", "units", "⚔️"], ["artifact", "artifactSets", "💎"], ["talent", "talents", "📜"], ["spell", "spells", "✨"]]:
 		var kind: String = str(kind_v[0])
 		var open_n: int = 0
@@ -863,9 +863,9 @@ func _collection_lines(prof: Dictionary) -> PackedStringArray:
 			else:
 				locked.append([need, str(e.get("name", id))])
 		locked.sort_custom(func(a: Array, b: Array) -> bool: return int(a[0]) < int(b[0]))
-		lines.append("%s відкрито %d / %d" % [str(kind_v[2]), open_n, all_v.size()])
+		lines.append(Loc.s("%s відкрито %d / %d") % [str(kind_v[2]), open_n, all_v.size()])
 		for l_v in locked:
-			lines.append("   🔒 Рв.%d — %s" % [int(l_v[0]), str(l_v[1])])
+			lines.append(Loc.s("   🔒 Рв.%d — %s") % [int(l_v[0]), str(l_v[1])])
 	return lines
 
 
@@ -898,7 +898,7 @@ func _apply_modern_menu() -> void:
 	vbox.add_theme_constant_override("separation", 8)
 
 	var badge: Label = $CenterBox/Card/VBox/Badge
-	badge.text = "Тактична арена гексів"
+	badge.text = Loc.s("Тактична арена гексів")
 	badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	badge.add_theme_font_override("font", MenuStyle.font("AlegreyaSC-Medium", 3))
 	badge.add_theme_font_size_override("font_size", 17)
@@ -916,17 +916,17 @@ func _apply_modern_menu() -> void:
 	vbox.add_child(MenuStyle.fade_line(320.0))
 	vbox.move_child(vbox.get_child(vbox.get_child_count() - 1), orn.get_index() + 1)
 	var sub: Label = $CenterBox/Card/VBox/Subtitle
-	sub.text = "4 фракції · 28 воїнів · 20 героїв · 32 закляття"
+	sub.text = Loc.s("4 фракції · 28 воїнів · 20 героїв · 32 закляття")
 	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	sub.add_theme_font_size_override("font_size", 16)
 	sub.add_theme_color_override("font_color", MenuStyle.INK_MUTED)
 
 	# Main view: a plain list, the first entry stands out.
 	main_view.add_theme_constant_override("separation", 4)
-	btn_new_game.text = "Нова гра"
-	btn_settings.text = "Налаштування"
-	btn_stats.text = "Шлях слави"
-	btn_quit.text = "Вихід"
+	btn_new_game.text = Loc.s("Нова гра")
+	btn_settings.text = Loc.s("Налаштування")
+	btn_stats.text = Loc.s("Шлях слави")
+	btn_quit.text = Loc.s("Вихід")
 	MenuStyle.style_primary(btn_new_game, 28)
 	MenuStyle.style_nav(btn_settings, 26)
 	MenuStyle.style_nav(btn_stats, 26)
@@ -937,9 +937,9 @@ func _apply_modern_menu() -> void:
 
 	# New game: cards with a line of description.
 	new_game_view.add_theme_constant_override("separation", 7)
-	btn_run.text = "ПОХІД ЛАБІРИНТОМ\n7 боїв однією армією, втрати лишаються"
-	btn_draft_ai.text = "ДУЕЛЬ ПРОТИ ШІ\nПовний драфт і один бій"
-	btn_tutorial.text = "Навчання · основи бою 2×2"
+	btn_run.text = Loc.s("ПОХІД ЛАБІРИНТОМ\n7 боїв однією армією, втрати лишаються")
+	btn_draft_ai.text = Loc.s("ДУЕЛЬ ПРОТИ ШІ\nПовний драфт і один бій")
+	btn_tutorial.text = Loc.s("Навчання · основи бою 2×2")
 	MenuStyle.style_card(btn_run, Color(0.86, 0.62, 0.26), 17, 58)
 	MenuStyle.style_card(btn_weekly, Color(0.62, 0.48, 0.86), 17, 58)
 	MenuStyle.style_card(btn_draft_ai, Color(0.78, 0.24, 0.18), 17, 58)
@@ -950,16 +950,16 @@ func _apply_modern_menu() -> void:
 	for pnl in [arena_panel, ai_panel, vol_panel, stats_panel]:
 		pnl.add_theme_stylebox_override("panel", MenuStyle.recess())
 	for b in [btn_new_game_back, btn_settings_back, btn_stats_back]:
-		b.text = "←  Назад"
+		b.text = Loc.s("←  Назад")
 		MenuStyle.style_quiet(b, 17)
 		b.custom_minimum_size.y = 42
 	MenuStyle.style_card(btn_prog_mode, MenuStyle.GOLD_SOFT, 16, 56)
 	MenuStyle.style_card(btn_replay_intro, MenuStyle.GOLD_SOFT, 16, 44)
-	btn_replay_intro.text = "Переглянути вступне відео"
+	btn_replay_intro.text = Loc.s("Переглянути вступне відео")
 	for b in [btn_tab_glory, btn_tab_mastery, btn_tab_stats, btn_tab_collection]:
 		if b != null:
 			MenuStyle.style_quiet(b, 14, true)
-	var headers: Dictionary = { "NewGameView/NewGameHeader": "Обери режим", "SettingsView/SettingsHeader": "Налаштування", "StatsView/StatsHeader": "Шлях слави" }
+	var headers: Dictionary = { "NewGameView/NewGameHeader": Loc.s("Обери режим"), "SettingsView/SettingsHeader": Loc.s("Налаштування"), "StatsView/StatsHeader": Loc.s("Шлях слави") }
 	for hdr_path in headers.keys():
 		var hdr: Label = get_node("CenterBox/Card/VBox/" + str(hdr_path)) as Label
 		hdr.text = str(headers[hdr_path])
@@ -996,6 +996,8 @@ func _apply_menu_locale() -> void:
 	var sub: Label = get_node_or_null("CenterBox/Card/VBox/Subtitle") as Label
 	if sub != null:
 		sub.text = Loc.tr_pair("4 фракції · 28 воїнів · 20 героїв · 32 закляття", "4 factions · 28 units · 20 heroes · 32 spells")
+	$CenterBox/Card/VBox/NewGameView/ArenaPanel/ArenaRow/ArenaTag.text = Loc.s("🗺️ Арена:")
+	$CenterBox/Card/VBox/NewGameView/AiPanel/AiRow/AiTag.text = Loc.s("🤖 ШІ:")
 	btn_new_game.text = Loc.tr_pair("Нова гра", "New Game")
 	btn_settings.text = Loc.tr_pair("Налаштування", "Settings")
 	btn_stats.text = Loc.tr_pair("Шлях слави", "Glory Path")
@@ -1095,7 +1097,7 @@ func _build_glory_chip() -> void:
 	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_glory_chip.add_child(v)
 	var l: Label = Label.new()
-	l.text = "Рівень Слави %d  ·  %s" % [glvl, ProgressionSystem.get_glory_title(glvl)]
+	l.text = Loc.s("Рівень Слави %d  ·  %s") % [glvl, ProgressionSystem.get_glory_title(glvl)]
 	l.add_theme_font_override("font", MenuStyle.item_font())
 	l.add_theme_font_size_override("font_size", 18)
 	l.add_theme_color_override("font_color", MenuStyle.GOLD)

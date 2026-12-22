@@ -242,8 +242,11 @@ static func get_hero_mastery_progress(hero_id: String, profile: Dictionary = {})
 
 static func get_hero_alt_passive(hero_id: String) -> Dictionary:
 	if ALT_PASSIVES.has(hero_id):
-		return ALT_PASSIVES[hero_id] as Dictionary
-	return { "name": "Тактичний Резерв", "desc": "+1 Швидкість і +10% Удача", "speed": 1, "luck": 10 }
+		var ap: Dictionary = (ALT_PASSIVES[hero_id] as Dictionary).duplicate()
+		ap["name"] = Loc.s(str(ap["name"]))
+		ap["desc"] = Loc.s(str(ap["desc"]))
+		return ap
+	return { "name": Loc.s("Тактичний Резерв"), "desc": Loc.s("+1 Швидкість і +10% Удача"), "speed": 1, "luck": 10 }
 
 
 static func get_hero_prefers_alt_passive(hero_id: String, profile: Dictionary = {}) -> bool:
@@ -330,19 +333,8 @@ static func get_daily_challenge(loader: DataLoader, date_str: String = "") -> Di
 	var arenas: Array[String] = ArenaScenarios.ALL_IDS
 	var arena_id: String = arenas[rng.randi() % arenas.size()]
 	var mod_dict: Dictionary = DAILY_MODIFIERS[rng.randi() % DAILY_MODIFIERS.size()].duplicate(true)
-	if Loc.is_en():
-		var mod_en: Dictionary = {
-			"mana_surge": ["Mana Surge", "+30% combat spell power and +20 max mana for both armies."],
-			"swift_winds": ["Swift Winds", "+1 Speed to all stacks on the battlefield."],
-			"blood_fury": ["Blood Fury", "+15% melee damage for both armies."],
-			"iron_wall": ["Iron Fortress", "+3 Defense and +15% Magic Resistance to all troops."],
-			"lucky_stars": ["Lucky Stars", "+20% critical strike chance (×1.75, no retaliation)."],
-			"blitzkrieg": ["Blitz Assault", "Stacks cannot retaliate during Round 1."]
-		}
-		var mid: String = str(mod_dict.get("id", ""))
-		if mod_en.has(mid):
-			mod_dict["name"] = str((mod_en[mid] as Array)[0])
-			mod_dict["desc"] = str((mod_en[mid] as Array)[1])
+	mod_dict["name"] = Loc.s(str(mod_dict["name"]))
+	mod_dict["desc"] = Loc.s(str(mod_dict["desc"]))
 
 	var enemy_build: Dictionary = _create_deterministic_build(loader, rng)
 	var enemy_hero_name: String = str(enemy_build.get("heroId", "lyra"))
@@ -494,7 +486,7 @@ static func record_battle_result(
 				q["completed"] = true
 				var q_rew: int = int(q.get("reward", 50))
 				glory_gain += q_rew
-				newly_completed_quests.append("%s %s (+%d Слави)" % [str(q.get("icon", "✅")), str(q.get("title", "")), q_rew])
+				newly_completed_quests.append(Loc.s("%s %s (+%d Слави)") % [str(q.get("icon", "✅")), str(q.get("title", "")), q_rew])
 
 	var new_glory: int = prev_glory + glory_gain
 	var new_glvl: int = get_glory_level(new_glory)
