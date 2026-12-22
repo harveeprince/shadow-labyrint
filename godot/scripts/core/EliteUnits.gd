@@ -72,6 +72,6 @@ static func build_defs(units_by_id: Dictionary) -> Dictionary:
 			d[k] = spec["set"][k]
 		for k in (spec.get("add", {}) as Dictionary).keys():
 			d[k] = int(d.get(k, 0)) + int(spec["add"][k])
-		d["ability"] = "%s  ★ Еліта: +1 атака, +1 захист, +10%% здоров'я. %s" % [str(base.get("ability", "")), str(spec.get("text", ""))]
+		d["ability"] = Loc.s("%s  ★ Еліта: +1 атака, +1 захист, +10%% здоров'я. %s") % [str(base.get("ability", "")), Loc.s(str(spec.get("text", "")))]
 		out[d["id"]] = d
 	return out

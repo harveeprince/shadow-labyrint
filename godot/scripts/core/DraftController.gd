@@ -36,6 +36,7 @@ var picked_talents: Array = []
 
 func _ready() -> void:
 	UIFx.install(self)
+	Loc.localize_scene(self)
 	theme = ThemeBuilder.get_theme()
 	loader.load_all("res://data/game_data.json")
 	$Margin/VBox/TopBar/BtnHome.pressed.connect(func() -> void:
@@ -43,7 +44,7 @@ func _ready() -> void:
 	)
 	$Margin/VBox/TopBar/BtnAuto.pressed.connect(_on_auto_draft)
 	if MatchState.mode == "run":
-		$Margin/VBox/TopBar/BtnAuto.text = "🎲 Випадковий герой"
+		$Margin/VBox/TopBar/BtnAuto.text = Loc.s("🎲 Випадковий герой")
 	btn_reroll.pressed.connect(_on_reroll_hero)
 	btn_next.pressed.connect(_on_next_pressed)
 
@@ -194,7 +195,7 @@ func _render_step() -> void:
 				"Your army comes from your hero's faction: start with 2 stacks, recruit the rest after victories. Find spells, talents & artifacts along the way."
 			)
 			if MatchState.run_weekly.is_empty():
-				hint_label.text += "\n%s %s: %s" % [str(RunState.DIFFICULTIES[run_difficulty]["icon"]), str(RunState.DIFFICULTIES[run_difficulty]["name"]), str(RunState.DIFFICULTIES[run_difficulty]["desc"])]
+				hint_label.text += "\n%s %s: %s" % [str(RunState.DIFFICULTIES[run_difficulty]["icon"]), Loc.s(str(RunState.DIFFICULTIES[run_difficulty]["name"])), Loc.s(str(RunState.DIFFICULTIES[run_difficulty]["desc"]))]
 		else:
 			title_label.text = Loc.tr_pair("%s — Крок 1: Обери Героя", "%s — Step 1: Choose Hero") % p_tag
 			hint_label.text = Loc.tr_pair(
@@ -220,8 +221,8 @@ func _render_step() -> void:
 			var passive_line: String = str(h.get("passiveDesc", ""))
 			if use_alt:
 				var ap: Dictionary = ProgressionSystem.get_hero_alt_passive(h_id)
-				passive_line = "🔄 [Альт] %s: %s" % [str(ap.get("name", "")), str(ap.get("desc", ""))]
-			var txt: String = "%s (%s)  [%s]\n⚔️ Атака +%d  •  🛡️ Захист +%d\n🔮 Сила магії %d  •  📘 Знання %d\n✨ Фірмове: %s\n%s" % [
+				passive_line = Loc.s("🔄 [Альт] %s: %s") % [str(ap.get("name", "")), str(ap.get("desc", ""))]
+			var txt: String = Loc.s("%s (%s)  [%s]\n⚔️ Атака +%d  •  🛡️ Захист +%d\n🔮 Сила магії %d  •  📘 Знання %d\n✨ Фірмове: %s\n%s") % [
 				str(h.get("name", "")),
 				str(h.get("title", "")),
 				m_badge,
@@ -282,13 +283,13 @@ func _render_step() -> void:
 			var u_id: String = str(u.get("id", ""))
 			var min_d: int = int(u.get("minDmg", 1))
 			var max_d: int = int(u.get("maxDmg", 2))
-			var role_s: String = ("🏹 Стрілець (%d стріл)" % int(u.get("ammo", 8))) if bool(u.get("isRanged", false)) else "⚔️ Ближній бій"
-			var move_s: String = "🦅 Літає" if bool(u.get("isFlying", false)) else "🥾 Наземний"
+			var role_s: String = (Loc.s("🏹 Стрілець (%d стріл)") % int(u.get("ammo", 8))) if bool(u.get("isRanged", false)) else Loc.s("⚔️ Ближній бій")
+			var move_s: String = Loc.s("🦅 Літає") if bool(u.get("isFlying", false)) else Loc.s("🥾 Наземний")
 			var ability_s: String = str(u.get("ability", ""))
 			var mr: int = int(u.get("magicResist", 0))
 			# Don't repeat magic resist when the ability text already states it ("Опір магії 25%").
-			var mr_s: String = (" | ✨ Опір магії %d%%" % mr) if (mr > 0 and not ability_s.to_lower().contains("опір")) else ""
-			var txt: String = "%s (×%d)  •  Рівень %d\n%s  •  %s\n❤️ HP %d  •  💥 Урон %d–%d (стек: %d–%d)\n⚔️ Атака %d | 🛡️ Захист %d | 👟 Швидкість %d%s\n📜 %s" % [
+			var mr_s: String = (Loc.s(" | ✨ Опір магії %d%%") % mr) if (mr > 0 and not ability_s.to_lower().contains(Loc.s("опір"))) else ""
+			var txt: String = Loc.s("%s (×%d)  •  Рівень %d\n%s  •  %s\n❤️ HP %d  •  💥 Урон %d–%d (стек: %d–%d)\n⚔️ Атака %d | 🛡️ Захист %d | 👟 Швидкість %d%s\n📜 %s") % [
 				str(u.get("name", "")), cnt, int(u.get("tier", 1)),
 				role_s, move_s,
 				int(u.get("hp", 10)), min_d, max_d, min_d * cnt, max_d * cnt,
@@ -557,7 +558,7 @@ func _rebuild_army_strip() -> void:
 	var h_tex: Texture2D = null
 	if h_id != "" and ResourceLoader.exists("res://assets/heroes/%s.png" % h_id):
 		h_tex = load("res://assets/heroes/%s.png" % h_id) as Texture2D
-	var h_tip: String = "👑 Герой: %s" % str(selected_hero.get("name", "—")) if not selected_hero.is_empty() else "Оберіть героя"
+	var h_tip: String = Loc.s("👑 Герой: %s") % str(selected_hero.get("name", "—")) if not selected_hero.is_empty() else Loc.s("Оберіть героя")
 	army_strip.add_child(_make_strip_slot(h_tex, "👑", h_tip, Color(0.96, 0.78, 0.28, 1.0), 52, "👑"))
 
 	# 2. 7 Army unit squares (T1..T7)
@@ -574,7 +575,7 @@ func _rebuild_army_strip() -> void:
 			var u_tip: String = "T%d %s (×%d)" % [i + 1, str(u_def.get("name", uid)), cnt]
 			army_strip.add_child(_make_strip_slot(u_tex, "×%d" % cnt, u_tip, Color(0.76, 0.60, 0.28, 0.92), 50))
 		else:
-			army_strip.add_child(_make_strip_slot(null, "", "Слот армії: Рівень %d" % (i + 1), Color(0.32, 0.28, 0.22, 0.65), 50, "T%d" % (i + 1)))
+			army_strip.add_child(_make_strip_slot(null, "", Loc.s("Слот армії: Рівень %d") % (i + 1), Color(0.32, 0.28, 0.22, 0.65), 50, "T%d" % (i + 1)))
 
 	# 3. Picked spells mini-squares (signature + chosen)
 	var sp_ids: Array[String] = []
@@ -594,7 +595,7 @@ func _rebuild_army_strip() -> void:
 			var sp_d: Dictionary = loader.get_spell(sid)
 			var sp_p: String = "res://assets/spells/%s.png" % sid
 			var sp_tex: Texture2D = (load(sp_p) as Texture2D) if ResourceLoader.exists(sp_p) else CardArt.get_spell_emblem(str(sp_d.get("school", "fire")), sid)
-			var sp_tip: String = "📖 %s (%d мани)" % [str(sp_d.get("name", sid)), int(sp_d.get("mana", 10))]
+			var sp_tip: String = Loc.s("📖 %s (%d мани)") % [str(sp_d.get("name", sid)), int(sp_d.get("mana", 10))]
 			army_strip.add_child(_make_strip_slot(sp_tex, "", sp_tip, Color(0.45, 0.68, 0.95, 0.90), 46))
 
 
@@ -691,10 +692,10 @@ func _refresh_difficulty_row() -> void:
 		b.custom_minimum_size = Vector2(250, 58)
 		b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		if open:
-			b.text = "%s %s" % [str(d["icon"]), str(d["name"])]
+			b.text = "%s %s" % [str(d["icon"]), Loc.s(str(d["name"]))]
 		else:
 			var prev: Dictionary = RunState.DIFFICULTIES[RunState.DIFFICULTY_ORDER[i - 1]]
-			b.text = "🔒 %s\nпройди «%s»" % [str(d["name"]), str(prev["name"])]
+			b.text = Loc.s("🔒 %s\nпройди «%s»") % [Loc.s(str(d["name"])), Loc.s(str(prev["name"]))]
 			b.disabled = true
 		MenuStyle.style_card(b, Color(0.95, 0.80, 0.40) if key == run_difficulty else Color(0.55, 0.47, 0.34), 16, 58)
 		b.pressed.connect(func() -> void:

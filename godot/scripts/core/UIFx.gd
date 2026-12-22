@@ -274,7 +274,7 @@ static func _next_toast(parent: Node) -> void:
 	lbl.add_theme_constant_override("outline_size", 4)
 	v.add_child(lbl)
 	var hint: Label = Label.new()
-	hint.text = "натисни, щоб закрити"
+	hint.text = Loc.s("натисни, щоб закрити")
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	hint.add_theme_font_size_override("font_size", 13)
 	hint.add_theme_color_override("font_color", Color(0.75, 0.68, 0.55, 0.7))

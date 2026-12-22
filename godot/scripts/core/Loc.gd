@@ -137,6 +137,26 @@ static func tr_pair(uk_text: String, en_text: String) -> String:
 	return en_text if current_lang != "uk" else uk_text
 
 
+## A Ukrainian text written in the code: returned as is, or its English from LocStrings.
+static func s(uk_text: String) -> String:
+	ensure_loaded()
+	if current_lang == "uk":
+		return uk_text
+	return str(LocStrings.EN.get(uk_text, uk_text))
+
+
+## Translates the texts saved in a .tscn. Call it first in _ready, before code sets its own texts.
+static func localize_scene(node: Node) -> void:
+	if get_lang() == "uk":
+		return
+	for prop in ["text", "tooltip_text", "placeholder_text"]:
+		var v: Variant = node.get(prop)
+		if typeof(v) == TYPE_STRING and v != "":
+			node.set(prop, s(str(v)))
+	for child in node.get_children():
+		localize_scene(child)
+
+
 static func _load_csv() -> void:
 	_table.clear()
 	if not FileAccess.file_exists(CSV_PATH):

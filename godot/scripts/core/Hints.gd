@@ -35,7 +35,7 @@ static func show_once(parent: Node, id: String) -> bool:
 	if MatchState.is_automated_test_runner(parent.get_tree()) and not force_show:
 		return false
 	mark(id)
-	UIFx.toast(parent, str(TEXTS[id]))
+	UIFx.toast(parent, Loc.s(str(TEXTS[id])))
 	return true
 
 
