@@ -3,6 +3,9 @@ extends Control
 ## FATEHEX — Main Menu Controller (Godot 4)
 ## Clean 3-section RPG title screen: Нова гра -> Налаштування -> Статистика
 
+## Google Play requires this link inside the game as well as on the store page.
+const PRIVACY_POLICY_URL: String = "https://harveeprince.github.io/shadow-labyrint/docs/privacy-policy.html"
+
 @onready var bg_tex: TextureRect = $BgTex
 @onready var card_panel: PanelContainer = $CenterBox/Card
 @onready var left_hero_art: TextureRect = $LeftHeroArt
@@ -43,6 +46,7 @@ extends Control
 @onready var btn_replay_intro: Button = $CenterBox/Card/VBox/SettingsView/BtnReplayIntro
 var btn_gfx: Button = null
 var btn_lang: Button = null
+var btn_privacy: Button = null
 @onready var btn_settings_back: Button = $CenterBox/Card/VBox/SettingsView/BtnSettingsBack
 
 @onready var btn_tab_glory: Button = $CenterBox/Card/VBox/StatsView/StatsTabs/BtnTabGlory
@@ -143,6 +147,15 @@ func _ready() -> void:
 			_menu_loader.refresh_locale()
 			_today_daily = ProgressionSystem.get_daily_challenge(_menu_loader)
 		_apply_menu_locale()
+	)
+	btn_privacy = Button.new()
+	btn_privacy.name = "BtnPrivacy"
+	btn_replay_intro.add_sibling(btn_privacy)
+	MenuStyle.style_quiet(btn_privacy, 15, true)
+	btn_privacy.custom_minimum_size = Vector2(0, 44)
+	btn_privacy.pressed.connect(func() -> void:
+		SoundFX.play(self, "click", -5.0)
+		OS.shell_open(PRIVACY_POLICY_URL)
 	)
 
 	btn_tab_glory.pressed.connect(func() -> void:
@@ -997,6 +1010,8 @@ func _apply_menu_locale() -> void:
 		btn_gfx.text = GfxSettings.label()
 	if btn_lang != null:
 		btn_lang.text = Loc.mode_label()
+	if btn_privacy != null:
+		btn_privacy.text = Loc.tr_pair("Політика приватності", "Privacy Policy")
 	btn_tab_glory.text = Loc.t("menu_tab_path")
 	btn_tab_mastery.text = Loc.t("menu_tab_mastery")
 	btn_tab_stats.text = Loc.t("menu_tab_stats")
